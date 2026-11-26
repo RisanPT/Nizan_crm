@@ -29,6 +29,10 @@ class Access {
   /// team, granting the Artist Head dashboard on top of their artist role.
   final bool artistHead;
 
+  /// Mirrors [AuthSession.creativeDirector] — the "Also Creative Director" switch: the Creative Director dashboard and the creative
+  /// side of Marketing (Creative Portfolio, Socials), never campaigns, Meta or reports.
+  final bool creativeDirector;
+
   /// The raw role key (e.g. 'finance_head'), for the few screens that belong
   /// to one specific role rather than to an [AppRole] group.
   final String roleKey;
@@ -37,6 +41,7 @@ class Access {
       {this.configuredHomeRoute = '',
       this.isDepartmentHead = false,
       this.artistHead = false,
+      this.creativeDirector = false,
       this.roleKey = ''});
 
   factory Access.of(AuthSession? session) {
@@ -52,6 +57,7 @@ class Access {
       configuredHomeRoute: session?.homeRoute ?? '',
       isDepartmentHead: (session?.isDepartmentHead ?? false) || isManager,
       artistHead: session?.artistHead ?? false,
+      creativeDirector: session?.creativeDirector ?? false,
       roleKey: session?.role.trim().toLowerCase() ?? '',
     );
   }
@@ -272,6 +278,14 @@ class Access {
   /// as also-head.
   bool get canSeeArtistHead =>
       role == AppRole.artistHead || artistHead;
+
+  /// The Creative Director dashboard: the Creative Director, Marketing managers / admins, and leadership (read-only).
+  bool get canSeeCreativeDirector =>
+      creativeDirector || isFullAccess || isCeo || roleKey == 'marketing_admin' || roleKey == 'marketing_manager';
+
+  /// The creative screens of Marketing (Creative Portfolio, Socials and its posts): Marketing, or the Creative Director — whose own
+  /// role may have no Marketing access at all (an artist).
+  bool get canSeeCreativeWork => canManageMarketing || creativeDirector;
 
   /// The CEO login: sees the whole company and changes nothing but its decisions (the server enforces it —
   /// backend middleware/ceoGuard.js). This flag only tidies the screens: it never grants anything.

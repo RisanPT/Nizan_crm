@@ -578,11 +578,15 @@ class MarketingMissedEodsData {
 class MarketingEodAccess {
   final bool isManager;
   final bool canViewTeam;
+  /// May approve and run the creative work (assets, posts, creative tasks): a Marketing manager, or the Creative Director — who is
+  /// never a manager for anything else (campaigns, reports, attendance).
+  final bool canManageCreative;
   final String? memberId; // the logged-in user's own team-member record
 
   const MarketingEodAccess({
     this.isManager = false,
     this.canViewTeam = false,
+    this.canManageCreative = false,
     this.memberId,
   });
 
@@ -590,6 +594,8 @@ class MarketingEodAccess {
     return MarketingEodAccess(
       isManager: j['isManager'] as bool? ?? false,
       canViewTeam: j['canViewTeam'] as bool? ?? false,
+      // an older server sends no canManageCreative: a manager still counts
+      canManageCreative: (j['canManageCreative'] as bool?) ?? (j['isManager'] as bool? ?? false),
       memberId: j['memberId']?.toString(),
     );
   }

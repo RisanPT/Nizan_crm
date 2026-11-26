@@ -76,6 +76,7 @@ import '../../features/marketing/presentation/screens/marketing_dashboard_screen
 import '../../features/marketing/presentation/team/team_dashboard_screen.dart';
 import '../../features/marketing/presentation/socials/socials_screen.dart';
 import '../../features/marketing/presentation/portfolio/portfolio_screen.dart';
+import '../../features/marketing/presentation/creative/creative_director_screen.dart';
 import '../../features/marketing/presentation/leadreport/lead_report_screen.dart';
 import '../../features/marketing/presentation/campaignhub/campaign_hub_screen.dart';
 import '../../features/marketing/presentation/metaleads/meta_screen.dart';
@@ -398,6 +399,7 @@ const _ceoScreens = [
   '/company-finance/reports',
   '/company-finance/tax-filings',
   '/marketing/insights',
+  '/marketing/creative', // the Creative Director dashboard (read-only for leadership)
   '/hr/analytics',
   '/hr/evaluation',
   '/hr/department-scoring',
@@ -637,6 +639,10 @@ bool isRouteAllowed(String path, Access access,
   }
   // Team N Website — admin + marketing_admin (or a website.* grant); tabs gate themselves.
   if (path.startsWith('/website')) return access.canSeeWebsite;
+  // the Creative Director dashboard, and the creative screens it works in — open to the Creative Director (User.creativeDirector) as
+  // well as Marketing; everything else under /marketing keeps the Marketing rules below
+  if (path.startsWith('/marketing/creative')) return access.canSeeCreativeDirector;
+  if (path.startsWith('/marketing/portfolio') || path.startsWith('/marketing/socials') || path.startsWith('/marketing/content')) return access.canSeeCreativeWork;
   if (path.startsWith('/marketing')) {
     final sub = subKeyForPath(path);
     return sub != null ? access.canSeeSub(sub) : access.canManageMarketing;
@@ -1589,6 +1595,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/marketing/weekly',
             builder: (context, state) => const WeeklyReportScreen(),
+          ),
+          GoRoute(
+            path: '/marketing/creative',
+            builder: (context, state) => const CreativeDirectorScreen(),
           ),
           GoRoute(
             path: '/marketing/portfolio',

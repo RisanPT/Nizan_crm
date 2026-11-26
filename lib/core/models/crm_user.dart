@@ -22,6 +22,8 @@ class CrmUser {
   /// True when this user can manage (add/edit/deactivate) staff in their own department.
   final bool isDepartmentHead;
   final bool artistHead;
+  /// "Also Creative Director": the Creative Director dashboard and the creative side of Marketing on top of their own role.
+  final bool creativeDirector;
   final bool countInSalesTotals;
   /// The user-ID of the Department Head who created this user; blank for Admin-created users.
   final String managedBy;
@@ -46,6 +48,7 @@ class CrmUser {
     this.updatedAt,
     this.isDepartmentHead = false,
     this.artistHead = false,
+    this.creativeDirector = false,
     this.countInSalesTotals = true,
     this.managedBy = '',
   });
@@ -71,6 +74,7 @@ class CrmUser {
       updatedAt: _parseDate(json['updatedAt']),
       isDepartmentHead: json['isDepartmentHead'] as bool? ?? false,
       artistHead: json['artistHead'] as bool? ?? false,
+      creativeDirector: json['creativeDirector'] as bool? ?? false,
       countInSalesTotals: json['countInSalesTotals'] as bool? ?? true,
       managedBy: json['managedBy'] as String? ?? '',
     );
@@ -96,6 +100,7 @@ class CrmUser {
     DateTime? updatedAt,
     bool? isDepartmentHead,
     bool? artistHead,
+    bool? creativeDirector,
     bool? countInSalesTotals,
     String? managedBy,
   }) {
@@ -119,6 +124,7 @@ class CrmUser {
       updatedAt: updatedAt ?? this.updatedAt,
       isDepartmentHead: isDepartmentHead ?? this.isDepartmentHead,
       artistHead: artistHead ?? this.artistHead,
+      creativeDirector: creativeDirector ?? this.creativeDirector,
       countInSalesTotals: countInSalesTotals ?? this.countInSalesTotals,
       managedBy: managedBy ?? this.managedBy,
     );

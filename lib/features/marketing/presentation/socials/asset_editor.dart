@@ -149,8 +149,8 @@ class _AssetFormState extends ConsumerState<_AssetForm> {
   static const _videoKinds = ['reel', 'film', 'bts'];
   static const _managerStages = ['approved', 'rejected'];
 
-  /// A Marketing Manager (approves, rejects, marks final outputs).
-  bool get _manager => widget.manager ?? ref.watch(marketingEodAccessProvider).maybeWhen(data: (a) => a.isManager, orElse: () => false);
+  /// A Marketing Manager or the Creative Director (approves, rejects, marks final outputs).
+  bool get _manager => widget.manager ?? ref.watch(marketingEodAccessProvider).maybeWhen(data: (a) => a.canManageCreative, orElse: () => false);
 
   /// The link is a video FILE the app plays (a Dropbox mp4/mov/m4v/webm). Until the person picks a Type themselves, a video link makes the
   /// Type a Reel — left as "Still" the asset would count as a photo and never play.

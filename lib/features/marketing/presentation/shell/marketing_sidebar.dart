@@ -31,6 +31,8 @@ class MktNavItem {
 /// The modules, in the order the marketing team's document draws its sidebar. Each section's own screens are tabs inside it.
 const kMarketingNav = <MktNavItem>[
   MktNavItem('overview', 'Overview', Icons.space_dashboard_outlined, '/marketing/dashboard'),
+  // the Creative Director's dashboard: the Creative Director, Marketing managers and leadership (a plain member does not see it)
+  MktNavItem('creative', 'Creative Director', Icons.palette_outlined, '/marketing/creative'),
   MktNavItem('portfolio', 'Creative Portfolio', Icons.videocam_outlined, '/marketing/portfolio', children: [
     MktNavItem('portfolio.planner', 'Shoot Planner', Icons.video_camera_back_outlined, '/marketing/portfolio?tab=planner'),
     MktNavItem('portfolio.calendar', 'Production Calendar', Icons.calendar_month_outlined, '/marketing/portfolio?tab=calendar'),

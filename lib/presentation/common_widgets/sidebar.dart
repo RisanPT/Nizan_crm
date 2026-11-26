@@ -307,6 +307,17 @@ class Sidebar extends ConsumerWidget {
                       onTap: () => context.go('/artist-head/artists'),
                     ),
                   ],
+                  // Dual-role: an artist who is also the Creative Director gets the creative dashboard (it opens the Marketing area, where
+                  // the Creative Portfolio and Socials sit beside it)
+                  if (access.creativeDirector)
+                    _SidebarItem(
+                      key: const Key('sidebar_creative_director'),
+                      icon: Icons.palette_outlined,
+                      title: 'Creative Director',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath.startsWith('/marketing/creative'),
+                      onTap: () => context.go('/marketing/creative'),
+                    ),
                   if (session?.inventoryAccess ?? false) ...[
                     _SidebarItem(
                       icon: Icons.inventory_2_outlined,
@@ -1571,6 +1582,16 @@ class Sidebar extends ConsumerWidget {
                         ),
                     ],
                   ],
+                  // the Creative Director on any other non-Marketing login: the creative dashboard (Marketing logins find it in the Marketing menu)
+                  if (access.creativeDirector && !access.canManageMarketing)
+                    _SidebarItem(
+                      key: const Key('sidebar_creative_director'),
+                      icon: Icons.palette_outlined,
+                      title: 'Creative Director',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath.startsWith('/marketing/creative'),
+                      onTap: () => context.go('/marketing/creative'),
+                    ),
                   if (access.canManageMarketing) ...[
                     _SidebarItem(
                       icon: Icons.campaign_outlined,

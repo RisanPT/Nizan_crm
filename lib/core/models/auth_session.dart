@@ -34,6 +34,9 @@ class AuthSession {
   /// True when this artist ALSO leads the artist team — grants the Artist Head
   /// dashboard on top of their artist role.
   final bool artistHead;
+  /// True when this user is ALSO the Creative Director: the Creative Director dashboard and the right to approve and run creative
+  /// work in Marketing (shoots, posts, gallery assets, creative tasks) on top of their own role. Set by management only.
+  final bool creativeDirector;
 
   const AuthSession({
     required this.token,
@@ -55,6 +58,7 @@ class AuthSession {
     this.pincodeId = '',
     this.isDepartmentHead = false,
     this.artistHead = false,
+    this.creativeDirector = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -78,6 +82,7 @@ class AuthSession {
       'pincodeId': pincodeId,
       'isDepartmentHead': isDepartmentHead,
       'artistHead': artistHead,
+      'creativeDirector': creativeDirector,
     },
   };
 
@@ -108,6 +113,7 @@ class AuthSession {
       pincodeId: user['pincodeId'] as String? ?? '',
       isDepartmentHead: user['isDepartmentHead'] as bool? ?? false,
       artistHead: user['artistHead'] as bool? ?? false,
+      creativeDirector: user['creativeDirector'] as bool? ?? false,
     );
   }
 
