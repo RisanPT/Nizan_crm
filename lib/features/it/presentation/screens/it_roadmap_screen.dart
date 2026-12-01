@@ -16,7 +16,7 @@ enum ITRoadmapViewMode {
   spreadsheet;
 
   String get label => switch (this) {
-        ITRoadmapViewMode.timeline => 'Timeline (Gratt)',
+        ITRoadmapViewMode.timeline => 'Timeline (Gantt)',
         ITRoadmapViewMode.spreadsheet => 'Spreadsheet (Grid)',
       };
 

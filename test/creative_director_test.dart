@@ -264,12 +264,12 @@ class _Users extends UserService {
     required String email,
     required String role,
     required bool active,
-    bool inventoryAccess = false,
-    bool inventoryManage = false,
-    bool isDepartmentHead = false,
-    bool artistHead = false,
+    bool? inventoryAccess,
+    bool? inventoryManage,
+    bool? isDepartmentHead,
+    bool? artistHead,
     bool? creativeDirector,
-    bool countInSalesTotals = true,
+    bool? countInSalesTotals,
     String? password,
     String? employeeId,
     String? zoneId,
@@ -277,6 +277,7 @@ class _Users extends UserService {
     String? regionId,
     String? districtId,
     String? pincodeId,
+    bool keepUnsent = false,
   }) async {
     saved.add({'id': id, 'creativeDirector': creativeDirector});
     return CrmUser.fromJson({'_id': id, 'name': name, 'email': email, 'role': role, 'active': active, 'creativeDirector': creativeDirector ?? false});

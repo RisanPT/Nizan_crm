@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
+import 'package:nizan_crm/features/sales/data/lead_advanced_filter.dart';
 import 'package:nizan_crm/core/models/paginated_response.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 
@@ -75,6 +76,9 @@ class LeadFilter {
   /// 'All', 'Hot', 'Warm' or 'Cold'.
   final String priority;
 
+  /// event dates, several priorities / event types, place, campaign, budget, booked, follow-up (the Advanced filters)
+  final AdvancedLeadFilter advanced;
+
   LeadFilter({
     this.page = 1,
     this.limit = 20,
@@ -84,7 +88,19 @@ class LeadFilter {
     this.salesperson = 'All',
     this.month = 'All',
     this.priority = 'All',
+    this.advanced = const AdvancedLeadFilter(),
   });
+
+  /// The list's filters as the server reads them (without the page). [withEventDates] off for the demand view.
+  Map<String, dynamic> toQuery({bool withEventDates = true}) => {
+        if (search.isNotEmpty) 'search': search,
+        if (status != 'All') 'status': status,
+        if (source != 'All') 'source': source,
+        if (salesperson != 'All') 'salesperson': salesperson,
+        if (month != 'All') 'month': month,
+        if (priority != 'All') 'priority': priority,
+        ...advanced.toQuery(withEventDates: withEventDates), // several priorities picked there win over the single one
+      };
 
   @override
   bool operator ==(Object other) =>
@@ -98,7 +114,8 @@ class LeadFilter {
           source == other.source &&
           salesperson == other.salesperson &&
           month == other.month &&
-          priority == other.priority;
+          priority == other.priority &&
+          advanced == other.advanced;
 
   @override
   int get hashCode =>
@@ -109,7 +126,8 @@ class LeadFilter {
       source.hashCode ^
       salesperson.hashCode ^
       month.hashCode ^
-      priority.hashCode;
+      priority.hashCode ^
+      advanced.hashCode;
 }
 
 /// A single {label, count} slice of a lead report (by source / status / …).
@@ -199,6 +217,22 @@ class LeadService {
 
   LeadService(this._dio);
 
+  /// The most demanded event dates (or places, or months) of the leads [base] filters — the list's own event dates aside: the
+  /// [window] sets them (backend GET /api/leads/demand).
+  Future<LeadDemand> getLeadDemand(LeadFilter base, LeadDemandWindow window) async {
+    try {
+      final res = await _dio.get('/leads/demand', queryParameters: {
+        ...base.toQuery(withEventDates: false),
+        'by': window.by,
+        'from': window.from,
+        'to': window.to,
+      });
+      return LeadDemand.fromJson(Map<String, dynamic>.from(res.data as Map));
+    } catch (e) {
+      throw AppException(e, action: 'work out the most demanded dates');
+    }
+  }
+
   Future<PaginatedResponse<Lead>> getLeads(LeadFilter filter) async {
     try {
       final response = await _dio.get(
@@ -206,12 +240,7 @@ class LeadService {
         queryParameters: {
           'page': filter.page,
           'limit': filter.limit,
-          if (filter.search.isNotEmpty) 'search': filter.search,
-          if (filter.status != 'All') 'status': filter.status,
-          if (filter.priority != 'All') 'priority': filter.priority,
-          if (filter.source != 'All') 'source': filter.source,
-          if (filter.salesperson != 'All') 'salesperson': filter.salesperson,
-          if (filter.month != 'All') 'month': filter.month,
+          ...filter.toQuery(),
         },
       );
 

@@ -8,12 +8,14 @@ import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
 import 'package:nizan_crm/features/marketing/data/creative_models.dart';
+import 'package:nizan_crm/features/marketing/data/team_models.dart' show TeamBrand;
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_editor.dart';
 import 'package:nizan_crm/features/marketing/presentation/socials/post_editor.dart';
 import 'package:nizan_crm/features/marketing/presentation/socials/socials_widgets.dart';
 import 'package:nizan_crm/features/marketing/presentation/team/team_filter_bar.dart';
 import 'package:nizan_crm/features/marketing/services/creative_service.dart';
+import 'package:nizan_crm/features/marketing/services/team_service.dart' show teamFilterProvider;
 
 /// The Creative Director dashboard (/marketing/creative): the creative vision at a glance — the work's KPIs, where every piece stands in
 /// the creative workflow, the open projects, this week's content, how the posts performed, the team's tasks and what waits for a
@@ -108,7 +110,15 @@ String _dueLabel(String day) {
   return d == null ? '' : DateFormat('d MMM').format(d);
 }
 
-void _go(BuildContext context, String route) => context.go(route);
+/// Open a screen from the dashboard — only one the viewer may open (leadership reads this dashboard, not the screens behind it).
+void _go(BuildContext context, String route) {
+  final access = ProviderScope.containerOf(context, listen: false).read(effectiveAccessProvider);
+  if (!isRouteAllowed(Uri.parse(route).path, access)) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That screen is the Marketing team\'s — this dashboard shows its summary.')));
+    return;
+  }
+  context.go(route);
+}
 
 // ── KPI strip ──────────────────────────────────────────────────────────────
 
@@ -938,6 +948,11 @@ class _TaskDialogState extends ConsumerState<_TaskDialog> {
             priority: _priority,
             groupId: _groupId,
             dueDate: _due == null ? null : DateFormat('yyyy-MM-dd').format(_due!),
+            // the brand the dashboard is showing (all brands: the main one), so the new task shows where it was added
+            brand: switch (ref.read(teamFilterProvider).brand) {
+              TeamBrand.all => TeamBrand.main.wire,
+              final b => b.wire,
+            },
           );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

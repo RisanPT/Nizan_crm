@@ -55,9 +55,13 @@ class MetaLeadsService {
     }
   }
 
-  Future<MetaCheckResult> checkMissed(int days) async {
+  /// → the check's result, or null when the server answered "still checking" (202): it goes on there, and the status shows it
+  /// ([MetaLeadsStatus.checking], then [MetaLeadsStatus.lastCheck]).
+  Future<MetaCheckResult?> checkMissed(int days) async {
     try {
-      return MetaCheckResult.fromJson(_map(await _dio.post('/meta/check', data: {'days': days})));
+      final res = await _dio.post('/meta/check', data: {'days': days});
+      if (res.statusCode == 202) return null;
+      return MetaCheckResult.fromJson(_map(res));
     } catch (e) {
       throw AppException(e, action: 'check Meta for missed leads');
     }

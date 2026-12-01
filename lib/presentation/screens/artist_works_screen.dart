@@ -1,4 +1,6 @@
 import 'package:nizan_crm/features/marketing/presentation/footage/work_footage_card.dart';
+import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart' show PortfolioWorkButton;
+import 'package:nizan_crm/core/auth/workspace.dart' show effectiveAccessProvider;
 import 'dart:async';
 import '../common_widgets/reference_images.dart';
 import 'package:flutter/material.dart';
@@ -2002,6 +2004,9 @@ class _ExpandedDetails extends ConsumerWidget {
               CrmClientHealthNote(bookingId: booking.id),
               // the work's footage: once it is done, the artist puts the videos in Dropbox (folder named after the work) and adds the link
               WorkFootageCard(bookingId: booking.id),
+              // her portfolio for this work: its posts, the raw files ("Add photos" from the phone) and the reviews
+              if (ref.watch(effectiveAccessProvider).canSeePortfolio && !isPostponed && (booking.selectedDates.isEmpty || booking.selectedDates.any((d) => !d.isAfter(DateTime.now()))))
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: PortfolioWorkButton(bookingId: booking.id)),
               if (!isPostponed) WorkTimerWidget(booking: booking),
               if (isPostponed) ...[
                 Container(

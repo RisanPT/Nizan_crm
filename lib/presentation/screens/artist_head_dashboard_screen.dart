@@ -183,6 +183,22 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
                   icon: const Icon(Icons.groups_2_outlined, size: 18),
                   label: Text(isMobile ? 'Artists' : 'Manage Artists'),
                 ),
+                8.wgap,
+                // the head's reviews of the artists' work (the artists' portfolio) — an icon on a phone, where the row is full
+                if (isMobile)
+                  IconButton.filledTonal(
+                    key: const Key('artist_head_reviews_button'),
+                    tooltip: 'Review artists\' work',
+                    onPressed: () => context.push('/artist-head/reviews'),
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: const Key('artist_head_reviews_button'),
+                    onPressed: () => context.push('/artist-head/reviews'),
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                    label: const Text('Review Work'),
+                  ),
               ],
             ),
             18.gap,

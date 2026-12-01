@@ -332,4 +332,15 @@ void decisionDeskAccess() {
       expect(admin.isCeo, isFalse);
     });
   });
+
+  group('the Calendar for leadership', () {
+    test('opens once the role is given Calendar — and not before (it used to bounce home whatever the role said)', () {
+      expect(_open('/calendar', _ceo()), isFalse, reason: 'not given');
+      final given = _ceo(permissions: [..._ceoPermissions, 'calendar']);
+      expect(given.canSeeCalendar, isTrue);
+      expect(_open('/calendar', given), isTrue);
+      expect(_open('/booking/manage/b1', given), isFalse, reason: 'the booking edit screen stays closed: works open read-only in the calendar');
+      expect(_open('/booking/add', given), isFalse);
+    });
+  });
 }

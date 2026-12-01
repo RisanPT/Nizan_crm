@@ -21,8 +21,10 @@ import 'package:nizan_crm/features/it/services/it_service.dart';
 // A project's Overview tab: where it stands, the departments yet to answer (with Resend), its details,
 // its activity and its phases — and the screen around it (header, tabs, opening on Overview).
 
-Map<String, dynamic> _access({bool canManage = true, bool canCreateTasks = true, String editMode = 'managed', List<String> lead = const []}) => {
-      'role': canManage ? 'manager' : 'viewer',
+// role as the server sends it (backend utils/projectAccess.js accessSummary): someone on the project who does not run it is a
+// 'member'; 'viewer' is only for someone looking on — the CEO, or a person with no place and no task on it
+Map<String, dynamic> _access({bool canManage = true, bool canCreateTasks = true, String editMode = 'managed', List<String> lead = const [], String? role}) => {
+      'role': role ?? (canManage ? 'manager' : 'member'),
       'canManage': canManage,
       'editMode': editMode,
       'canCreateTasks': canCreateTasks,
@@ -372,6 +374,12 @@ void main() {
       await _pumpOverview(tester);
       expect(find.textContaining('The project manager plans the tickets'), findsNothing);
     });
+
+    testWidgets('someone only looking on (the CEO) is told it is view only — not to update tickets they do not have', (tester) async {
+      await _pumpOverview(tester, project: _project(access: _access(canManage: false, canCreateTasks: false, role: 'viewer')));
+      expect(find.text('View only: the project team plans and updates its tickets.'), findsOneWidget);
+      expect(find.textContaining('You can update how your own are going'), findsNothing);
+    });
   });
 
   group('project team', () {
@@ -559,7 +567,7 @@ void main() {
       expect(find.byKey(const Key('project_title')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('project_title'))).data, 'Lifestyle brand at 2030');
       expect(find.text('Strategic project to build our lifestyle brand.'), findsOneWidget);
-      expect(find.text('Gratt Plan Wizard'), findsOneWidget);
+      expect(find.text('Gantt Plan Wizard'), findsOneWidget);
       expect(find.text('Add Task'), findsOneWidget); // not an IT project: Task, not Ticket
       expect(find.byKey(const Key('project_more')), findsOneWidget);
     });
@@ -578,7 +586,7 @@ void main() {
 
     testWidgets('someone who may not add tasks has neither the wizard nor Add Task', (tester) async {
       await _pumpScreen(tester, project: _project(access: _access(canManage: false, canCreateTasks: false)));
-      expect(find.text('Gratt Plan Wizard'), findsNothing);
+      expect(find.text('Gantt Plan Wizard'), findsNothing);
       expect(find.text('Add Task'), findsNothing);
       expect(find.byKey(const Key('project_more')), findsOneWidget);
     });
@@ -610,7 +618,7 @@ void main() {
 
     testWidgets('on a phone the header stacks and nothing overflows', (tester) async {
       await _pumpScreen(tester, size: const Size(390, 900), events: [_event('Project created', 24)]);
-      expect(find.text('Gratt Plan Wizard'), findsOneWidget);
+      expect(find.text('Gantt Plan Wizard'), findsOneWidget);
       expect(find.byKey(const Key('overview_hero')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

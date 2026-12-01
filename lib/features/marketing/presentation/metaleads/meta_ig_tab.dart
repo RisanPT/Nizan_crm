@@ -7,6 +7,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/marketing/data/meta_ig_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/services/meta_ig_service.dart';
+import 'package:nizan_crm/features/marketing/services/post_credit_service.dart' show handlesInCaption;
 import 'package:nizan_crm/features/marketing/services/socials_service.dart';
 
 final _when = DateFormat('d MMM, h:mm a');
@@ -180,19 +181,56 @@ class _SyncCard extends ConsumerStatefulWidget {
 class _SyncCardState extends ConsumerState<_SyncCard> {
   int _days = 30;
   bool _busy = false;
+  bool _following = false; // a run goes on on the server: its status is read until it is done
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.s.running) WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  /// Read the status every few seconds while a sync runs on the server (at most ~10 minutes), then show what it brought.
+  Future<void> _follow() async {
+    if (_following || !mounted) return;
+    setState(() => _following = true);
+    try {
+      for (var i = 0; i < 120 && mounted; i += 1) {
+        await Future<void>.delayed(const Duration(seconds: 5));
+        if (!mounted) return;
+        if (!(await ref.read(metaIgServiceProvider).status()).running) break;
+      }
+    } catch (_) {
+      // the status could not be read: the refresh below shows what is there
+    } finally {
+      if (mounted) {
+        setState(() => _following = false);
+        _refreshAll(ref);
+      }
+    }
+  }
 
   Future<void> _sync() async {
     setState(() => _busy = true);
+    var later = false;
     try {
       final r = await ref.read(metaIgServiceProvider).syncNow(_days);
-      _refreshAll(ref);
       if (!mounted) return;
-      r.ok ? showSuccessSnackBar(context, r.summary) : showWarningSnackBar(context, r.summary);
+      if (r == null) {
+        later = true;
+        showSuccessSnackBar(context, 'Still syncing — the figures come in as it finishes.');
+      } else {
+        _refreshAll(ref);
+        r.ok ? showSuccessSnackBar(context, r.summary) : showWarningSnackBar(context, r.summary);
+      }
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, e);
+      if (mounted) {
+        showErrorSnackBar(context, e);
+        ref.invalidate(metaIgStatusProvider); // a sync may still be running there (a timeout): the screen shows what is true
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (later && mounted) await _follow();
   }
 
   Future<void> _setAuto(bool on) async {
@@ -211,7 +249,7 @@ class _SyncCardState extends ConsumerState<_SyncCard> {
   Widget build(BuildContext context) {
     final s = widget.s;
     final run = s.lastRun;
-    final busy = _busy || s.running;
+    final busy = _busy || _following || s.running;
     return MktCard(
       title: 'Post figures',
       icon: Icons.sync_rounded,
@@ -353,6 +391,8 @@ class _UnmatchedCardState extends ConsumerState<_UnmatchedCard> {
 
   Widget _row(MetaIgUnmatched u, MetaIgService svc) {
     final busy = _working != null;
+    // the server reads the handles from the whole caption (an old one sent none: read the start it sent)
+    final tags = u.handles.isNotEmpty ? u.handles : handlesInCaption(u.caption);
     final m = u.metrics;
     return Container(
       key: Key('meta_ig_unmatched_${u.mediaId}'),
@@ -368,6 +408,16 @@ class _UnmatchedCardState extends ConsumerState<_UnmatchedCard> {
           '${u.at == null ? '' : '${_when.format(u.at!)} · '}${u.username.isEmpty ? '' : '${u.username} · '}reach ${_n.format(m['reach'] ?? 0)} · views ${_n.format(m['views'] ?? 0)} · likes ${_n.format(m['likes'] ?? 0)}',
           style: mktText(11.5, color: Mkt.inkSoft),
         ),
+        // who it will be credited to once added (the artists' portfolio): the @handles its caption tags, when they are artists'
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              'Tags ${tags.map((h) => '@$h').join(', ')} — added, it is credited to the artists with these handles.',
+              key: Key('meta_ig_tags_${u.mediaId}'),
+              style: mktText(11.5, color: Mkt.primary, weight: FontWeight.w600),
+            ),
+          ),
         Wrap(spacing: 6, runSpacing: 4, children: [
           TextButton.icon(key: Key('meta_ig_link_${u.mediaId}'), onPressed: busy ? null : () => _pickAndLink(u), icon: const Icon(Icons.link_rounded, size: 16), label: const Text('Link to a post')),
           TextButton.icon(key: Key('meta_ig_add_${u.mediaId}'), onPressed: busy ? null : () => _do(u.mediaId, () => svc.add(u.mediaId), 'Added as a published post.'), icon: const Icon(Icons.add_rounded, size: 16), label: const Text('Add as a new post')),

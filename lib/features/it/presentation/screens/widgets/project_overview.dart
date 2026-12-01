@@ -407,6 +407,8 @@ class _ProjectOverviewState extends ConsumerState<ProjectOverview> {
   Widget _details(CrmTheme crm, Project p) {
     final a = p.access;
     final note = switch ((a.isManaged, a.canManage, a.leadDepartments.isNotEmpty)) {
+      // the CEO (and anyone only looking on): nothing of theirs to update
+      _ when a.role == 'viewer' => 'View only: the project team plans and updates its tickets.',
       (true, true, _) => null,
       (true, false, true) => 'You lead ${a.leadDepartments.join(', ')}: you plan its tickets. Others on the project update their own.',
       (true, false, false) => 'The project manager plans the tickets. You can update how your own are going.',

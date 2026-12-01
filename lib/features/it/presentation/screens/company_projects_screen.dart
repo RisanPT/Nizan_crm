@@ -103,8 +103,9 @@ class _CompanyProjectsScreenState extends ConsumerState<CompanyProjectsScreen> {
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final access = Access.of(ref.watch(authSessionProvider));
+    // the CEO too: the server shows them every project by role, whatever permissions an admin left on it
     final isLeadership =
-        access.isFullAccess || access.isDepartmentHead || access.canManageAllPlanning;
+        access.isFullAccess || access.isDepartmentHead || access.canManageAllPlanning || access.isCeo;
     // the CEO / Executive Director look and decide; the server refuses a new project from them, so the button is not offered
     final canCreate = !access.isViewOnly;
     final mode = _mode == 'strategy'
@@ -420,7 +421,7 @@ class _CompanyProjectsScreenState extends ConsumerState<CompanyProjectsScreen> {
                   icon: Icons.folder_open_outlined,
                   title: projects.isEmpty ? 'No projects visible to you yet.' : 'No projects match your active filters.',
                   message: projects.isEmpty
-                      ? 'Click "+ New Project" or "+ Propose Project" to initiate work.'
+                      ? (access.isViewOnly ? 'Projects show here once a department starts one.' : 'Click "+ New Project" or "+ Propose Project" to initiate work.')
                       : 'Try adjusting your search query, department, or status filters.',
                   resetFilters: projects.isNotEmpty,
                 )
@@ -704,7 +705,8 @@ class _CompanyProjectsScreenState extends ConsumerState<CompanyProjectsScreen> {
               child: Text(switchTo.$2),
             ),
           ],
-          if (createLabel != null && access != null && depts != null) ...[
+          // never for the CEO's read-only look: the server refuses a new project from them
+          if (createLabel != null && access != null && !access.isViewOnly && depts != null) ...[
             const SizedBox(height: 14),
             FilledButton.icon(
               key: const Key('empty_create'),

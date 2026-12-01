@@ -221,10 +221,10 @@ const Map<String, (String, String)> _profiles = {
   ),
 };
 
-/// Advance for a package at a price, without add-ons
+/// Advance for a package at a price with the add-ons ticked for it — 15% of both, at least ₹5,000
 /// (ServicePackage.bookingAdvance).
-String _advanceFor(_Pkg p, double? price) =>
-    price == null ? 'Advance on request' : 'Advance ${_inr(p.erp.bookingAdvance(price: price))}';
+String _advanceFor(_Pkg p, double? price, {double addons = 0}) =>
+    price == null ? 'Advance on request' : 'Advance ${_inr(p.erp.bookingAdvance(price: price, addons: addons))}';
 
 
 // includedIn holds Services package names (lower-case).
@@ -753,32 +753,29 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           return _Totals(base, add, max(0, base + add + travel - discount));
         }(),
     };
-    // Two kinds of quote:
-    //  • comparison (2+ packages ticked): each package's own advance
-    //    (e.g. ₹5,000 / ₹10,000), add-ons or not;
-    //  • final (1 package ticked, the client's choice): 15% of package +
-    //    add-ons (before discount, travel not counted), never below the
-    //    package's own advance.
-    final finalQuote = pkgs.length == 1;
+    // The advance (ServicePackage.bookingAdvance): 15% of package + add-ons
+    // (before discount, travel not counted), never below ₹5,000 nor the
+    // package's own advance, never above the amount. With 2+ packages ticked
+    // each is an option of its own, with its own advance; a multi-day
+    // programme adds its packages' advances up (programmeAdvance).
     final advances = {
       for (final p in pkgs)
         if (prices[p.id] != null)
           p.id: () {
             final t = totals[p.id]!;
-            final own = p.erp.bookingAdvance(price: t.base);
-            if (!finalQuote) return own;
-            return max(own, ((t.base + t.add) * kAdvancePercent / 100).roundToDouble());
+            return p.erp.bookingAdvance(price: t.base, addons: t.add);
           }(),
     };
     var programAdvance = 0.0;
     if (_multi) {
-      for (final d in program) {
-        if (d.pkg != null && d.amount != null) programAdvance += d.pkg!.erp.bookingAdvance(price: d.amount!);
-      }
+      final dayAdvances = [
+        for (final d in program)
+          if (d.pkg != null && d.amount != null) d.pkg!.erp.bookingAdvance(price: d.amount!),
+      ];
       final pTotal = program.fold<double>(0, (s, d) => s + (d.amount ?? 0));
       final pAddons = lines.fold<double>(0, (s, l) =>
           s + (l.amount == null || used.any((p) => l.addon.includedIn.contains(p.key)) ? 0 : l.amount!));
-      if (pAddons > 0) programAdvance = max(programAdvance, ((pTotal + pAddons) * kAdvancePercent / 100).roundToDouble());
+      programAdvance = programmeAdvance(dayAdvances: dayAdvances, total: pTotal + pAddons);
     }
     final today = DateTime.now();
     final days = _num(_validDays).round();
@@ -1368,6 +1365,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
               pal: pal,
               pkg: p,
               price: q.prices[p.id],
+              addons: q.totals[p.id]?.add ?? 0,
               districtPrice: district != null &&
                   p.erp.districtPrices.any((d) => d.districtId == district.id),
               on: q.pkgs.contains(p),
@@ -1874,12 +1872,16 @@ class _PkgOption extends StatelessWidget {
 
   /// True when [price] is the chosen district's own price.
   final bool districtPrice;
+
+  /// The add-ons ticked that this package does not include (its advance goes up with them).
+  final double addons;
   final VoidCallback onToggle, onRecommend;
   const _PkgOption({
     required this.pal,
     required this.pkg,
     required this.price,
     this.districtPrice = false,
+    this.addons = 0,
     required this.on,
     required this.rec,
     required this.onToggle,
@@ -1914,7 +1916,7 @@ class _PkgOption extends StatelessWidget {
                     Text(
                       [
                         if (pkg.tech.isNotEmpty) pkg.tech,
-                        _advanceFor(pkg, price),
+                        _advanceFor(pkg, price, addons: on ? addons : 0),
                         if (districtPrice) 'district price',
                       ].join(' · '),
                       style: TextStyle(fontSize: 12, color: pal.muted),

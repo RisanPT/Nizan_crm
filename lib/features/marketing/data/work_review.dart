@@ -149,7 +149,7 @@ class AssetWork {
 
 /// One artist's quality from the clients' reviews of their works.
 class ArtistQuality {
-  const ArtistQuality({required this.key, this.id = '', required this.name, this.works = 0, this.reviewed = 0, this.waiting = 0, this.avgScore, this.nps, this.npsResponses = 0, this.complaints = 0, this.low = 0, this.great = 0, this.assets = 0, this.areas = const [], this.weakest, this.lastIssueDay = '', this.needsAttention = false});
+  const ArtistQuality({required this.key, this.id = '', required this.name, this.works = 0, this.reviewed = 0, this.waiting = 0, this.avgScore, this.nps, this.npsResponses = 0, this.complaints = 0, this.low = 0, this.great = 0, this.assets = 0, this.areas = const [], this.weakest, this.lastIssueDay = '', this.needsAttention = false, this.teamReviews = const {}});
   final String key, id, name, lastIssueDay;
   final int works, reviewed, waiting, npsResponses, complaints, low, great, assets;
   final double? avgScore;
@@ -159,6 +159,9 @@ class ArtistQuality {
   /// Where the clients rate this artist lowest (below 4 stars); null = no weak area.
   final ScoreArea? weakest;
   final bool needsAttention;
+
+  /// The team's own reviews of her in the period (the artists' portfolio): 'head' / 'peer' → average overall stars and how many.
+  final Map<String, ({double? avg, int count})> teamReviews;
 
   factory ArtistQuality.fromJson(Map<String, dynamic> j) => ArtistQuality(
         key: _s(j['key']),
@@ -178,6 +181,10 @@ class ArtistQuality {
         weakest: j['weakest'] is Map ? ScoreArea.fromJson(_m(j['weakest'])) : null,
         lastIssueDay: _s(j['lastIssueDay']),
         needsAttention: j['needsAttention'] == true,
+        teamReviews: {
+          for (final e in _m(j['teamReviews']).entries)
+            if (e.value is Map) e.key: (avg: _dn((e.value as Map)['avg']), count: _i((e.value as Map)['count'])),
+        },
       );
 }
 

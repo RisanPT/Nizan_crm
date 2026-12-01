@@ -20,10 +20,13 @@ class MetaAdsService {
     }
   }
 
-  /// Bring the last [days] days in now. → the run (ok, or why it failed).
-  Future<MetaSyncRun> syncNow(int days) async {
+  /// Bring the last [days] days in now. → the run (ok, or why it failed), or null when the server answered "still syncing" (202): the
+  /// run goes on there and the status shows it ([MetaAdsStatus.running], then its last run).
+  Future<MetaSyncRun?> syncNow(int days) async {
     try {
-      final b = _map(await _dio.post('/meta/ads/sync', data: {'days': days}));
+      final res = await _dio.post('/meta/ads/sync', data: {'days': days});
+      if (res.statusCode == 202) return null;
+      final b = _map(res);
       return MetaSyncRun.fromJson((b['run'] as Map).cast<String, dynamic>());
     } catch (e) {
       throw AppException(e, action: 'sync with Meta');

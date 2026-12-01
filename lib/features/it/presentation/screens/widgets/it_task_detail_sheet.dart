@@ -11,6 +11,7 @@ import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/widgets/employee_picker.dart';
 import 'package:nizan_crm/features/it/domain/markdown_edit.dart';
 import 'package:nizan_crm/features/it/domain/task_extension.dart';
+import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/features/it/domain/task_rights.dart';
 import 'package:nizan_crm/features/it/domain/models/it_task_model.dart';
 import 'package:nizan_crm/features/it/presentation/controllers/it_tasks_notifier.dart';
@@ -1538,6 +1539,8 @@ class _ITTaskDetailModalState extends ConsumerState<_ITTaskDetailModal> with Sin
           children: [
             _cardTitle(crm, 'Activity & Comments', icon: Icons.chat_outlined),
             const SizedBox(height: 14),
+            // a comment is saved with the task, so only someone who may change it can post one — never the CEO's read-only look
+            if (!_rights.readOnly && !Access.of(ref.watch(authSessionProvider)).isViewOnly)
             Row(
               children: [
                 Expanded(

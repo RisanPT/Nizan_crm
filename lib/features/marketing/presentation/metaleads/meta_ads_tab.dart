@@ -121,23 +121,60 @@ class _SyncCardState extends ConsumerState<_SyncCard> {
   int _days = 3;
   bool _running = false;
   bool _switching = false;
+  bool _following = false; // a run goes on on the server: its status is read until it is done
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.s.running) WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  /// Read the status every few seconds while a sync runs on the server (at most ~10 minutes), then show what it brought.
+  Future<void> _follow() async {
+    if (_following || !mounted) return;
+    setState(() => _following = true);
+    try {
+      for (var i = 0; i < 120 && mounted; i += 1) {
+        await Future<void>.delayed(const Duration(seconds: 5));
+        if (!mounted) return;
+        if (!(await ref.read(metaAdsServiceProvider).status()).running) break;
+      }
+    } catch (_) {
+      // the status could not be read: the refresh below shows what is there
+    } finally {
+      if (mounted) {
+        setState(() => _following = false);
+        _refreshAfterSync(ref);
+      }
+    }
+  }
 
   Future<void> _sync() async {
     setState(() => _running = true);
+    var later = false;
     try {
       final run = await ref.read(metaAdsServiceProvider).syncNow(_days);
-      _refreshAfterSync(ref);
       if (!mounted) return;
-      if (run.ok) {
-        showSuccessSnackBar(context, 'Synced: ${run.summary}');
+      if (run == null) {
+        later = true;
+        showSuccessSnackBar(context, 'Still syncing — the figures come in as it finishes.');
       } else {
-        showWarningSnackBar(context, run.summary);
+        _refreshAfterSync(ref);
+        if (run.ok) {
+          showSuccessSnackBar(context, 'Synced: ${run.summary}');
+        } else {
+          showWarningSnackBar(context, run.summary);
+        }
       }
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, e);
+      if (mounted) {
+        showErrorSnackBar(context, e);
+        ref.invalidate(metaAdsStatusProvider); // a sync may still be running there (a timeout): the screen shows what is true
+      }
     } finally {
       if (mounted) setState(() => _running = false);
     }
+    if (later && mounted) await _follow();
   }
 
   Future<void> _setAuto(bool on) async {
@@ -156,7 +193,7 @@ class _SyncCardState extends ConsumerState<_SyncCard> {
   Widget build(BuildContext context) {
     final s = widget.s;
     final run = s.lastRun;
-    final busy = _running || s.running;
+    final busy = _running || _following || s.running;
     return MktCard(
       title: 'Sync',
       icon: Icons.sync_rounded,

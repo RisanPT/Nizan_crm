@@ -192,21 +192,25 @@ class HubMetaSync {
 }
 
 class HubMeta {
-  const HubMeta({this.connected = false, this.status = 'not_connected', this.lastImport, this.leadAds = false, this.sync});
+  const HubMeta({this.connected = false, this.status = 'not_connected', this.lastImport, this.leadAds = false, this.leadAdsKeys = false, this.sync});
   final bool connected;
 
   /// not_connected | not_synced | connected | error
   final String status;
   final ImportInfo? lastImport;
 
-  /// Lead Ads forms reach the CRM on their own (the server is set up for Meta Lead Ads).
+  /// Lead Ads forms reach the CRM on their own: the server is set up AND a Facebook Page is connected (sends its leads here).
   final bool leadAds;
+
+  /// the server has the Lead Ads keys (the Page perhaps not connected yet)
+  final bool leadAdsKeys;
   final HubMetaSync? sync;
   factory HubMeta.fromJson(Map<String, dynamic> j) => HubMeta(
         connected: j['connected'] == true,
         status: _s(j['status']).isEmpty ? 'not_connected' : _s(j['status']),
         lastImport: j['lastImport'] == null ? null : ImportInfo.fromJson(_m(j['lastImport'])),
         leadAds: j['leadAds'] == true,
+        leadAdsKeys: j['leadAdsKeys'] == true || j['leadAds'] == true,
         sync: j['sync'] is Map ? HubMetaSync.fromJson(_m(j['sync'])) : null,
       );
 }

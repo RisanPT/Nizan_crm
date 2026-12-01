@@ -77,6 +77,8 @@ import '../../features/marketing/presentation/team/team_dashboard_screen.dart';
 import '../../features/marketing/presentation/socials/socials_screen.dart';
 import '../../features/marketing/presentation/portfolio/portfolio_screen.dart';
 import '../../features/marketing/presentation/creative/creative_director_screen.dart';
+import '../../features/portfolio/presentation/portfolio_screen.dart' show ArtistPortfolioScreen;
+import '../../features/portfolio/presentation/head_reviews_screen.dart';
 import '../../features/marketing/presentation/leadreport/lead_report_screen.dart';
 import '../../features/marketing/presentation/campaignhub/campaign_hub_screen.dart';
 import '../../features/marketing/presentation/metaleads/meta_screen.dart';
@@ -428,10 +430,15 @@ bool isRouteAllowed(String path, Access access,
   // change — backend utils/ceoAccess.js.)
   // Mock preview screens stay hidden for everyone, the CEO included.
   if (!kShowHrPreviewScreens && (path == '/hr/department-scoring' || path == '/hr/policies')) return false;
-  if (access.isCeo) return _ceoMayOpen(path);
+  // …plus the Calendar when their role has been given it (read-only there: no new booking, no edit — calendar_screen.dart).
+  if (access.isCeo) return _ceoMayOpen(path) || (path.startsWith('/calendar') && access.canSeeCalendar);
+  // the head's reviews: the Artist Head, and also the Creative Director and management (before the Artist Head's own rule)
+  if (path == '/artist-head/reviews') return access.canReviewArtists;
   if (path.startsWith('/artist-head')) {
     return access.canSeeArtistHead;
   }
+  // the artists' portfolio — only the artists (and assistants) themselves
+  if (path.startsWith('/portfolio')) return access.canSeePortfolio;
   if (path.startsWith('/ceo')) return access.canSeeCeoHome;
   // The CRM team's work: the dashboard, a member's figures and the month-end review are the CRM Head's (and management's); a member's
   // own work, the cases and the call list are the whole team's. (The server decides what each sees inside — backend crmController.js.)
@@ -1150,6 +1157,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/artist-head/artists',
             builder: (context, state) => const ArtistDirectoryScreen(),
+          ),
+          // the head's reviews of the artists' work (the Artist Head, the Creative Director, management)
+          GoRoute(
+            path: '/artist-head/reviews',
+            builder: (context, state) => const HeadReviewsScreen(),
+          ),
+          // the artist's portfolio: My Works · Other Artists · Reviews (?tab=others|reviews)
+          GoRoute(
+            path: '/portfolio',
+            builder: (context, state) => ArtistPortfolioScreen(
+              initialTab: switch (state.uri.queryParameters['tab']) { 'others' => 1, 'reviews' => 2, _ => 0 },
+            ),
           ),
           GoRoute(
             path: '/artist-head/artist/:id',

@@ -13,7 +13,7 @@ import 'package:nizan_crm/features/it/presentation/controllers/it_tasks_notifier
 import 'package:nizan_crm/features/it/presentation/screens/widgets/functional_plan_wizard_dialog.dart';
 import 'package:nizan_crm/features/it/services/it_service.dart';
 
-// The Gratt Plan Wizard, "Tasks & Ownership": each task can be fixed on the timeline — a start day, an end day and a time of
+// The Gantt Plan Wizard, "Tasks & Ownership": each task can be fixed on the timeline — a start day, an end day and a time of
 // day for each. Pick a start and an end and the length follows (and the other way round); a fixed start is "not before", so an
 // earlier task can still push it later and the row says so; the first sub-task takes over what was fixed on its task;
 // and what is saved carries the dates, and the clock times as exact moments.
@@ -133,7 +133,7 @@ Future<void> _toTasks(WidgetTester tester) => _continue(tester, 2);
 
 Future<void> _generate(WidgetTester tester) async {
   await _continue(tester); // to the last step
-  await tester.tap(find.text('Generate Gratt Plan'));
+  await tester.tap(find.text('Generate Gantt Plan'));
   await tester.pumpAndSettle();
 }
 

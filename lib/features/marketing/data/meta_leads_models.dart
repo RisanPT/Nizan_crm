@@ -31,10 +31,13 @@ class MetaPerson {
 
 /// The last "Check for missed leads".
 class MetaCheckResult {
-  const MetaCheckResult({this.at, this.byName = '', this.days = 0, this.forms = 0, this.found = 0, this.added = 0, this.already = 0, this.failed = 0, this.problem = ''});
+  const MetaCheckResult({this.at, this.byName = '', this.days = 0, this.forms = 0, this.found = 0, this.added = 0, this.already = 0, this.failed = 0, this.retaken = 0, this.problem = ''});
   final DateTime? at;
   final String byName, problem;
   final int days, forms, found, added, already, failed;
+
+  /// of [added]: leads noted before whose fetching had failed (a long token outage…), taken in by this check
+  final int retaken;
   factory MetaCheckResult.fromJson(Map<String, dynamic> j) => MetaCheckResult(
     at: _d(j['at']),
     byName: _s(j['byName']),
@@ -44,6 +47,7 @@ class MetaCheckResult {
     added: _i(j['added']),
     already: _i(j['already']),
     failed: _i(j['failed']),
+    retaken: _i(j['retaken']),
     problem: _s(j['problem']),
   );
 
@@ -51,7 +55,7 @@ class MetaCheckResult {
   String get summary {
     if (forms == 0 && problem.isNotEmpty) return problem;
     final parts = <String>[
-      if (added > 0) '$added taken in now',
+      if (added > 0) '$added taken in now${retaken > 0 ? ' ($retaken that had failed before)' : ''}',
       if (already > 0) '$already already here',
       if (failed > 0) '$failed could not be taken in',
     ];
@@ -75,8 +79,19 @@ class MetaLeadsStatus {
     this.failed = 0,
     this.waiting = 0,
     this.assignees = const [],
+    this.checking = false,
+    this.pagesCheckedAt,
+    this.pagesTotal = 0,
+    this.pagesConnected = 0,
   });
   final MetaConfig config;
+
+  /// a "Check for missed leads" is running on the server (after a "still checking" answer)
+  final bool checking;
+
+  /// the last read of the Pages (null = never read): leads arrive only from a connected Page, whatever the keys say
+  final DateTime? pagesCheckedAt;
+  final int pagesTotal, pagesConnected;
   final bool canManage;
   final String assignMode, updatedByName;
   final List<MetaPerson> rotateUsers, assignees;
@@ -104,6 +119,10 @@ class MetaLeadsStatus {
       failed: _i(c['failed']),
       waiting: _i(c['waiting']),
       assignees: _l(j['assignees']).map(MetaPerson.fromJson).toList(),
+      checking: j['checking'] == true,
+      pagesCheckedAt: _d(_m(j['pagesCheck'])['at']),
+      pagesTotal: _i(_m(j['pagesCheck'])['total']),
+      pagesConnected: _i(_m(j['pagesCheck'])['connected']),
     );
   }
 }

@@ -31,6 +31,9 @@ Future<void> downloadLeadsReport({
   List<CrmUser> users = const [],
   String? periodLabel,
   String? fileTag,
+
+  /// The Advanced filters on, in words ("Hot · Not booked · Event: 1 Dec 2026 – 31 Dec 2026"), said in the header; null = none.
+  String? filtersNote,
 }) async {
   throw UnsupportedError('Leads PDF export is only available on web.');
 }

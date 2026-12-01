@@ -18,6 +18,9 @@ import 'package:nizan_crm/core/widgets/report_range_dialog.dart';
 import 'package:nizan_crm/features/sales/controllers/lead_controller.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
 import 'package:nizan_crm/features/sales/presentation/widgets/lead_cluster_popup.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/lead_advanced_filters.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/lead_demand_view.dart';
+import 'package:nizan_crm/features/sales/utils/lead_excel_export.dart';
 import 'package:nizan_crm/features/sales/utils/lead_conversion.dart';
 import 'package:nizan_crm/features/sales/utils/lead_pincode.dart';
 import 'package:nizan_crm/core/models/district.dart';
@@ -374,6 +377,8 @@ class SalesLeadsScreen extends HookConsumerWidget {
     final selectedSource = useState('All');
     final selectedSalesperson = useState('All');
     final selectedMonth = useState('All');
+    // event dates, priority, event type, place, campaign, budget, booked, follow-up (the Advanced filters dialog)
+    final advanced = useState(const AdvancedLeadFilter());
 
     final monthOptions = useMemoized(() {
       final options = <Map<String, String>>[{'label': 'All Months', 'value': 'All'}];
@@ -447,6 +452,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
       source: selectedSource.value,
       salesperson: selectedSalesperson.value,
       month: selectedMonth.value,
+      advanced: advanced.value,
     );
 
     final asyncPaginatedLeads = ref.watch(paginatedLeadsProvider(filter));
@@ -463,6 +469,63 @@ class SalesLeadsScreen extends HookConsumerWidget {
         showLeadClusterPopup(context, ref, clusters);
       });
     }
+
+    /// Every filter on, in words — said on a downloaded file so it shows which leads it holds.
+    List<String> filtersInWords(AdvancedLeadFilter adv) {
+      final staff = selectedSalesperson.value;
+      final staffName = staff == 'All' || staff == 'Unassigned'
+          ? staff
+          : (asyncUsers.value?.where((u) => u.id == staff).map((u) => u.name).firstOrNull ?? 'one salesperson');
+      final month = monthOptions.where((o) => o['value'] == selectedMonth.value).map((o) => o['label']).firstOrNull;
+      return [
+        if (selectedStatus.value != 'All') 'Status: ${selectedStatus.value}',
+        if (selectedSource.value != 'All') 'Source: ${selectedSource.value}',
+        if (staff != 'All') 'Staff: $staffName',
+        if (selectedMonth.value != 'All') 'Came in: ${month ?? selectedMonth.value}',
+        if (searchQuery.value.isNotEmpty) 'Search: "${searchQuery.value}"',
+        for (final (_, label) in adv.parts) label,
+      ];
+    }
+
+    /// Download the leads the filters show (all of them, not one page): Excel with every column, or the PDF report.
+    Future<void> downloadLeads(AdvancedLeadFilter adv, String format) => _runWithReportLoader(
+          context: context,
+          crmColors: crm,
+          action: () async {
+            final res = await ref.read(leadServiceProvider).getLeads(LeadFilter(
+                  page: 1,
+                  limit: 10000,
+                  search: searchQuery.value,
+                  status: selectedStatus.value,
+                  source: selectedSource.value,
+                  salesperson: selectedSalesperson.value,
+                  month: selectedMonth.value,
+                  advanced: adv,
+                ));
+            final users = asyncUsers.value ?? const [];
+            final tag = 'filtered-${leadFileTag(DateTime.now())}';
+            if (format == 'pdf') {
+              await downloadLeadsReport(
+                leads: res.items,
+                statusFilter: selectedStatus.value,
+                sourceFilter: selectedSource.value,
+                searchQuery: searchQuery.value,
+                users: users,
+                fileTag: tag,
+                filtersNote: pdfSafe(adv.parts.map((p) => p.$2).join(' · ')),
+              );
+            } else {
+              final campaigns = ref.read(campaignOptionsProvider).value ?? const [];
+              final bytes = leadsXlsx(
+                res.items,
+                userNames: {for (final u in users) u.id: u.name},
+                campaignNames: {for (final c in campaigns) c.id: c.title},
+                filters: filtersInWords(adv),
+              );
+              await ref.read(leadXlsxSaverProvider)('leads-$tag.xlsx', bytes);
+            }
+          },
+        );
 
     void onFilterChange<T>(ValueNotifier<T> notifier, T newValue) {
       if (notifier.value != newValue) {
@@ -544,6 +607,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
                           source: selectedSource.value,
                           salesperson: selectedSalesperson.value,
                           month: 'All',
+                          advanced: advanced.value,
                         )
                       );
 
@@ -862,6 +926,43 @@ class SalesLeadsScreen extends HookConsumerWidget {
                                 ),
                               ],
                             ),
+                    ),
+                    12.h,
+                    // Advanced filters + the most demanded event dates; one removable chip per filter on
+                    LeadAdvancedBar(
+                      advanced: advanced.value,
+                      onOpen: () async {
+                        final r = await showLeadAdvancedFilters(context, current: advanced.value, eventTypes: kEventTypes);
+                        if (r == null) return;
+                        onFilterChange<AdvancedLeadFilter>(advanced, r.filters);
+                        if (r.download.isNotEmpty && context.mounted) await downloadLeads(r.filters, r.download);
+                      },
+                      onDemand: () async {
+                        final pick = await showLeadDemand(
+                          context,
+                          listFiltersInWords: filtersInWords(const AdvancedLeadFilter()),
+                          eventTypes: kEventTypes,
+                          base: LeadFilter(
+                            search: searchQuery.value,
+                            status: selectedStatus.value,
+                            source: selectedSource.value,
+                            salesperson: selectedSalesperson.value,
+                            month: selectedMonth.value,
+                            advanced: advanced.value,
+                          ),
+                        );
+                        if (pick == null) return;
+                        // the Advanced filters changed in the popup come back to the list (its own event dates stay, unless a date was picked)
+                        var adv = pick.filters?.withEventDates(advanced.value.eventFrom, advanced.value.eventTo) ?? advanced.value;
+                        if (pick.from != null) adv = adv.withEventDates(pick.from, pick.to);
+                        onFilterChange<AdvancedLeadFilter>(advanced, adv);
+                        if (pick.place.isNotEmpty) {
+                          searchCtrl.text = pick.place;
+                          onFilterChange(searchQuery, pick.place);
+                        }
+                      },
+                      onRemove: (k) => onFilterChange<AdvancedLeadFilter>(advanced, advanced.value.without(k)),
+                      onClear: () => onFilterChange<AdvancedLeadFilter>(advanced, const AdvancedLeadFilter()),
                     ),
                     20.h,
                     // Lead count badge on mobile

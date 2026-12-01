@@ -365,7 +365,7 @@ void main() {
       );
       await t.tap(find.byKey(const Key('wizard_next')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Generate Gratt Plan'));
+      await t.tap(find.text('Generate Gantt Plan'));
       await t.pumpAndSettle();
       final made = _repo.created.firstWhere((b) => b['title'] == 'Wireframes');
       expect(made['severity'], 'p1');
@@ -597,7 +597,7 @@ void main() {
       await _tap(t, find.text('Asha Nair'));
       await t.tap(find.byKey(const Key('wizard_next')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Generate Gratt Plan'));
+      await t.tap(find.text('Generate Gantt Plan'));
       await t.pumpAndSettle();
       final made = _repo.created.firstWhere((b) => b['title'] == 'Wireframes');
       expect(made['assignedTo'], 'e1');

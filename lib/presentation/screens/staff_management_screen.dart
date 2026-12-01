@@ -24,6 +24,7 @@ import '../../services/pincode_service.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/features/hr/presentation/widgets/timebox_link_dialog.dart';
 import 'package:nizan_crm/features/hr/service/timebox_service.dart';
@@ -950,6 +951,7 @@ class StaffManagementScreen extends HookConsumerWidget {
     required VoidCallback onEdit,
   }) {
     final crmColors = context.crmColors;
+    final canDelete = ref.watch(effectiveAccessProvider).isHrWideFor('staff.employees');
 
     final isArtist = employee.artistRole == 'artist';
     final isDriver = employee.artistRole == 'driver';
@@ -1259,9 +1261,11 @@ class StaffManagementScreen extends HookConsumerWidget {
                           builder: (ctx) => AlertDialog(
                             title: const Text('Delete Staff'),
                             content: Text(
-                                'Delete ${employee.name}? Only use this for a record entered by mistake.\n\n'
-                                'Anyone who has a CRM login, has staff reporting to them or heads a '
-                                'department cannot be deleted - mark them Inactive or use Offboarding instead.'),
+                                'Delete ${employee.name}? Only use this for a record entered by mistake. '
+                                'Their self-service login, if they have one, is removed too.\n\n'
+                                'Anyone with work history (bookings, attendance, payroll, leave, expenses), a staff '
+                                'login, staff reporting to them or a department to head cannot be deleted - mark '
+                                'them Inactive or use Offboarding instead.'),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.of(ctx).pop(false),
@@ -1326,6 +1330,9 @@ class StaffManagementScreen extends HookConsumerWidget {
                           ],
                         ),
                       ),
+                      // deleting a staff record is HR's (company-wide HR — the server's getHrScope "wide"); a department head
+                      // edits their team but never deletes it
+                      if (canDelete)
                       PopupMenuItem(
                         value: 'delete',
                         child: Row(

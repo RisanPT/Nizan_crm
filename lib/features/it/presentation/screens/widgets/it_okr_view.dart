@@ -236,7 +236,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: crm.border),
                             ),
-                            child: _board(filtered),
+                            child: _board(filtered, viewOnly: viewOnly),
                           ),
                         )
                       : SingleChildScrollView(
@@ -310,7 +310,8 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                                           else
                                             for (int i = 0; i < filtered.length; i++) _buildTableRow(crm, filtered[i], i + 1, employees),
 
-                                          // Bottom '+ New row' Action
+                                          // Bottom '+ New row' Action (not for the CEO's read-only look)
+                                          if (!viewOnly)
                                           InkWell(
                                             onTap: () => _openEditor(),
                                             child: Container(
@@ -568,6 +569,8 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
   Widget _buildTableRow(CrmTheme crm, OKRModel item, int index, List<dynamic> employees) {
     final isExpanded = _expandedIds.contains(item.id);
     final hasKeyResults = item.keyResults.isNotEmpty;
+    // what the server says this person may do to it (the CEO: nothing) — the pickers are plain text without it
+    final manage = item.access.canManage;
 
     return Column(
       children: [
@@ -609,7 +612,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                       const SizedBox(width: 18),
                     Expanded(
                       child: InkWell(
-                        onTap: () => _openEditor(existing: item),
+                        onTap: manage ? () => _openEditor(existing: item) : null,
                         child: Text(
                           item.objective,
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: crm.textPrimary),
@@ -625,6 +628,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               SizedBox(
                 width: 140,
                 child: PopupMenuButton<dynamic>(
+                  enabled: manage,
                   onSelected: (e) {
                     _updateOkr(item.id, {'projectHeadId': e.id, 'projectHeadName': e.name});
                   },
@@ -640,7 +644,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                     children: [
                       Flexible(
                         child: Text(
-                          item.projectHeadName.isNotEmpty ? item.projectHeadName : 'Assign',
+                          item.projectHeadName.isNotEmpty ? item.projectHeadName : (manage ? 'Assign' : '—'),
                           style: TextStyle(
                             fontSize: 12,
                             color: item.projectHeadName.isNotEmpty ? crm.textPrimary : crm.textSecondary.withValues(alpha: 0.6),
@@ -658,7 +662,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               SizedBox(
                 width: 120,
                 child: InkWell(
-                  onTap: () async {
+                  onTap: !manage ? null : () async {
                     final d = await showDatePicker(
                       context: context,
                       initialDate: item.startDate ?? DateTime.now(),
@@ -681,7 +685,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                     }
                   },
                   child: Text(
-                    item.startDate != null ? DateFormat('dd/MM/yyyy').format(item.startDate!) : 'Set date',
+                    item.startDate != null ? DateFormat('dd/MM/yyyy').format(item.startDate!) : (manage ? 'Set date' : '—'),
                     style: TextStyle(fontSize: 11.5, color: item.startDate != null ? crm.textPrimary : crm.textSecondary.withValues(alpha: 0.6)),
                   ),
                 ),
@@ -691,6 +695,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               SizedBox(
                 width: 130,
                 child: PopupMenuButton<OKRStatus>(
+                  enabled: manage,
                   initialValue: item.status,
                   onSelected: (st) {
                     _updateOkr(item.id, {'status': st.slug});
@@ -737,6 +742,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               SizedBox(
                 width: 120,
                 child: PopupMenuButton<OKRPriority>(
+                  enabled: manage,
                   initialValue: item.priority,
                   onSelected: (pr) {
                     _updateOkr(item.id, {'priority': pr.slug});
@@ -781,7 +787,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               SizedBox(
                 width: 120,
                 child: InkWell(
-                  onTap: () async {
+                  onTap: !manage ? null : () async {
                     final d = await showDatePicker(
                       context: context,
                       initialDate: item.deadline ?? item.startDate ?? DateTime.now(),
@@ -804,7 +810,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                     }
                   },
                   child: Text(
-                    item.deadline != null ? DateFormat('dd/MM/yyyy').format(item.deadline!) : 'Set date',
+                    item.deadline != null ? DateFormat('dd/MM/yyyy').format(item.deadline!) : (manage ? 'Set date' : '—'),
                     style: TextStyle(fontSize: 11.5, color: item.deadline != null ? crm.textPrimary : crm.textSecondary.withValues(alpha: 0.6)),
                   ),
                 ),
@@ -908,7 +914,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
               // Actions Popup
               SizedBox(
                 width: 40,
-                child: PopupMenuButton<String>(
+                child: !manage ? null : PopupMenuButton<String>(
                   onSelected: (v) {
                     if (v == 'edit') {
                       _openEditor(existing: item);
@@ -954,6 +960,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
                     style: TextStyle(fontSize: 11, color: crm.textSecondary),
                   ),
                   const SizedBox(width: 8),
+                  if (item.access.canCheckIn)
                   TextButton(
                     style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
                     onPressed: () => _updateKeyResult(item, kr),
@@ -991,18 +998,19 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
     onDelete: _deleteOkr,
   );
 
-  Widget _board(List<OKRModel> okrs) => switch (_viewMode) {
+  /// [viewOnly]: the CEO's look — no "New objective" on an empty board.
+  Widget _board(List<OKRModel> okrs, {bool viewOnly = false}) => switch (_viewMode) {
     OkrViewMode.tree => OkrTreeView(
       okrs: okrs,
       actions: _actions,
-      onAddOkr: () => _openEditor(),
+      onAddOkr: viewOnly ? null : () => _openEditor(),
       filter: _okrFilter,
       onFilterChanged: (f) => setState(() => _okrFilter = f),
     ),
     OkrViewMode.scorecard => OkrScorecardView(
       okrs: okrs,
       actions: _actions,
-      onAddOkr: () => _openEditor(),
+      onAddOkr: viewOnly ? null : () => _openEditor(),
       filter: _okrFilter,
       onFilterChanged: (f) => setState(() => _okrFilter = f),
     ),
@@ -1011,7 +1019,7 @@ class _ITOkrViewState extends ConsumerState<ITOkrView> {
       groupByProject: true,
       onEditOkr: (o) => _openEditor(existing: o),
       onCheckInKeyResult: (o, kr) => _updateKeyResult(o, kr),
-      onAddOkr: () => _openEditor(),
+      onAddOkr: viewOnly ? null : () => _openEditor(),
       onAddChild: (parent) => _openEditor(parentObjectiveId: parent.id),
       canAddUnder: (o) => widget.projectId != null || o.effectiveLevel != 'project',
       onChangeDates: _changeDates,

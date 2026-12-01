@@ -309,6 +309,15 @@ class Sidebar extends ConsumerWidget {
                     isSelected: currentPath == '/works',
                     onTap: () => context.go('/works'),
                   ),
+                  if (access.canSeePortfolio)
+                    _SidebarItem(
+                      key: const Key('sidebar_portfolio'),
+                      icon: Icons.auto_awesome_mosaic_outlined,
+                      title: 'My Portfolio',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath.startsWith('/portfolio'),
+                      onTap: () => context.go('/portfolio'),
+                    ),
                   if (access.canSeeCalendar)
                     _SidebarItem(
                       icon: Icons.calendar_month,
@@ -343,6 +352,16 @@ class Sidebar extends ConsumerWidget {
                       onTap: () => context.go('/artist-head/artists'),
                     ),
                   ],
+                  // the head's reviews of the artists' work (the Artist Head, the Creative Director)
+                  if (access.canReviewArtists)
+                    _SidebarItem(
+                      key: const Key('sidebar_head_reviews'),
+                      icon: Icons.rate_review_outlined,
+                      title: 'Review artists\' work',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/artist-head/reviews',
+                      onTap: () => context.go('/artist-head/reviews'),
+                    ),
                   // Dual-role: an artist who is also the Creative Director gets the creative dashboard (it opens the Marketing area, where
                   // the Creative Portfolio and Socials sit beside it)
                   if (access.creativeDirector)
@@ -503,6 +522,16 @@ class Sidebar extends ConsumerWidget {
                     isSelected: currentPath == '/ceo/rules',
                     onTap: () => context.go('/ceo/rules'),
                   ),
+                  // the bookings calendar, when the role has been given it (Roles & Permissions → Calendar); read-only for leadership
+                  if (access.canSeeCalendar)
+                    _SidebarItem(
+                      key: const Key('sidebar_ceo_calendar'),
+                      icon: Icons.calendar_month,
+                      title: 'Calendar',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/calendar',
+                      onTap: () => context.go('/calendar'),
+                    ),
                   8.h,
                   _buildSectionTitle('MONEY', isCollapsed: isCollapsed, theme: theme),
                   4.h,
@@ -2403,6 +2432,16 @@ class Sidebar extends ConsumerWidget {
           onTap: () => context.go('/artist-head/artists'),
         ),
       ],
+      // the head's reviews of the artists' work: the Artist Head, the Creative Director and management
+      if (access.canReviewArtists && !access.isCeo)
+        _SidebarItem(
+          key: const Key('sidebar_head_reviews'),
+          icon: Icons.rate_review_outlined,
+          title: 'Review artists\' work',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/artist-head/reviews',
+          onTap: () => context.go('/artist-head/reviews'),
+        ),
     ];
     // a group's small heading only when the section has more than one group (a login with one group sees just its items)
     final groups = [('OVERVIEW', overview), ('BOOKINGS', bookings), ('CLIENT CARE', care), ('ARTIST TEAMS', artists)].where((g) => g.$2.isNotEmpty).toList();

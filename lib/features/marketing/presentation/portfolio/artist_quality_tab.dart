@@ -170,6 +170,10 @@ class _ArtistRow extends StatelessWidget {
                 if (a.weakest != null) MktChip('Weakest: ${a.weakest!.label} ${ratingText(a.weakest!.value)}★', key: Key('quality_weakest_${a.key}'), color: Mkt.warn),
                 if (a.great > 0) MktChip('${a.great} rated 4.5+', color: Mkt.good),
                 if (a.lastIssueDay.isNotEmpty) MktChip('Last issue ${workDayText(a.lastIssueDay, pattern: 'd MMM')}', color: Mkt.inkSoft),
+                // the team's own reviews of her (the artists' portfolio): the Artist Head's and her colleagues'
+                for (final (k, label) in const [('head', 'Head'), ('peer', 'Peers')])
+                  if ((a.teamReviews[k]?.count ?? 0) > 0 && a.teamReviews[k]!.avg != null)
+                    MktChip('$label ★ ${ratingText(a.teamReviews[k]!.avg!)}', key: Key('quality_team_${k}_${a.key}'), color: Mkt.primary),
               ]),
             ]),
           ),

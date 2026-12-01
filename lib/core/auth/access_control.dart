@@ -323,6 +323,14 @@ class Access {
   bool get canSeeArtistHead =>
       role == AppRole.artistHead || artistHead;
 
+  /// The artists' portfolio (her works — finished on Instagram, raw in Dropbox —, colleagues' work, her reviews): an artist or
+  /// assistant login (backend utils/portfolioAccess.js isPortfolioArtist; the server also needs her linked artist profile).
+  bool get canSeePortfolio => role == AppRole.artist;
+
+  /// May write the Artist Head's review of the artists' work and read every kind of review (backend canHeadReview): the Artist Head,
+  /// the Creative Director, management.
+  bool get canReviewArtists => isFullAccess || _isArtistHeadProper || creativeDirector; // not the regional head: the server refuses her
+
   /// The Creative Director dashboard: the Creative Director, Marketing managers / admins, and leadership (read-only).
   bool get canSeeCreativeDirector =>
       creativeDirector || isFullAccess || isCeo || roleKey == 'marketing_admin' || roleKey == 'marketing_manager';

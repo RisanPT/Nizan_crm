@@ -670,7 +670,11 @@ class MetaCard extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              meta.leadAds ? 'Lead Ads forms arrive as CRM leads on their own' : 'Lead Ads forms are not connected yet',
+              meta.leadAds
+                  ? 'Lead Ads forms arrive as CRM leads on their own'
+                  : meta.leadAdsKeys
+                      ? 'Lead Ads is set up — connect the Facebook Page so its forms arrive'
+                      : 'Lead Ads forms are not connected yet',
               key: const Key('hub_lead_ads_status'),
               style: mktText(12, weight: FontWeight.w600),
             ),
