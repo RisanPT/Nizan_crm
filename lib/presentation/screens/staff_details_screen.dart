@@ -18,6 +18,7 @@ import 'package:nizan_crm/features/hr/presentation/widgets/timebox_link_dialog.d
 import 'package:nizan_crm/features/hr/presentation/screens/attendance_detail_screen.dart';
 import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/complete_onboarding_dialog.dart';
 import 'package:nizan_crm/features/hr/audit/change_history_card.dart';
+import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 
 final staffIncrementsProvider = FutureProvider.family.autoDispose<List<SalaryIncrement>, String>((ref, employeeId) {
   return ref.watch(employeeServiceProvider).getIncrements(employeeId);
@@ -439,6 +440,10 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         backgroundColor: crmColors.surface,
         foregroundColor: crmColors.textPrimary,
         elevation: 0,
+        actions: [
+          // Internal mail about this employee (only the signed-in person's own mails are listed)
+          MailRecordButton(type: 'employee', id: _employee.id, label: _employee.name, compact: true),
+        ],
       ),
       backgroundColor: crmColors.background,
       body: SingleChildScrollView(

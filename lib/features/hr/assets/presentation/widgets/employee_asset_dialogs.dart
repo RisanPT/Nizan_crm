@@ -6,6 +6,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/hr/assets/data/employee_asset_models.dart';
 import 'package:nizan_crm/features/hr/assets/service/employee_asset_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_person_picker.dart';
+import 'package:nizan_crm/features/hr/assets/presentation/widgets/employee_assets_bulk.dart';
 
 const kAssetMaroon = Color(0xFF601A29);
 
@@ -32,9 +33,9 @@ void _snack(BuildContext context, String msg) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 }
 
-/// Issue (or edit, when [existing] is given) an asset. When [employeeId] is
-/// fixed the employee picker is hidden; otherwise [people] feeds the picker.
-/// Returns true when something was saved.
+/// Issue assets (several at once, when [existing] is null) or edit one asset.
+/// When [employeeId] is fixed the employee picker is hidden; otherwise [people]
+/// feeds the picker. Returns true when something was saved.
 Future<bool> showIssueEmployeeAssetDialog(
   BuildContext context,
   WidgetRef ref, {
@@ -42,21 +43,21 @@ Future<bool> showIssueEmployeeAssetDialog(
   List<PickerItem> people = const [],
   EmployeeAsset? existing,
 }) async {
-  String? selected = existing?.employeeId ?? employeeId;
-  String category = existing?.category ?? 'laptop';
-  DateTime issuedOn = existing?.issuedOn ?? DateTime.now();
-  final itemCtrl = TextEditingController(text: existing?.item ?? '');
-  final serialCtrl = TextEditingController(text: existing?.serialNo ?? '');
-  final condCtrl = TextEditingController(text: existing?.condition ?? '');
-  final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-  final fixedEmployee = existing != null || (employeeId != null && employeeId.isNotEmpty);
+  // New issues take several items at once (2026-12-04); this dialog only edits.
+  if (existing == null) return showIssueEmployeeAssetsDialog(context, ref, employeeId: employeeId, people: people);
+  final a = existing;
+  String category = a.category;
+  DateTime issuedOn = a.issuedOn ?? DateTime.now();
+  final itemCtrl = TextEditingController(text: a.item);
+  final serialCtrl = TextEditingController(text: a.serialNo);
+  final condCtrl = TextEditingController(text: a.condition);
+  final notesCtrl = TextEditingController(text: a.notes);
 
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDlg) => AlertDialog(
-        title: Text(existing == null ? 'Issue asset' : 'Edit asset',
-            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+        title: Text('Edit asset', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -64,20 +65,9 @@ Future<bool> showIssueEmployeeAssetDialog(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!fixedEmployee) ...[
-                  PersonPickerField(
-                    label: 'Employee *',
-                    icon: Icons.person_outline,
-                    selectedId: selected,
-                    items: people,
-                    onChanged: (v) => setDlg(() => selected = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: itemCtrl,
-                  decoration: const InputDecoration(labelText: 'Item * (e.g. Dell Latitude 5420)'),
-                ),
+                Text(a.employeeName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                TextField(controller: itemCtrl, decoration: const InputDecoration(labelText: 'Item *')),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: category,
@@ -122,41 +112,27 @@ Future<bool> showIssueEmployeeAssetDialog(
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kAssetMaroon, foregroundColor: const Color(0xFFF5F3EF)),
             onPressed: () {
-              if ((selected ?? '').isEmpty || itemCtrl.text.trim().isEmpty) return;
+              if (itemCtrl.text.trim().isEmpty) return;
               Navigator.of(ctx).pop(true);
             },
-            child: Text(existing == null ? 'Issue' : 'Save'),
+            child: const Text('Save'),
           ),
         ],
       ),
     ),
   );
-  if (ok != true || (selected ?? '').isEmpty) return false;
-  if (!context.mounted) return false;
+  if (ok != true || !context.mounted) return false;
   try {
-    final svc = ref.read(employeeAssetServiceProvider);
-    if (existing == null) {
-      await svc.issue(
-        employeeId: selected!,
-        item: itemCtrl.text.trim(),
-        category: category,
-        serialNo: serialCtrl.text.trim(),
-        issuedOn: issuedOn,
-        condition: condCtrl.text.trim(),
-        notes: notesCtrl.text.trim(),
-      );
-    } else {
-      await svc.update(existing.id, {
-        'item': itemCtrl.text.trim(),
-        'category': category,
-        'serialNo': serialCtrl.text.trim(),
-        'issuedOn': issuedOn.toIso8601String(),
-        'condition': condCtrl.text.trim(),
-        'notes': notesCtrl.text.trim(),
-      });
-    }
-    invalidateEmployeeAssets(ref, selected);
-    if (context.mounted) _snack(context, existing == null ? 'Asset issued' : 'Asset updated');
+    await ref.read(employeeAssetServiceProvider).update(a.id, {
+      'item': itemCtrl.text.trim(),
+      'category': category,
+      'serialNo': serialCtrl.text.trim(),
+      'issuedOn': issuedOn.toIso8601String(),
+      'condition': condCtrl.text.trim(),
+      'notes': notesCtrl.text.trim(),
+    });
+    invalidateEmployeeAssets(ref, a.employeeId);
+    if (context.mounted) _snack(context, 'Asset updated');
     return true;
   } catch (e) {
     if (context.mounted) _snack(context, friendlyErrorMessage(e));

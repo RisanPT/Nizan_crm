@@ -43,6 +43,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/widgets/map_link_distance_helper.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
+import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 
 /// 'YYYY-MM-DD' key used for a booking's per-date map overrides (`dateMaps`).
 String _dateKey(DateTime d) =>
@@ -1422,6 +1423,13 @@ class ManageBookingScreen extends HookConsumerWidget {
                   // Sends the Booking Confirmation through TeamN Chat (the
                   // automated WhatsApp) — same as the Bookings list icon.
                   BookingWhatsAppButton(booking: booking),
+                  12.w,
+                  // Internal mail about this booking (only the signed-in person's own mails are listed)
+                  MailRecordButton(
+                    type: 'booking',
+                    id: bookingId,
+                    label: 'Booking $displayBookingNumber · ${booking.customerName}',
+                  ),
                   12.w,
                   // Fetches (or creates) the review link for this booking and
                   // opens WhatsApp with a short review-request message.

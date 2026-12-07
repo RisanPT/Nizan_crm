@@ -20,18 +20,46 @@ String offboardingReasonLabel(String r) {
 double _d(dynamic v) => (v as num?)?.toDouble() ?? 0;
 DateTime? _date(dynamic v) => (v == null) ? null : DateTime.tryParse(v.toString())?.toLocal();
 
+/// Exit documents HR issues from an exit (2026-12-03). A checklist item linked
+/// to one (docKey) is ticked when the document is issued.
+const kExitDocs = <String, String>{
+  'final_payslip': 'Final payslip',
+  'experience_letter': 'Experience & relieving certificate',
+  'salary_certificate': 'Salary certificate',
+  'settlement_statement': 'Full & final settlement statement',
+};
+
 class ClearanceItem {
   final String label;
   final bool cleared;
   final String owner;
-  const ClearanceItem({required this.label, this.cleared = false, this.owner = ''});
+  final String docKey; // '' or a kExitDocs key
+  const ClearanceItem({required this.label, this.cleared = false, this.owner = '', this.docKey = ''});
 
-  factory ClearanceItem.fromJson(Map<String, dynamic> j) =>
-      ClearanceItem(label: j['label'] as String? ?? '', cleared: j['cleared'] as bool? ?? false, owner: j['owner'] as String? ?? '');
+  factory ClearanceItem.fromJson(Map<String, dynamic> j) => ClearanceItem(
+        label: j['label'] as String? ?? '',
+        cleared: j['cleared'] as bool? ?? false,
+        owner: j['owner'] as String? ?? '',
+        docKey: j['docKey'] as String? ?? '',
+      );
 
-  Map<String, dynamic> toJson() => {'label': label, 'cleared': cleared, 'owner': owner};
+  Map<String, dynamic> toJson() => {'label': label, 'cleared': cleared, 'owner': owner, 'docKey': docKey};
 
-  ClearanceItem copyWith({bool? cleared}) => ClearanceItem(label: label, cleared: cleared ?? this.cleared, owner: owner);
+  ClearanceItem copyWith({bool? cleared}) =>
+      ClearanceItem(label: label, cleared: cleared ?? this.cleared, owner: owner, docKey: docKey);
+}
+
+class IssuedExitDoc {
+  final String key;
+  final DateTime? issuedAt;
+  final String issuedByName;
+  const IssuedExitDoc({required this.key, this.issuedAt, this.issuedByName = ''});
+
+  factory IssuedExitDoc.fromJson(Map<String, dynamic> j) => IssuedExitDoc(
+        key: j['key'] as String? ?? '',
+        issuedAt: _date(j['issuedAt']),
+        issuedByName: j['issuedByName'] as String? ?? '',
+      );
 }
 
 class Offboarding {
@@ -47,6 +75,15 @@ class Offboarding {
   final bool settlementPaid;
   final bool experienceLetterIssued;
   final String notes;
+  final List<IssuedExitDoc> issuedDocs;
+
+  /// When [key] was issued, or null. The experience letter also counts the old flag.
+  IssuedExitDoc? issued(String key) {
+    final hit = issuedDocs.where((d) => d.key == key).firstOrNull;
+    if (hit != null) return hit;
+    if (key == 'experience_letter' && experienceLetterIssued) return const IssuedExitDoc(key: 'experience_letter');
+    return null;
+  }
 
   const Offboarding({
     required this.id,
@@ -61,6 +98,7 @@ class Offboarding {
     this.settlementPaid = false,
     this.experienceLetterIssued = false,
     this.notes = '',
+    this.issuedDocs = const [],
   });
 
   int get clearedCount => clearanceItems.where((c) => c.cleared).length;
@@ -83,6 +121,10 @@ class Offboarding {
       settlementPaid: j['settlementPaid'] as bool? ?? false,
       experienceLetterIssued: j['experienceLetterIssued'] as bool? ?? false,
       notes: j['notes'] as String? ?? '',
+      issuedDocs: ((j['issuedDocs'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => IssuedExitDoc.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
     );
   }
 }
@@ -107,6 +149,8 @@ class OffboardingSettlement {
   final bool canCreateSlip;
   final String? existingSlipStatus;
   final double? existingSlipNet;
+  /// The exit month's salary slip as stored (for the final payslip PDF).
+  final Map<String, dynamic>? slipJson;
   final List<String> warnings;
 
   const OffboardingSettlement({
@@ -124,6 +168,7 @@ class OffboardingSettlement {
     this.canCreateSlip = false,
     this.existingSlipStatus,
     this.existingSlipNet,
+    this.slipJson,
     this.warnings = const [],
   });
 
@@ -145,7 +190,58 @@ class OffboardingSettlement {
       canCreateSlip: j['canCreateSlip'] as bool? ?? false,
       existingSlipStatus: slipMap?['status'] as String?,
       existingSlipNet: slipMap == null ? null : _d(slipMap['netAmount']),
+      slipJson: j['slip'] is Map ? Map<String, dynamic>.from(j['slip'] as Map) : null,
       warnings: ((j['warnings'] as List?) ?? const []).map((e) => e.toString()).toList(),
     );
   }
+}
+
+/// HR-editable exit checklist template (2026-12-03). department '' = default.
+class ClearanceTemplateItem {
+  final String label;
+  final String docKey;
+  const ClearanceTemplateItem({required this.label, this.docKey = ''});
+
+  factory ClearanceTemplateItem.fromJson(Map<String, dynamic> j) =>
+      ClearanceTemplateItem(label: j['label'] as String? ?? '', docKey: j['docKey'] as String? ?? '');
+
+  Map<String, dynamic> toJson() => {'label': label, 'docKey': docKey};
+}
+
+class ClearanceTemplate {
+  final String id; // '' = built-in, not saved
+  final String department;
+  final List<ClearanceTemplateItem> items;
+  final String updatedByName;
+  const ClearanceTemplate({this.id = '', this.department = '', this.items = const [], this.updatedByName = ''});
+
+  bool get isDefault => department.trim().isEmpty;
+
+  factory ClearanceTemplate.fromJson(Map<String, dynamic> j) => ClearanceTemplate(
+        id: j['_id'] as String? ?? '',
+        department: j['department'] as String? ?? '',
+        items: ((j['items'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => ClearanceTemplateItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        updatedByName: j['updatedByName'] as String? ?? '',
+      );
+}
+
+class ClearanceTemplates {
+  final ClearanceTemplate builtIn;
+  final List<ClearanceTemplate> saved;
+  const ClearanceTemplates({required this.builtIn, required this.saved});
+
+  ClearanceTemplate get defaultTemplate => saved.where((t) => t.isDefault).firstOrNull ?? builtIn;
+  List<ClearanceTemplate> get departmentTemplates => saved.where((t) => !t.isDefault).toList()
+    ..sort((a, b) => a.department.toLowerCase().compareTo(b.department.toLowerCase()));
+
+  factory ClearanceTemplates.fromJson(Map<String, dynamic> j) => ClearanceTemplates(
+        builtIn: ClearanceTemplate.fromJson(Map<String, dynamic>.from((j['builtIn'] as Map?) ?? const {})),
+        saved: ((j['templates'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => ClearanceTemplate.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
 }

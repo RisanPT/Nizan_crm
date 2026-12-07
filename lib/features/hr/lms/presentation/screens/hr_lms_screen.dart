@@ -14,6 +14,10 @@ import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_feature_flags.dart';
 import 'package:nizan_crm/features/hr/shared/hr_departments.dart';
 import 'package:nizan_crm/features/hr/lms/utils/orientation_plan_pdf.dart';
+import 'package:nizan_crm/features/hr/lms/presentation/widgets/orientation_pdf_bar.dart';
+import 'package:nizan_crm/features/hr/lms/presentation/widgets/orientation_plan_editor.dart';
+import 'package:nizan_crm/features/hr/lms/presentation/widgets/training_lms.dart';
+import 'package:nizan_crm/features/hr/lms/presentation/widgets/orientation_session_table.dart';
 
 /// Redesigned HR Learning & Orientation screen matching HRMS_Design.html (#s-training).
 /// Includes:
@@ -61,7 +65,8 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 8, vsync: this);
+    // 0–7: orientation + older tabs; 8–11: Training & LMS (2026-12-04).
+    _tabController = TabController(length: 12, vsync: this);
     _tabController.addListener(() {
       if (_tabController.index != _activeTabIndex && mounted) {
         setState(() => _activeTabIndex = _tabController.index);
@@ -97,11 +102,16 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
           children: [
             _buildHeader(context, crm, canManage),
             const SizedBox(height: 18),
-            _buildCustomTabBar(crm),
-            const SizedBox(height: 18),
-            IndexedStack(
-              index: _activeTabIndex,
-              children: [
+            // Only Orientation Plan is shown today, so no tab bar is needed (2026-12-03).
+            ...[
+              _buildCustomTabBar(crm, canManage),
+              const SizedBox(height: 18),
+            ],
+            // Only the open tab is built (2026-12-04): a stack of all tabs took the
+            // height of the tallest one, leaving empty scroll under short tabs.
+            KeyedSubtree(
+              key: ValueKey(_activeTabIndex),
+              child: [
                 _OrientationTab(crm: crm, canManage: canManage, canEditPlans: canEditCatalogue),
                 SyllabusTutorialsTab(crm: crm, canManage: canManage),
                 MentorTrainerFlowTab(crm: crm, canManage: canManage),
@@ -110,7 +120,11 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
                 GalpAmoBundleTab(crm: crm, canManage: canManage),
                 _CoursesTab(crm: crm, canManage: canEditCatalogue),
                 _SkillsMatrixTab(crm: crm),
-              ],
+                TrainingCoursesTab(crm: crm, canEdit: canEditCatalogue, canAssign: canManage),
+                TrainingSheetTab(crm: crm, canManage: canManage),
+                canManage ? TrainingReportsTab(crm: crm) : const SizedBox.shrink(),
+                LearningPathsTab(crm: crm, canEdit: canEditCatalogue, canAssign: canManage),
+              ][_activeTabIndex],
             ),
             const SizedBox(height: 40),
           ],
@@ -138,7 +152,7 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
             ),
             const SizedBox(height: 4),
             Text(
-              'Orientation & skills',
+              'Orientation & Training',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -147,15 +161,19 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
             ),
             const SizedBox(height: 2),
             Text(
-              '7-day onboarding, role skill matrix and development plans',
+              "Each role's orientation plan, PDF and day-by-day sign-off",
               style: TextStyle(fontSize: 13, color: crm.textSecondary),
             ),
           ],
         );
 
-        final actions = Row(
-          mainAxisSize: MainAxisSize.min,
+        final actions = Wrap(
+          spacing: 0,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            // Fixed mock-up text, not real data — hidden with the other previews (2026-12-03).
+            if (kShowHrPreviewScreens)
             OutlinedButton.icon(
               onPressed: () => _showSkillCatalogueModal(context, crm),
               icon: const Icon(Icons.menu_book_outlined, size: 16),
@@ -168,7 +186,7 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
               ),
             ),
             if (canManage) ...[
-              const SizedBox(width: 10),
+              if (kShowHrPreviewScreens) const SizedBox(width: 10),
               FilledButton.icon(
                 onPressed: () => _showAssignOrientationModal(context, ref, crm),
                 icon: const Icon(Icons.calendar_month_outlined, size: 16),
@@ -201,7 +219,7 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   }
 
   // ── Clean Segmented Tab Bar ─────────────────────────────────────────────────
-  Widget _buildCustomTabBar(CrmTheme crm) {
+  Widget _buildCustomTabBar(CrmTheme crm, bool canManage) {
     return Container(
       decoration: BoxDecoration(
         color: crm.surface,
@@ -227,10 +245,21 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
             if (kShowHrPreviewScreens) _tabPill(crm, 4, 'Quality Index', Icons.speed_rounded),
             if (kShowHrPreviewScreens) const SizedBox(width: 4),
             if (kShowHrPreviewScreens) _tabPill(crm, 5, 'GALP & AMO Bundles', Icons.military_tech_outlined),
-            const SizedBox(width: 4),
-            _tabPill(crm, 6, 'Courses & LMS', Icons.school_outlined),
+            if (kShowLmsCourses) const SizedBox(width: 4),
+            if (kShowLmsCourses) _tabPill(crm, 6, 'Courses & LMS', Icons.school_outlined),
             if (kShowHrPreviewScreens) const SizedBox(width: 4),
             if (kShowHrPreviewScreens) _tabPill(crm, 7, 'Skills Matrix', Icons.auto_awesome_outlined),
+            // Training & LMS (2026-12-04)
+            const SizedBox(width: 4),
+            _tabPill(crm, 8, 'Courses', Icons.school_outlined),
+            const SizedBox(width: 4),
+            _tabPill(crm, 9, canManage ? 'Training Assignments' : 'My Trainings', Icons.assignment_ind_outlined),
+            if (canManage) ...[
+              const SizedBox(width: 4),
+              _tabPill(crm, 10, 'Reports', Icons.bar_chart_rounded),
+            ],
+            const SizedBox(width: 4),
+            _tabPill(crm, 11, 'Learning Paths', Icons.route_outlined),
           ],
         ),
       ),
@@ -328,7 +357,7 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
-          title: Text('Assign 1-Week Orientation', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: Text('Assign Orientation', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
           content: SizedBox(
             width: 440,
             child: Column(
@@ -339,6 +368,7 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: selectedEmpId,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -346,20 +376,39 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
                   hint: const Text('Choose employee'),
                   items: employees
                       .where((e) => e.status == 'active')
-                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})')))
+                      .map((e) => DropdownMenuItem(
+                            value: e.id,
+                            child: Text('${e.name} (${e.role ?? 'Staff'})', overflow: TextOverflow.ellipsis),
+                          ))
                       .toList(),
-                  onChanged: (v) => setDlg(() => selectedEmpId = v),
+                  onChanged: (v) => setDlg(() {
+                    selectedEmpId = v;
+                    final emp = employees.where((e) => e.id == v).firstOrNull;
+                    if (emp == null) return;
+                    final role = (emp.role ?? '').trim().toLowerCase();
+                    final dept = (emp.department ?? '').trim().toLowerCase();
+                    final match = plans.where((p) => role.isNotEmpty && p.roleTitle.trim().toLowerCase() == role).firstOrNull ??
+                        plans.where((p) => dept.isNotEmpty && p.department.trim().toLowerCase() == dept).firstOrNull;
+                    if (match != null) selectedPlanId = match.id;
+                  }),
                 ),
                 const SizedBox(height: 14),
                 Text('Select Job Role Plan:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
+                  key: ValueKey(selectedPlanId),
                   initialValue: selectedPlanId,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
-                  items: plans.map((p) => DropdownMenuItem(value: p.id, child: Text('${p.roleTitle} (${p.department})'))).toList(),
+                  items: plans
+                      .map((p) => DropdownMenuItem(
+                            value: p.id,
+                            child: Text('${p.roleTitle} (${p.department})', overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
                   onChanged: (v) => setDlg(() => selectedPlanId = v),
                 ),
                 const SizedBox(height: 14),
@@ -624,9 +673,25 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Trainee: ${a.employeeName} · Assigned Mentor: ${a.trainerName} · 7-Day Plan',
+                      'Trainee: ${a.employeeName} · Assigned Mentor: ${a.trainerName} · ${a.days.length}-Day Plan',
                       style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
                     ),
+                    // Their department's orientation PDF, when HR has uploaded one.
+                    Builder(builder: (context) {
+                      final plan = (ref.watch(orientationPlansProvider).asData?.value ?? const <OrientationPlan>[])
+                          .where((p) => p.id == a.planId && p.hasPdf)
+                          .firstOrNull;
+                      if (plan == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton.icon(
+                          onPressed: () => openOrientationPdf(context, ref, plan.id),
+                          icon: const Icon(Icons.picture_as_pdf_outlined, size: 15, color: Color(0xFFB42318)),
+                          label: Text('Orientation PDF · ${plan.documentName}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+                        ),
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -853,8 +918,13 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                         ),
                   ],
                 ),
+                if (inspectedDay.objective.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('Objective: ${inspectedDay.objective}',
+                      style: TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic, color: crm.textPrimary)),
+                ],
                 const SizedBox(height: 10),
-                Text('Job-Specific Learning Checkpoints & Tasks:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: crm.textSecondary)),
+                Text('Sessions & checkpoints:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: crm.textSecondary)),
                 const SizedBox(height: 6),
                 ...inspectedDay.topics.map((t) {
                   return Padding(
@@ -926,7 +996,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                 Expanded(
                   child: Text(
                     signedCount == total
-                        ? '🎉 7-Day Orientation Certified! ${a.employeeName} has completed all required job training checkpoints and is certified for production.'
+                        ? '🎉 ${a.days.length}-Day Orientation Certified! ${a.employeeName} has completed all required job training checkpoints and is certified for production.'
                         : 'Orientation cannot be marked complete until every mandatory topic carries a trainer sign-off ($signedCount of $total days certified).',
                     style: TextStyle(
                       fontSize: 12,
@@ -986,8 +1056,11 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -998,7 +1071,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Comprehensive 7-day job-related syllabi organised by department → role hierarchy (FR-3.2, FR-3.4)',
+                    'Each department\'s own orientation: days, sessions, checklist and PDF',
                     style: TextStyle(fontSize: 12, color: crm.textSecondary),
                   ),
                 ],
@@ -1007,7 +1080,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                 OutlinedButton.icon(
                   onPressed: () => _editPlanDialog(context, ref, null),
                   icon: const Icon(Icons.create_new_folder_outlined, size: 15),
-                  label: const Text('New plan doc', style: TextStyle(fontSize: 12)),
+                  label: const Text('New plan', style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: crm.primary,
                     side: BorderSide(color: crm.border),
@@ -1026,13 +1099,13 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
             final color = deptColor(dept);
             final icon = deptIcon(dept);
 
-            return Container(
+            // A Card (a Material), so the group's tap ripple shows (2026-12-03).
+            return Card(
               margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: crm.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: crm.border),
-              ),
+              elevation: 0,
+              color: crm.surface,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: crm.border)),
               child: ExpansionTile(
                 initiallyExpanded: true,
                 tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -1044,7 +1117,9 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                   ),
                   child: Icon(icon, size: 18, color: color),
                 ),
-                title: Row(
+                title: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 4,
                   children: [
                     Text(
                       dept,
@@ -1071,11 +1146,20 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                     decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: crm.border.withValues(alpha: 0.5))),
                     ),
-                    child: Row(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 8,
                       children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                         Icon(Icons.badge_outlined, size: 16, color: color),
                         const SizedBox(width: 10),
-                        Expanded(
+                        Flexible(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1085,12 +1169,21 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '7-day structured training · Lead Mentor: ${plan.trainerName}',
+                                '${plan.days.length}-day structured training · Lead Mentor: ${plan.trainerName}',
                                 style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
                               ),
+                              // Department PDF (2026-12-02): open / upload / replace.
+                              const SizedBox(height: 6),
+                              OrientationPdfBar(plan: plan, canEdit: widget.canEditPlans, compact: true),
                             ],
                           ),
                         ),
+                            ],
+                          ),
+                        ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                         // Quick Assign Action
                         if (widget.canManage) ...[
                           OutlinedButton.icon(
@@ -1122,7 +1215,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                           const SizedBox(width: 6),
                           IconButton(
                             icon: Icon(Icons.edit_outlined, size: 16, color: crm.textSecondary),
-                            tooltip: 'Edit 7-Day Syllabus',
+                            tooltip: 'Edit plan',
                             onPressed: () => _editPlanDialog(context, ref, plan),
                           ),
                           IconButton(
@@ -1131,6 +1224,8 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                             onPressed: () => _deletePlan(context, ref, plan),
                           ),
                         ],
+                          ],
+                        ),
                       ],
                     ),
                   );
@@ -1168,12 +1263,13 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Enroll an employee into this 7-day orientation syllabus:', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+                Text('Enroll an employee into this ${plan.days.length}-day orientation:', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
                 const SizedBox(height: 14),
                 Text('Select employee:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: selectedEmpId,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1181,7 +1277,10 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                   hint: const Text('Choose employee to enroll'),
                   items: employees
                       .where((e) => e.status == 'active')
-                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})')))
+                      .map((e) => DropdownMenuItem(
+                            value: e.id,
+                            child: Text('${e.name} (${e.role ?? 'Staff'})', overflow: TextOverflow.ellipsis),
+                          ))
                       .toList(),
                   onChanged: (v) => setDlg(() => selectedEmpId = v),
                 ),
@@ -1219,7 +1318,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
             );
         ref.invalidate(activeOrientationsProvider);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Assigned ${plan.roleTitle} 7-day orientation successfully!')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Assigned ${plan.roleTitle} ${plan.days.length}-day orientation')));
         }
       } catch (e) {
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
@@ -1236,8 +1335,11 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1247,7 +1349,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                     style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: crm.textPrimary),
                   ),
                   const SizedBox(height: 2),
-                  Text('Days elapsed, topics outstanding · click to inspect in active tracker (FR-3.9)', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                  Text('Days signed and what is left · tap a row to open it', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
                 ],
               ),
               Container(
@@ -1264,7 +1366,8 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
           Container(
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: crm.border)),
             clipBehavior: Clip.antiAlias,
-            child: DataTable(
+            child: FullWidthTable(
+              child: DataTable(
               headingRowColor: WidgetStateProperty.all(crm.background),
               columns: const [
                 DataColumn(label: Text('TRAINEE')),
@@ -1302,6 +1405,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                 );
               }).toList(),
             ),
+            ),
           ),
         ],
       ),
@@ -1336,12 +1440,12 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${plan.roleTitle} — 1-Week Orientation Plan',
+                          '${plan.roleTitle} — ${plan.days.length}-Day Orientation Plan',
                           style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: crm.textPrimary),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Department: ${plan.department} · Mentor: ${plan.trainerName} · Duration: 7 Days',
+                          'Department: ${plan.department} · Mentor: ${plan.trainerName} · Duration: ${plan.days.length} days',
                           style: TextStyle(fontSize: 12, color: crm.textSecondary),
                         ),
                       ],
@@ -1356,6 +1460,9 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // The department's own orientation PDF (2026-12-02).
+                      OrientationPdfBar(plan: plan, canEdit: widget.canEditPlans),
+                      const SizedBox(height: 16),
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -1369,7 +1476,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      Text('7-Day Detailed Syllabus & Objectives:', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                      Text('Day-by-day plan:', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
                       const SizedBox(height: 12),
                       ...plan.days.map((d) {
                         return Container(
@@ -1400,21 +1507,54 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                                     ),
                                 ],
                               ),
+                              if (d.objective.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text('Objective: ${d.objective}',
+                                    style: TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic, color: crm.textPrimary)),
+                              ],
                               const SizedBox(height: 8),
-                              ...d.topics.map((t) => Padding(
-                                    padding: const EdgeInsets.only(left: 4, top: 4),
-                                    child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
-                                        Expanded(child: Text(t, style: TextStyle(fontSize: 12.5, color: crm.textSecondary, height: 1.3))),
-                                      ],
-                                    ),
-                                  )),
+                              if (d.sessions.isNotEmpty)
+                                OrientationSessionTable(sessions: d.sessions)
+                              else
+                                ...d.topics.map((t) => Padding(
+                                      padding: const EdgeInsets.only(left: 4, top: 4),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
+                                          Expanded(child: Text(t, style: TextStyle(fontSize: 12.5, color: crm.textSecondary, height: 1.3))),
+                                        ],
+                                      ),
+                                    )),
                             ],
                           ),
                         );
                       }),
+                      // Success checklist + follow-ups (2026-12-02).
+                      if (plan.successChecklist.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text('Success checklist', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                        const SizedBox(height: 6),
+                        for (final c in plan.successChecklist)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Icon(Icons.check_box_outlined, size: 15, color: crm.primary),
+                              const SizedBox(width: 6),
+                              Expanded(child: Text(c, style: TextStyle(fontSize: 12.5, color: crm.textPrimary))),
+                            ]),
+                          ),
+                      ],
+                      if (plan.followUps.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text('Follow-up check-ins', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                        const SizedBox(height: 6),
+                        for (final f in plan.followUps)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text('Day ${f.day}: ${f.note}', style: TextStyle(fontSize: 12.5, color: crm.textPrimary)),
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -1482,7 +1622,7 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
 
       // Determine next active day
       int nextCurrentDay = a.currentDay;
-      if (signed && dayNum >= a.currentDay && dayNum < 7) {
+      if (signed && dayNum >= a.currentDay && dayNum < a.days.length) {
         nextCurrentDay = dayNum + 1;
       }
 
@@ -1536,92 +1676,12 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
     }
   }
 
+  // Full editor since 2026-12-02: any number of days, each with an objective
+  // and timed sessions, plus the success checklist and follow-up check-ins.
   Future<void> _editPlanDialog(BuildContext context, WidgetRef ref, OrientationPlan? plan) async {
-    final crm = widget.crm;
-    final isNew = plan == null;
-    final roleCtrl = TextEditingController(text: plan?.roleTitle ?? '');
-    // Real departments; the plan's own department is kept, never reset.
-    final deptOptions = hrDepartmentOptions(await readHrDepartments(ref), current: plan?.department ?? '');
-    String selectedDept = hrDepartmentValue(deptOptions, plan?.department ?? '');
-    if (!context.mounted) return;
-    final trainerCtrl = TextEditingController(text: plan?.trainerName ?? 'Department Lead');
-    final overviewCtrl = TextEditingController(text: plan?.overview ?? '');
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(isNew ? 'New 1-Week Orientation Plan' : 'Edit Orientation Plan', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Job Role Title:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
-                  const SizedBox(height: 6),
-                  TextField(controller: roleCtrl, decoration: InputDecoration(hintText: 'e.g. Bridal Makeup Artist', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)))),
-                  const SizedBox(height: 12),
-                  Text('Department (Hierarchy):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedDept.isEmpty ? null : selectedDept,
-                    isExpanded: true,
-                    hint: const Text('Choose department'),
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    items: deptOptions.map((d) => DropdownMenuItem(value: d, child: Text(d, overflow: TextOverflow.ellipsis))).toList(),
-                    onChanged: (v) => setDlg(() => selectedDept = v ?? selectedDept),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Lead Trainer / Mentor:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
-                  const SizedBox(height: 6),
-                  TextField(controller: trainerCtrl, decoration: InputDecoration(border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)))),
-                  const SizedBox(height: 12),
-                  Text('Document Overview & Purpose:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.textPrimary)),
-                  const SizedBox(height: 6),
-                  TextField(controller: overviewCtrl, maxLines: 3, decoration: InputDecoration(border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)))),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: crm.primary),
-              child: Text(isNew ? 'Create Plan' : 'Save Plan'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true && roleCtrl.text.trim().isNotEmpty) {
-      if (selectedDept.isEmpty) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose a department')));
-        }
-        return;
-      }
-      try {
-        final body = {
-          'roleTitle': roleCtrl.text.trim(),
-          'department': selectedDept,
-          'trainerName': trainerCtrl.text.trim(),
-          'overview': overviewCtrl.text.trim(),
-        };
-        await ref.read(lmsServiceProvider).saveOrientationPlan(body, id: plan?.id);
-        ref.invalidate(orientationPlansProvider);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Orientation plan saved!')));
-        }
-      } catch (e) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
-      }
+    final saved = await showOrientationPlanEditor(context, ref, plan);
+    if (saved && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Orientation plan saved')));
     }
   }
 }
@@ -1752,13 +1812,12 @@ class _CoursesTabState extends ConsumerState<_CoursesTab> {
                     final icon = hrDepartmentIcon(deptName);
                     final totalHours = deptCourses.fold<double>(0, (sum, c) => sum + c.durationHours).toInt();
 
-                    return Container(
+                    return Card(
                       margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: crm.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: crm.border),
-                      ),
+                      elevation: 0,
+                      color: crm.surface,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: crm.border)),
                       child: ExpansionTile(
                         initiallyExpanded: true,
                         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

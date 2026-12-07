@@ -221,8 +221,8 @@ final List<HrServiceDescriptor> kHrServices = [
     tags: ['evaluation', 'performance', 'appraisal', 'scorecards', 'ratings', 'pillars'],
   ),
   const HrServiceDescriptor(
-    title: 'Learning & Orientation (LMS)',
-    subtitle: 'Course catalog & 1-week orientation plans',
+    title: 'Orientation & Training',
+    subtitle: 'Role orientation plans, PDFs & day sign-offs',
     icon: Icons.school_outlined,
     route: '/hr/lms',
     category: 'Growth & Workplace',

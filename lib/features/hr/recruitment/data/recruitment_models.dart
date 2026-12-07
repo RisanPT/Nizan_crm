@@ -38,6 +38,8 @@ class JobPost {
   final String description;
   final String status;
   final int candidateCount;
+  /// Interview rounds in order (2026-12-03); the default three when the post has none.
+  final List<String> interviewRounds;
 
   const JobPost({
     required this.id,
@@ -51,6 +53,7 @@ class JobPost {
     this.description = '',
     this.status = 'open',
     this.candidateCount = 0,
+    this.interviewRounds = kDefaultInterviewRounds,
   });
 
   factory JobPost.fromJson(Map<String, dynamic> j) => JobPost(
@@ -65,6 +68,8 @@ class JobPost {
         description: j['description'] as String? ?? '',
         status: j['status'] as String? ?? 'open',
         candidateCount: _i(j['candidateCount']),
+        interviewRounds: (j['interviewRounds'] as List?)?.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList().nonEmptyOr(kDefaultInterviewRounds) ??
+            kDefaultInterviewRounds,
       );
 }
 
@@ -81,6 +86,11 @@ class Candidate {
   final int rating;
   final String resumeUrl;
   final String notes;
+  /// Interview rounds (2026-12-03): current round (1-based) while in Interview,
+  /// 'pending' or 'hold', and every round decision.
+  final int interviewRound;
+  final String roundStatus;
+  final List<RoundDecision> roundHistory;
 
   const Candidate({
     required this.id,
@@ -95,7 +105,12 @@ class Candidate {
     this.rating = 0,
     this.resumeUrl = '',
     this.notes = '',
+    this.interviewRound = 1,
+    this.roundStatus = 'pending',
+    this.roundHistory = const [],
   });
+
+  bool get onHold => stage == 'interview' && roundStatus == 'hold';
 
   factory Candidate.fromJson(Map<String, dynamic> j) => Candidate(
         id: j['_id'] as String? ?? j['id'] as String? ?? '',
@@ -110,6 +125,12 @@ class Candidate {
         rating: _i(j['rating']),
         resumeUrl: j['resumeUrl'] as String? ?? '',
         notes: j['notes'] as String? ?? '',
+        interviewRound: j['interviewRound'] == null ? 1 : _i(j['interviewRound']).clamp(1, 99),
+        roundStatus: j['roundStatus'] as String? ?? 'pending',
+        roundHistory: ((j['roundHistory'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => RoundDecision.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
       );
 }
 
@@ -337,4 +358,80 @@ class HiringPlan {
         approvedAt: _date(j['approvedAt']),
         rejectionReason: j['rejectionReason'] as String? ?? '',
       );
+}
+
+/// Offer letter responsibilities from a job post's JD (2026-12-03). When the JD
+/// has a "Responsibilities" heading, the lines under it (up to the next heading
+/// such as "Requirements:" / "Benefits:"); otherwise every line. Bullets and
+/// numbering are removed.
+List<String> responsibilitiesFromJd(String jd) {
+  final lines = jd.replaceAll('\r', '').split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  if (lines.isEmpty) return const [];
+  bool isHeading(String l) => l.endsWith(':') && l.length <= 60;
+  final start = lines.indexWhere((l) => isHeading(l) && RegExp(r'responsibilit|duties|key result', caseSensitive: false).hasMatch(l));
+  final picked = <String>[];
+  if (start >= 0) {
+    for (final l in lines.skip(start + 1)) {
+      if (isHeading(l)) break;
+      picked.add(l);
+    }
+  } else {
+    picked.addAll(lines.where((l) => !isHeading(l)));
+  }
+  return picked
+      .map((l) => l.replaceFirst(RegExp(r'^(?:[•▪●◦‣*\-–]|\d{1,2}[.)])\s*'), '').trim())
+      .where((l) => l.isNotEmpty)
+      .take(25)
+      .toList();
+}
+
+// ── Interview rounds (2026-12-03) ───────────────────────────────────────────
+
+const kDefaultInterviewRounds = <String>['HR screening', 'Practical / Technical', 'Final with management'];
+
+extension _NonEmptyOr on List<String> {
+  List<String> nonEmptyOr(List<String> fallback) => isEmpty ? fallback : this;
+}
+
+/// One round decision on a candidate: shortlist / hold / reject.
+class RoundDecision {
+  final int round;
+  final String roundName;
+  final String decision;
+  final int rating;
+  final String notes;
+  final String byName;
+  final DateTime? at;
+
+  const RoundDecision({
+    required this.round,
+    this.roundName = '',
+    this.decision = '',
+    this.rating = 0,
+    this.notes = '',
+    this.byName = '',
+    this.at,
+  });
+
+  factory RoundDecision.fromJson(Map<String, dynamic> j) => RoundDecision(
+        round: _i(j['round']),
+        roundName: j['roundName'] as String? ?? '',
+        decision: j['decision'] as String? ?? '',
+        rating: _i(j['rating']),
+        notes: j['notes'] as String? ?? '',
+        byName: j['byName'] as String? ?? '',
+        at: _date(j['at'])?.toLocal(),
+      );
+}
+
+/// The rounds that apply to [c]: their job post's, else the default three.
+List<String> roundsForCandidate(Candidate c, List<JobPost> posts) {
+  final p = posts.where((x) => x.id == c.jobPostId).firstOrNull;
+  return p?.interviewRounds ?? kDefaultInterviewRounds;
+}
+
+/// "Round 2 of 3 · Practical / Technical" — the round clamped to the post's rounds.
+String roundLabel(Candidate c, List<String> rounds) {
+  final r = c.interviewRound.clamp(1, rounds.length);
+  return 'Round $r of ${rounds.length} · ${rounds[r - 1]}';
 }

@@ -11,6 +11,8 @@ import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/features/hr/onboarding/data/onboarding_models.dart';
 import 'package:nizan_crm/features/hr/onboarding/service/onboarding_service.dart';
 import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/complete_onboarding_dialog.dart';
+import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/onboarding_templates_dialog.dart';
+import 'package:nizan_crm/features/hr/lms/service/lms_service.dart' show activeOrientationsProvider;
 import 'package:go_router/go_router.dart';
 
 /// The onboarding "Send reminder" button is hidden until it really emails the
@@ -704,6 +706,26 @@ class _HrOnboardingScreenState extends ConsumerState<HrOnboardingScreen> {
                         ),
                       ),
                     ),
+                    // Orientation progress (2026-12-02).
+                    if (o.orientation != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(Icons.school_outlined, size: 14, color: crm.textSecondary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              o.orientation!.status == 'Completed'
+                                  ? 'Orientation completed · ${o.orientation!.roleTitle}'
+                                  : 'Orientation: ${o.orientation!.signedDays} of ${o.orientation!.totalDays} days signed · ${o.orientation!.roleTitle}',
+                              style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -913,7 +935,7 @@ class _HrOnboardingScreenState extends ConsumerState<HrOnboardingScreen> {
                     FilledButton.tonalIcon(
                       onPressed: () => context.go('/hr/lms'),
                       icon: const Icon(Icons.school_outlined, size: 14),
-                      label: const Text('7-Day Orientation', style: TextStyle(fontSize: 11.5)),
+                      label: const Text('Orientation', style: TextStyle(fontSize: 11.5)),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         visualDensity: VisualDensity.compact,
@@ -1155,25 +1177,34 @@ class _HrOnboardingScreenState extends ConsumerState<HrOnboardingScreen> {
     try {
       // No status: the server derives it from the checklist (completes when
       // every task is ticked, reopens when one is un-ticked).
-      await ref.read(onboardingServiceProvider).update(
+      final note = await ref.read(onboardingServiceProvider).update(
             o.id,
             tasks: nextTasks,
           );
       ref.invalidate(onboardingsProvider);
+      _showOrientationNote(note);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     }
   }
 
+  /// The server's note after the orientation step was ticked (2026-12-02).
+  void _showOrientationNote(String? note) {
+    if (note == null || note.isEmpty || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note), duration: const Duration(seconds: 6)));
+    ref.invalidate(activeOrientationsProvider);
+  }
+
   Future<void> _markAllTasksDone(Onboarding o) async {
     final nextTasks = o.tasks.map((t) => t.copyWith(done: true)).toList();
     try {
-      await ref.read(onboardingServiceProvider).update(
+      final note = await ref.read(onboardingServiceProvider).update(
             o.id,
             tasks: nextTasks,
             status: 'completed',
           );
       ref.invalidate(onboardingsProvider);
+      _showOrientationNote(note);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     }
@@ -1199,68 +1230,8 @@ class _HrOnboardingScreenState extends ConsumerState<HrOnboardingScreen> {
     }
   }
 
-  void _showTemplatesDialog(BuildContext context, CrmTheme crm) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.playlist_add_check, color: Color(0xFF601A29)),
-            const SizedBox(width: 8),
-            Text('Standard Onboarding Template', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
-          ],
-        ),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Every hired employee is automatically seeded with these 7 milestone steps and 5 compliance document requests:',
-                style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Text('Checklist steps:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: crm.textPrimary)),
-              const SizedBox(height: 6),
-              ...[
-                '1. Offer letter signed',
-                '2. ID & address proof uploaded',
-                '3. Welcome email sent',
-                '4. Buddy assigned',
-                '5. Bank & PF details collected',
-                '6. Kit & workstation ready',
-                '7. Day-1 orientation booked',
-              ].map((s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(s, style: TextStyle(fontSize: 12, color: crm.textPrimary)),
-                  )),
-              const SizedBox(height: 12),
-              Text('Required documents:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: crm.textPrimary)),
-              const SizedBox(height: 6),
-              ...[
-                '• Signed offer letter (Required)',
-                '• Aadhaar & PAN (Required)',
-                '• Bank account proof (Required)',
-                '• Previous experience letter (Optional)',
-                '• Education certificates (Required)',
-              ].map((s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(s, style: TextStyle(fontSize: 12, color: crm.textSecondary)),
-                  )),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            style: FilledButton.styleFrom(backgroundColor: crm.primary),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
+  // Templates are HR-editable since 2026-12-02 (default + per department).
+  void _showTemplatesDialog(BuildContext context, CrmTheme crm) => showOnboardingTemplatesDialog(context);
 
   Future<void> _startOnboarding(BuildContext context, WidgetRef ref) async {
     final List<Employee> employees;

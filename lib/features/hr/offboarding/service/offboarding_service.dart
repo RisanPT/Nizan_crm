@@ -81,6 +81,44 @@ class OffboardingService {
     }
   }
 
+  /// Records an exit document as issued and ticks its checklist item (2026-12-03).
+  Future<void> markDocumentIssued(String id, String key) async {
+    try {
+      await _dio.post('/offboarding/$id/documents/$key');
+    } catch (e) {
+      throw AppException(e, action: 'record the exit document');
+    }
+  }
+
+  // ── Exit checklist templates (2026-12-03) ──
+  Future<ClearanceTemplates> getTemplates() async {
+    try {
+      final res = await _dio.get('/offboarding/templates');
+      return ClearanceTemplates.fromJson(Map<String, dynamic>.from(res.data as Map));
+    } catch (e) {
+      throw AppException(e, action: 'load the exit checklist templates');
+    }
+  }
+
+  Future<void> saveTemplate({required String department, required List<ClearanceTemplateItem> items}) async {
+    try {
+      await _dio.put('/offboarding/templates', data: {
+        'department': department,
+        'items': items.map((i) => i.toJson()).toList(),
+      });
+    } catch (e) {
+      throw AppException(e, action: 'save the exit checklist template');
+    }
+  }
+
+  Future<void> deleteTemplate(String id) async {
+    try {
+      await _dio.delete('/offboarding/templates/$id');
+    } catch (e) {
+      throw AppException(e, action: 'delete the exit checklist template');
+    }
+  }
+
   Future<void> remove(String id) async {
     try {
       await _dio.delete('/offboarding/$id');
@@ -95,6 +133,9 @@ final offboardingServiceProvider =
 
 final offboardingsProvider =
     FutureProvider<List<Offboarding>>((ref) => ref.watch(offboardingServiceProvider).getAll());
+
+final clearanceTemplatesProvider =
+    FutureProvider<ClearanceTemplates>((ref) => ref.watch(offboardingServiceProvider).getTemplates());
 
 final offboardingSettlementProvider = FutureProvider.autoDispose.family<OffboardingSettlement, String>(
     (ref, id) => ref.watch(offboardingServiceProvider).getSettlement(id));

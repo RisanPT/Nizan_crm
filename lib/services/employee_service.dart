@@ -304,6 +304,17 @@ class EmployeeService {
     }
   }
 
+  /// What deleting would do, without changing anything (2026-12-02):
+  /// {canDelete, message, loginsRemoved: [..], reportsMoved, newManager, departmentsCleared: [..]}.
+  Future<Map<String, dynamic>> previewDeleteEmployee(String id) async {
+    try {
+      final response = await _dio.delete('/employees/$id', queryParameters: {'preview': 'true'});
+      return response.data is Map<String, dynamic> ? response.data as Map<String, dynamic> : {};
+    } catch (e) {
+      throw AppException(e, action: 'check employee delete');
+    }
+  }
+
   Future<void> deleteEmployee(String id) async {
     try {
       await _dio.delete('/employees/$id');

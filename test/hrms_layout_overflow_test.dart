@@ -321,6 +321,15 @@ Future<void> _pumpOffboarding(WidgetTester tester, Size size) =>
       offboardingsProvider.overrideWith((ref) async => _offboardings()),
       offboardingSettlementProvider.overrideWith((ref, id) async => _settlement()),
       employeeAssetsForProvider.overrideWith((ref, id) async => _assets()),
+      clearanceTemplatesProvider.overrideWith((ref) async => ClearanceTemplates.fromJson({
+            'builtIn': {
+              'items': [
+                {'label': 'Return assets / kit'},
+                {'label': 'Final payslip issued', 'docKey': 'final_payslip'},
+              ],
+            },
+            'templates': [],
+          })),
     ]);
 
 Future<void> _pumpAssets(WidgetTester tester, Size size) => _pump(tester, size, const HrAssetsScreen(), [
@@ -385,7 +394,17 @@ void main() {
       testWidgets('offboarding: list, cards and certificate dialog', (tester) async {
         await _pumpOffboarding(tester, size);
         _ok(tester, 'offboarding list');
-        await _tapAndCheck(tester, find.text('Experience Certificate').first, 'certificate dialog');
+        await _tapAndCheck(tester, find.text('Checklist template'), 'checklist templates dialog');
+        await _closeDialog(tester);
+        // Exit documents panel (2026-12-03): all four documents listed; the
+        // payslip waits for the final salary slip.
+        expect(find.text('EXIT DOCUMENTS'), findsWidgets);
+        for (final d in ['Final payslip', 'Experience & relieving certificate', 'Salary certificate', 'Full & final settlement statement']) {
+          expect(find.text(d), findsWidgets, reason: d);
+        }
+        expect(find.text('Create the final salary slip above first'), findsWidgets);
+        // The experience letter's Generate opens the certificate preview.
+        await _tapAndCheck(tester, find.text('Generate').at(1), 'certificate dialog');
         await _closeDialog(tester);
         // Expand the completed exit too.
         await _tapAndCheck(tester, find.text('Fathima Liya M').first, 'completed card expanded');
@@ -399,7 +418,7 @@ void main() {
           if (f.evaluate().isEmpty) continue;
           await _tapAndCheck(tester, f.first, '$s filter');
         }
-        await _tapAndCheck(tester, find.text('Issue asset'), 'issue asset dialog');
+        await _tapAndCheck(tester, find.text('Issue assets'), 'issue assets dialog');
         await _closeDialog(tester);
       });
 

@@ -23,6 +23,7 @@ import '../../services/district_service.dart';
 import '../../services/pincode_service.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
+import 'package:nizan_crm/features/hr/shared/delete_employee_flow.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/features/hr/presentation/widgets/timebox_link_dialog.dart';
@@ -1254,43 +1255,16 @@ class StaffManagementScreen extends HookConsumerWidget {
                       } else if (value == 'timebox') {
                         showTimeboxLinkDialog(context, ref, employee);
                       } else if (value == 'delete') {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Delete Staff'),
-                            content: Text(
-                                'Delete ${employee.name}? Only use this for a record entered by mistake.\n\n'
-                                'Anyone who has a CRM login, has staff reporting to them or heads a '
-                                'department cannot be deleted - mark them Inactive or use Offboarding instead.'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(false),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(true),
-                                style: TextButton.styleFrom(
-                                    foregroundColor: crmColors.destructive),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirm == true) {
-                          try {
-                            await ref
-                                .read(employeeServiceProvider)
-                                .deleteEmployee(employee.id);
-                            ref.refreshData.employees();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Staff member deleted')),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              showErrorSnackBar(context, e);
-                            }
+                        // Leavers (Inactive / offboarded) can be deleted; the
+                        // dialog lists the login / reports / dept changes (2026-12-02).
+                        final deleted = await confirmAndDeleteEmployee(context, ref, employee);
+                        if (deleted) {
+                          ref.refreshData.employees();
+                          ref.refreshData.crmUsers();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Staff member deleted')),
+                            );
                           }
                         }
                       }

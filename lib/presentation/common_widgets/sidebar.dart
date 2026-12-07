@@ -18,6 +18,7 @@ import 'package:nizan_crm/features/sales/services/goal_service.dart';
 import 'package:nizan_crm/features/sales/services/sales_target_service.dart';
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_services_launcher.dart';
+import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart';
 
 class Sidebar extends ConsumerWidget {
   final bool fleetExpanded;
@@ -283,6 +284,15 @@ class Sidebar extends ConsumerWidget {
                   isSelected: currentPath == '/notifications',
                   onTap: () => context.go('/notifications'),
                   trailing: _unreadBadge(ref, crmColors, isCollapsed),
+                ),
+                // Internal staff mail — available to every role.
+                _SidebarItem(
+                  icon: Icons.mail_outline_rounded,
+                  title: 'Mail',
+                  isCollapsed: isCollapsed,
+                  isSelected: currentPath == '/mail' || currentPath.startsWith('/mail/'),
+                  onTap: () => context.go('/mail'),
+                  trailing: _mailUnreadBadge(ref, crmColors, isCollapsed),
                 ),
                 // Personal dashboard — the Sales Executive's landing screen.
                 if (role == AppRole.sales)
@@ -838,7 +848,7 @@ class Sidebar extends ConsumerWidget {
                         children: [
                           if (hrOk('/hr/evaluation')) _HrNavItem(icon: Icons.star_outline, title: '5-Pillar Evaluation', route: '/hr/evaluation', selected: currentPath.startsWith('/hr/evaluation')),
                           if (hrOk('/hr/department-scoring')) _HrNavItem(icon: Icons.leaderboard_outlined, title: 'Department Scoring', route: '/hr/department-scoring', selected: currentPath == '/hr/department-scoring'),
-                          if (hrOk('/hr/lms')) _HrNavItem(icon: Icons.school_outlined, title: 'Training & LMS', route: '/hr/lms', selected: currentPath == '/hr/lms'),
+                          if (hrOk('/hr/lms')) _HrNavItem(icon: Icons.school_outlined, title: 'Orientation & Training', route: '/hr/lms', selected: currentPath == '/hr/lms'),
                         ],
                       ),
                       // 6. Workplace & Culture
@@ -2475,6 +2485,26 @@ Widget? _unreadBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
       color: crm.destructive,
       borderRadius: BorderRadius.circular(10),
     ),
+    constraints: const BoxConstraints(minWidth: 18),
+    child: Text(
+      count > 99 ? '99+' : '$count',
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+    ),
+  );
+}
+
+/// Unread internal-mail badge for the sidebar Mail item (polled by [mailUnreadProvider]).
+Widget? _mailUnreadBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
+  final count = ref.watch(mailUnreadProvider).asData?.value ?? 0;
+  if (count <= 0) return null;
+  if (collapsed) {
+    return Container(width: 8, height: 8, decoration: BoxDecoration(color: crm.primary, shape: BoxShape.circle));
+  }
+  return Container(
+    key: const Key('sidebar_mail_unread_badge'),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(color: crm.primary, borderRadius: BorderRadius.circular(10)),
     constraints: const BoxConstraints(minWidth: 18),
     child: Text(
       count > 99 ? '99+' : '$count',

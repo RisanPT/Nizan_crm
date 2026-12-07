@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nizan_crm/features/hr/shared/delete_employee_flow.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:nizan_crm/core/extensions/space_extension.dart';
@@ -829,44 +830,14 @@ class FleetDriversScreen extends HookConsumerWidget {
                       } else if (value == 'end') {
                         await endLoginNow(context, ref, employee);
                       } else if (value == 'delete') {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Delete Driver'),
-                            content: Text(
-                              'Are you sure you want to delete ${employee.name}?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(false),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(true),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: crmColors.destructive,
-                                ),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirm == true) {
-                          try {
-                            await ref
-                                .read(employeeServiceProvider)
-                                .deleteEmployee(employee.id);
-                            // Also refreshes employees (linked login may go too).
-                            ref.refreshData.crmUsers();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Driver deleted')),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              showErrorSnackBar(context, e);
-                            }
+                        final deleted = await confirmAndDeleteEmployee(context, ref, employee, noun: 'Driver');
+                        if (deleted) {
+                          // Also refreshes employees (linked login may go too).
+                          ref.refreshData.crmUsers();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Driver deleted')),
+                            );
                           }
                         }
                       }
