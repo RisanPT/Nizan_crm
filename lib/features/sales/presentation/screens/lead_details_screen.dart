@@ -20,6 +20,7 @@ import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/features/consultations/presentation/widgets/lead_consultations_card.dart';
 import 'package:nizan_crm/features/booking_intel/presentation/widgets/lead_date_card.dart';
+import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 
 // Formatting helpers
 String _fmtDate(DateTime d) {
@@ -110,6 +111,13 @@ class LeadDetailsScreen extends HookConsumerWidget {
         ),
         title: const Text('Lead Details'),
         actions: [
+          // Internal mail about this lead (only the signed-in person's own mails are listed)
+          MailRecordButton(
+            type: 'lead',
+            id: leadId,
+            label: 'Lead · ${asyncLeads.asData?.value.where((l) => l.id == leadId).firstOrNull?.name ?? ''}',
+            compact: true,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () {

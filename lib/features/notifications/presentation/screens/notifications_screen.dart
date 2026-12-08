@@ -487,6 +487,9 @@ _TypeMeta _typeMeta(String type) {
       return const _TypeMeta(Icons.person_search_outlined, Color(0xFFF59E0B));
     case 'booking_artist_assigned':
       return const _TypeMeta(Icons.how_to_reg_outlined, Color(0xFF16A34A));
+    // internal staff mail (opens the conversation)
+    case 'mail_received':
+      return const _TypeMeta(Icons.mail_outline_rounded, Color(0xFF2563EB));
     default:
       return const _TypeMeta(Icons.notifications_outlined, Color(0xFF6B7280));
   }

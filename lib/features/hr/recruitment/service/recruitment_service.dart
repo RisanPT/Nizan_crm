@@ -80,6 +80,37 @@ class RecruitmentService {
     }
   }
 
+  /// Deletes many candidates at once (and their offers). Hired candidates are
+  /// skipped unless [includeHired]; their employee / onboarding is never removed.
+  /// → the server's summary, e.g. {message, deleted, skippedHired, skippedScope}.
+  Future<Map<String, dynamic>> bulkDeleteCandidates(List<String> ids, {bool includeHired = false}) async {
+    try {
+      final res = await _dio.post('/recruitment/candidates/bulk-delete', data: {
+        'ids': ids,
+        'includeHired': includeHired,
+      });
+      return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : {};
+    } catch (e) {
+      throw AppException(e, action: 'delete candidates');
+    }
+  }
+
+  /// Interview rounds (2026-12-03): shortlist (next round / Offer), hold or reject
+  /// one or many candidates. → the server's summary {message, next_round, to_offer, …}.
+  Future<Map<String, dynamic>> roundDecision(List<String> ids, String decision, {String notes = '', int rating = 0}) async {
+    try {
+      final res = await _dio.post('/recruitment/candidates/round-decision', data: {
+        'ids': ids,
+        'decision': decision,
+        if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+        if (rating > 0) 'rating': rating,
+      });
+      return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : {};
+    } catch (e) {
+      throw AppException(e, action: 'update the interview round');
+    }
+  }
+
   // Offers
   Future<List<Offer>> getOffers() async {
     try {

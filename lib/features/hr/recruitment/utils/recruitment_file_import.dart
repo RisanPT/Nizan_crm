@@ -17,6 +17,8 @@ class CandidateImportRow {
   final String stage; // 'hired', 'interview', 'screening', 'rejected', 'applied'
   final bool isRecruited; // true if status is 'SELECTED' / 'HIRED' or row highlighted in green
   final String? notes;
+  /// The role applied for, from a "Job Title" / "Position" / "Applied For" column.
+  final String? jobTitle;
 
   const CandidateImportRow({
     required this.fullName,
@@ -30,6 +32,7 @@ class CandidateImportRow {
     this.stage = 'applied',
     this.isRecruited = false,
     this.notes,
+    this.jobTitle,
   });
 
   Map<String, dynamic> toJson() => {
@@ -43,6 +46,7 @@ class CandidateImportRow {
         if (status != null && status!.isNotEmpty) 'status': status,
         'stage': stage,
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (jobTitle != null && jobTitle!.isNotEmpty) 'jobTitle': jobTitle,
       };
 }
 
@@ -176,6 +180,7 @@ CandidateFileImportResult parseCandidateFile(
       final location = values['location'] ?? '';
       final linkedin = values['linkedinUrl'] ?? '';
       final notes = values['notes'] ?? '';
+      final jobTitle = values['jobTitle'] ?? '';
 
       // Skip row if completely devoid of identifiable info
       if (fullName.isEmpty && email == null && phone == null) {
@@ -211,6 +216,7 @@ CandidateFileImportResult parseCandidateFile(
         stage: eval.stage,
         isRecruited: eval.isRecruited,
         notes: notes.isNotEmpty ? notes : null,
+        jobTitle: jobTitle.isNotEmpty ? jobTitle : null,
       ));
     }
   } else {
@@ -431,8 +437,24 @@ String? _fieldForHeader(String raw) {
     return 'linkedinUrl';
   }
 
-  // Notes / Job Title
-  if (norm.contains('notes') || norm.contains('comment') || norm.contains('jobtitle') || norm.contains('position')) {
+  // Job title / role applied for. It used to be read into Notes, so imported
+  // candidates could not be filtered by post (fixed 2026-12-02).
+  if (norm.contains('jobtitle') ||
+      norm.contains('position') ||
+      norm.contains('appliedfor') ||
+      norm.contains('applyingfor') ||
+      norm.contains('designation') ||
+      norm.contains('vacancy') ||
+      norm == 'role' ||
+      norm == 'jobrole' ||
+      norm == 'post' ||
+      norm == 'jobpost' ||
+      norm == 'job') {
+    return 'jobTitle';
+  }
+
+  // Notes
+  if (norm.contains('notes') || norm.contains('comment')) {
     return 'notes';
   }
 

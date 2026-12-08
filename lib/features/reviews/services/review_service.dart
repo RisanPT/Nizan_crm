@@ -54,6 +54,35 @@ class ReviewService {
     }
   }
 
+  /// "Resend" on the Not submitted list: the server sends the review_request
+  /// WhatsApp template through TeamN Chat (same as the automatic next-day
+  /// send). Never throws — every reply is { ok, error }.
+  Future<ReviewResendResult> resend(String reviewId) async {
+    try {
+      final res = await _dio.post(
+        '/reviews/$reviewId/resend',
+        options: Options(
+          // TeamN Chat can take up to 90 s on the server.
+          receiveTimeout: const Duration(minutes: 2),
+          validateStatus: (_) => true,
+        ),
+      );
+      final data = res.data;
+      if (data is Map && data['ok'] == true) {
+        return ReviewResendResult.success(duplicate: data['duplicate'] == true);
+      }
+      final error = data is Map ? (data['error'] ?? data['message'] ?? '').toString() : '';
+      return ReviewResendResult.failure(
+          error.isNotEmpty ? error : 'WhatsApp send failed (HTTP ${res.statusCode}).');
+    } on DioException catch (e) {
+      final timedOut =
+          e.type == DioExceptionType.sendTimeout || e.type == DioExceptionType.receiveTimeout;
+      return ReviewResendResult.failure(timedOut
+          ? 'No answer in time. Check TeamN Chat before trying again — it may already have gone through.'
+          : 'Could not reach the server. Check your connection and try again.');
+    }
+  }
+
   Future<ArtistReviewPerformance> getArtistPerformance(String employeeId) async {
     try {
       final res = await _dio.get('/reviews/artist/$employeeId');
@@ -111,6 +140,20 @@ class ReviewService {
       throw AppException(e, action: 'update review');
     }
   }
+}
+
+/// What a [ReviewService.resend] did: sent (possibly a [duplicate] TeamN Chat
+/// had already sent) or the [error] to show staff.
+class ReviewResendResult {
+  final bool ok;
+  final bool duplicate;
+  final String error;
+  const ReviewResendResult.success({this.duplicate = false})
+      : ok = true,
+        error = '';
+  const ReviewResendResult.failure(this.error)
+      : ok = false,
+        duplicate = false;
 }
 
 final reviewServiceProvider =

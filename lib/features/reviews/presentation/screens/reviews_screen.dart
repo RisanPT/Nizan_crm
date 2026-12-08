@@ -11,7 +11,6 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/utils/file_saver.dart';
-import 'package:nizan_crm/core/utils/whatsapp_service.dart';
 import 'package:nizan_crm/core/widgets/date_pickers.dart';
 import 'package:nizan_crm/features/reviews/data/review.dart';
 import 'package:nizan_crm/features/reviews/services/review_service.dart';
@@ -667,17 +666,6 @@ class _SubmittedCard extends StatelessWidget {
 
 // ── Not submitted tab ────────────────────────────────────────────────────────
 
-String _reviewMessage(String name, String url) => '''
-Hi *${name.trim().isEmpty ? 'there' : name.trim()}*,
-
-Thank you for choosing *Team N Makeovers*! 🌸
-
-We would love to hear about your experience. Please take 2 minutes to share your review:
-$url
-
-Your feedback means the world to us 💖
-''';
-
 class _NotSubmittedTab extends ConsumerWidget {
   const _NotSubmittedTab();
 
@@ -785,7 +773,7 @@ class _NotSubmittedTab extends ConsumerWidget {
                     itemBuilder: (_, i) => i == 0
                         ? _countLine(crm,
                             '${rows.length} client${rows.length == 1 ? '' : 's'} sent a link but no review yet')
-                        : _NotSubmittedCard(review: rows[i - 1]),
+                        : NotSubmittedReviewCard(review: rows[i - 1]),
                   ),
           ),
         ),
@@ -794,31 +782,39 @@ class _NotSubmittedTab extends ConsumerWidget {
   }
 }
 
-class _NotSubmittedCard extends ConsumerStatefulWidget {
+/// One client on the Not submitted list: engagement, sent line, copy link
+/// and Resend (through the WhatsApp API). Public for widget tests.
+class NotSubmittedReviewCard extends ConsumerStatefulWidget {
   final Review review;
-  const _NotSubmittedCard({required this.review});
+  const NotSubmittedReviewCard({super.key, required this.review});
 
   @override
-  ConsumerState<_NotSubmittedCard> createState() => _NotSubmittedCardState();
+  ConsumerState<NotSubmittedReviewCard> createState() => NotSubmittedReviewCardState();
 }
 
-class _NotSubmittedCardState extends ConsumerState<_NotSubmittedCard> {
+class NotSubmittedReviewCardState extends ConsumerState<NotSubmittedReviewCard> {
   bool _sending = false;
 
+  // Sent by the server through the WhatsApp API (TeamN Chat) — the same
+  // review_request template as the automatic next-day send; no local WhatsApp
+  // app. The server counts it and refuses a submitted review or a second
+  // send within 10 minutes.
   Future<void> _resend() async {
     final r = widget.review;
     setState(() => _sending = true);
     try {
-      var link = r.reviewUrl;
-      if (r.bookingId.isNotEmpty) {
-        // Records the hand send (so the auto-send skips it) and returns the link.
-        link = await ref.read(reviewServiceProvider).getReviewLink(r.bookingId, markSent: true);
+      final result = await ref.read(reviewServiceProvider).resend(r.id);
+      if (!mounted) return;
+      if (result.ok) {
+        showSuccessSnackBar(
+            context,
+            result.duplicate
+                ? 'WhatsApp says this review request was already sent'
+                : 'Review request sent to ${r.brideName.isEmpty ? 'the client' : r.brideName} on WhatsApp');
+        ref.refreshData.reviews();
+      } else {
+        showErrorSnackBar(context, result.error);
       }
-      if (link.isEmpty) throw 'No review link available.';
-      await WhatsAppService.openChat(r.customerPhone, _reviewMessage(r.brideName, link));
-      ref.refreshData.reviews();
-    } catch (e) {
-      if (mounted) showErrorSnackBar(context, e);
     } finally {
       if (mounted) setState(() => _sending = false);
     }

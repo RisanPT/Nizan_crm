@@ -247,7 +247,7 @@ class _MeScope extends ConsumerWidget {
           _Tile(Icons.receipt_long_outlined, 'Claim expense', 'Reimbursements', '/hr/reimbursements'),
           _Tile(Icons.flight_takeoff_outlined, 'Travel request', 'Trips & advances', '/hr/travel'),
           _Tile(Icons.campaign_outlined, 'Company feed', 'News & events', '/hr/engagement'),
-          _Tile(Icons.school_outlined, 'My learning', 'Courses & training', '/hr/lms'),
+          _Tile(Icons.school_outlined, 'My orientation', 'Plan, PDF & progress', '/hr/lms'),
           _Tile(Icons.report_gmailerrorred_outlined, 'Raise a concern', 'Grievance', '/hr/grievance'),
           _Tile(Icons.folder_shared_outlined, 'My documents', 'Files & letters', '/hr/files'),
           _Tile(Icons.fact_check_outlined, 'My requests', 'Track approvals', '/hr/approvals'),
@@ -341,7 +341,7 @@ class _OrgScope extends ConsumerWidget {
         ]),
         section('Growth', const [
           _Tile(Icons.star_outline, '5-Pillar evaluation', 'Scorecards', '/hr/evaluation'),
-          _Tile(Icons.school_outlined, 'Learning', 'Course catalogue', '/hr/lms'),
+          _Tile(Icons.school_outlined, 'Orientation & Training', 'Role orientation plans', '/hr/lms'),
           _Tile(Icons.video_library_outlined, 'Artist training', 'Rejected work', '/hr/artist-training'),
         ]),
         section('Workplace', const [

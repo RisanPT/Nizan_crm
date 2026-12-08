@@ -152,17 +152,45 @@ class HrRecruitmentScreen extends ConsumerStatefulWidget {
 
 class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabCtrl;
+  /// Candidates "Applied for" filter, shared so Overview can open a role.
+  final _appliedFor = ValueNotifier<String>('all');
+
+  // Tab order (redesign 2026-12-02).
+  static const _tCandidates = 4;
 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 5, vsync: this);
+    _tabCtrl = TabController(length: 6, vsync: this);
   }
 
   @override
   void dispose() {
     _tabCtrl.dispose();
+    _appliedFor.dispose();
     super.dispose();
+  }
+
+  Widget _tabLabel(IconData icon, String text, AsyncValue<List<Object?>> async) {
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: 6),
+          Text(text),
+          async.maybeWhen(
+            data: (list) => Container(
+              margin: const EdgeInsets.only(left: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
+              child: Text('${list.length}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+            ),
+            orElse: () => const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -172,6 +200,7 @@ class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with 
     final postsAsync = ref.watch(jobPostsProvider);
     final offersAsync = ref.watch(offersProvider);
     final rolesAsync = ref.watch(jobRolesProvider);
+    final plansAsync = ref.watch(hiringPlansProvider);
     // Phones: the two header buttons go under the title instead of beside it.
     final narrowHeader = MediaQuery.sizeOf(context).width < 700;
     final headerActions = Wrap(
@@ -238,7 +267,7 @@ class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with 
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Role hierarchy, requisitions, pipeline funnel, and candidate lifecycle',
+                            'Plans, job posts, candidates and offers',
                             style: TextStyle(fontSize: 12, color: crm.textSecondary),
                           ),
                         ],
@@ -275,92 +304,17 @@ class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with 
                     ),
                     labelPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
                     tabs: [
-                      Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.alt_route_rounded, size: 16),
-                            const SizedBox(width: 6),
-                            const Text('Pipeline'),
-                            candidatesAsync.maybeWhen(
-                              data: (c) => Container(
-                                margin: const EdgeInsets.only(left: 6),
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
-                                child: Text('${c.length}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                              ),
-                              orElse: () => const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.account_tree_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            const Text('Job Roles & Analysis'),
-                            rolesAsync.maybeWhen(
-                              data: (r) => Container(
-                                margin: const EdgeInsets.only(left: 6),
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
-                                child: Text('${r.length}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                              ),
-                              orElse: () => const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.campaign_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            const Text('Job Posts'),
-                            postsAsync.maybeWhen(
-                              data: (p) => Container(
-                                margin: const EdgeInsets.only(left: 6),
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
-                                child: Text('${p.length}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                              ),
-                              orElse: () => const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                      ),
                       const Tab(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.people_outline_rounded, size: 16),
-                            SizedBox(width: 6),
-                            Text('Candidates'),
-                          ],
+                          children: [Icon(Icons.space_dashboard_outlined, size: 16), SizedBox(width: 6), Text('Overview')],
                         ),
                       ),
-                      Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.description_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            const Text('Offers'),
-                            offersAsync.maybeWhen(
-                              data: (o) => Container(
-                                margin: const EdgeInsets.only(left: 6),
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
-                                child: Text('${o.length}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                              ),
-                              orElse: () => const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _tabLabel(Icons.assignment_outlined, 'Hiring Plans', plansAsync),
+                      _tabLabel(Icons.account_tree_outlined, 'Job Roles', rolesAsync),
+                      _tabLabel(Icons.campaign_outlined, 'Job Posts', postsAsync),
+                      _tabLabel(Icons.people_outline_rounded, 'Candidates', candidatesAsync),
+                      _tabLabel(Icons.description_outlined, 'Offers', offersAsync),
                     ],
                   ),
                 ),
@@ -373,12 +327,16 @@ class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with 
             child: TabBarView(
               controller: _tabCtrl,
               children: [
-                _PipelineKanbanTab(
+                _OverviewTab(
                   crm: crm,
-                  onAddCandidate: () => _openCandidateDialog(context, null),
-                  onOpenPost: (id) => _tabCtrl.animateTo(2),
-                  onCreateOffer: (c) => _openOfferDialog(context, c),
-                  onEditCandidate: (c) => _openCandidateDialog(context, c),
+                  onOpenTab: (i) => _tabCtrl.animateTo(i),
+                  onOpenAppliedFor: (key) {
+                    _appliedFor.value = key;
+                    _tabCtrl.animateTo(_tCandidates);
+                  },
+                ),
+                _HiringPlansTab(
+                  crm: crm,
                   onNewPlan: () => _openHiringPlanDialog(context),
                   onEditPlan: (plan) => _openHiringPlanDialog(context, existing: plan),
                   onPlanToPost: (plan) => _openJobPostDialog(
@@ -402,6 +360,7 @@ class _HrRecruitmentScreenState extends ConsumerState<HrRecruitmentScreen> with 
                 ),
                 _CandidatesListTab(
                   crm: crm,
+                  appliedFor: _appliedFor,
                   onAddCandidate: () => _openCandidateDialog(context, null),
                   onEditCandidate: (c) => _openCandidateDialog(context, c),
                   onCreateOffer: (c) => _openOfferDialog(context, c),
@@ -677,534 +636,398 @@ Future<void> _confirmDeleteOffer(BuildContext context, WidgetRef ref, Offer o) a
   }
 }
 
-// ─── Pipeline & Kanban Tab ───────────────────────────────────────────────────
+// ─── "Applied for" grouping (Candidates filter) ─────────────────────────────
 
-class _PipelineKanbanTab extends ConsumerWidget {
-  const _PipelineKanbanTab({
-    required this.crm,
-    required this.onAddCandidate,
-    required this.onOpenPost,
-    required this.onCreateOffer,
-    required this.onEditCandidate,
-    required this.onNewPlan,
-    required this.onEditPlan,
-    required this.onPlanToPost,
-  });
+/// A candidate's "applied for" group: its job post when linked, otherwise its
+/// job title (CSV imports made without choosing a post). 2026-12-02.
+String _appliedForKey(Candidate c) {
+  if (c.jobPostId.isNotEmpty) return 'post:${c.jobPostId}';
+  return 'title:${c.jobTitle.trim().toLowerCase()}';
+}
 
-  final CrmTheme crm;
-  final VoidCallback onAddCandidate;
-  final ValueChanged<String> onOpenPost;
-  final ValueChanged<Candidate> onCreateOffer;
-  final ValueChanged<Candidate> onEditCandidate;
-  final VoidCallback onNewPlan;
-  final ValueChanged<HiringPlan> onEditPlan;
-  final ValueChanged<HiringPlan> onPlanToPost;
+class _AppliedForOption {
+  const _AppliedForOption(this.key, this.label, this.count, this.linkedToPost);
+  final String key;
+  final String label;
+  final int count;
+  final bool linkedToPost;
+}
 
-  // Runs a hiring-plan action, showing the server's message if it fails.
-  Future<void> _runPlanAction(BuildContext context, Future<void> Function() action) async {
-    try {
-      await action();
-    } catch (e) {
-      if (context.mounted) showErrorSnackBar(context, e);
-    }
-  }
-
-  Future<void> _confirmDeletePlan(BuildContext context, WidgetRef ref, HiringPlan p) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete hiring plan?'),
-        content: Text('The ${p.status} plan "${p.designation}" (${p.department}) will be removed.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    await _runPlanAction(context, () async {
-      await ref.read(recruitmentServiceProvider).deleteHiringPlan(p.id);
-      ref.invalidate(hiringPlansProvider);
+/// Every "applied for" group among [all], biggest first.
+List<_AppliedForOption> _appliedForOptions(List<Candidate> all, List<JobPost> posts) {
+  final counts = <String, int>{};
+  final labels = <String, String>{};
+  for (final c in all) {
+    final k = _appliedForKey(c);
+    counts[k] = (counts[k] ?? 0) + 1;
+    labels.putIfAbsent(k, () {
+      if (c.jobPostId.isNotEmpty) {
+        final p = posts.where((x) => x.id == c.jobPostId).firstOrNull;
+        return p?.title ?? (c.jobTitle.trim().isNotEmpty ? c.jobTitle.trim() : 'Job post');
+      }
+      final t = c.jobTitle.trim();
+      return t.isNotEmpty ? t : 'Not specified';
     });
   }
+  final out = counts.entries
+      .map((e) => _AppliedForOption(e.key, labels[e.key]!, e.value, e.key.startsWith('post:')))
+      .toList()
+    ..sort((a, b) {
+      final byCount = b.count.compareTo(a.count);
+      return byCount != 0 ? byCount : a.label.toLowerCase().compareTo(b.label.toLowerCase());
+    });
+  return out;
+}
+
+Widget _sectionCard(CrmTheme crm, {required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
+  return Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: crm.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: crm.border.faded(0.8)),
+      boxShadow: hrCardShadow(),
+    ),
+    child: child,
+  );
+}
+
+Widget _sectionTitle(CrmTheme crm, String title, String subtitle, {Widget? trailing}) {
+  return Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+            if (subtitle.isNotEmpty)
+              Text(subtitle, style: TextStyle(fontSize: 11.5, color: crm.textSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+      if (trailing != null) ...[const SizedBox(width: 8), trailing],
+    ],
+  );
+}
+
+// ─── Overview Tab ────────────────────────────────────────────────────────────
+// Redesign 2026-12-02: the old "Pipeline" tab stacked the funnel, hiring plans,
+// job posts and the whole kanban board on one page. Overview now keeps only the
+// funnel and short summaries; plans have their own tab and the board lives in
+// Candidates (List / Board).
+
+class _OverviewTab extends ConsumerWidget {
+  const _OverviewTab({required this.crm, required this.onOpenTab, required this.onOpenAppliedFor});
+
+  final CrmTheme crm;
+  final ValueChanged<int> onOpenTab;
+  final ValueChanged<String> onOpenAppliedFor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final candidatesAsync = ref.watch(candidatesProvider);
-    final plansAsync = ref.watch(hiringPlansProvider);
-    final postsAsync = ref.watch(jobPostsProvider);
+    final plans = ref.watch(hiringPlansProvider).asData?.value ?? const <HiringPlan>[];
+    final posts = ref.watch(jobPostsProvider).asData?.value ?? const <JobPost>[];
+    final offers = ref.watch(offersProvider).asData?.value ?? const <Offer>[];
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(candidatesProvider);
         ref.invalidate(hiringPlansProvider);
         ref.invalidate(jobPostsProvider);
+        ref.invalidate(offersProvider);
       },
       child: candidatesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ListView(children: [AppErrorView(error: e, onRetry: () => ref.invalidate(candidatesProvider))]),
         data: (candidates) {
-          // Group candidates by stage
-          final byStage = <String, List<Candidate>>{};
-          for (final s in ['applied', 'screening', 'interview', 'offer', 'hired']) {
-            byStage[s] = [];
-          }
-          for (final c in candidates) {
-            final st = c.stage.toLowerCase();
-            if (byStage.containsKey(st)) {
-              byStage[st]!.add(c);
-            } else if (st != 'rejected') {
-              byStage['applied']!.add(c);
-            }
-          }
-
-          final appliedCount = byStage['applied']!.length;
-          final screeningCount = byStage['screening']!.length;
-          final interviewCount = byStage['interview']!.length;
-          final offerCount = byStage['offer']!.length;
-          final hiredCount = byStage['hired']!.length;
+          int stageCount(String s) => candidates.where((c) => c.stage.toLowerCase() == s).length;
+          final rejected = stageCount('rejected');
+          final active = candidates.length - rejected;
+          final awaiting = plans.where((p) => p.status == 'raised').length;
+          final approved = plans.where((p) => p.status == 'approved').length;
+          final livePosts = posts.where((p) => p.status == 'open').length;
+          final pendingOffers = offers.where((o) => o.status == 'draft' || o.status == 'sent').length;
+          final groups = _appliedForOptions(candidates, posts);
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
             children: [
-              // ── Funnel KPI Card (from HRMS Design FR-1.23) ──
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: crm.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: crm.border.faded(0.8)),
-                  boxShadow: hrCardShadow(),
-                ),
+              // ── Funnel ──
+              _sectionCard(
+                crm,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Recruitment Funnel',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: crm.textPrimary),
-                              ),
-                              Text(
-                                'Derived automatically from candidate pipeline stages · FR-1.23',
-                                style: TextStyle(fontSize: 12, color: crm.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: crm.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '${candidates.where((c) => c.stage.toLowerCase() != 'rejected').length} active in pipeline',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: crm.primary),
-                          ),
-                        ),
-                      ],
+                    _sectionTitle(
+                      crm,
+                      'Recruitment Funnel',
+                      'From candidate stages',
+                      trailing: hrStatusChip('$active active', crm.primary),
                     ),
                     const SizedBox(height: 14),
-                    // Funnel Step Badges
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          _funnelStep(crm, 'Applications', '$appliedCount', crm.primary, false),
-                          _funnelArrow(crm),
-                          _funnelStep(crm, 'Shortlisted', '$screeningCount', const Color(0xFF3B5BA5), false),
-                          _funnelArrow(crm),
-                          _funnelStep(crm, 'Interviewed', '$interviewCount', crm.warning, false),
-                          _funnelArrow(crm),
-                          _funnelStep(crm, 'Offered', '$offerCount', const Color(0xFFC9A66B), true),
-                          _funnelArrow(crm),
-                          _funnelStep(crm, 'Hired / Joined', '$hiredCount', crm.success, false, isGood: true),
+                          _funnelStep('Applied', stageCount('applied'), crm.textSecondary),
+                          _funnelArrow(),
+                          _funnelStep('Screening', stageCount('screening'), const Color(0xFF3B5BA5)),
+                          _funnelArrow(),
+                          _funnelStep('Interview', stageCount('interview'), crm.warning),
+                          _funnelArrow(),
+                          _funnelStep('Offer', stageCount('offer'), const Color(0xFFC9A66B)),
+                          _funnelArrow(),
+                          _funnelStep('Hired', stageCount('hired'), crm.success),
+                          const SizedBox(width: 14),
+                          _funnelStep('Rejected', rejected, crm.destructive),
                         ],
                       ),
                     ),
+                    // Interview rounds (2026-12-03).
+                    Builder(builder: (context) {
+                      final inInterview = candidates.where((c) => c.stage == 'interview').toList();
+                      if (inInterview.isEmpty) return const SizedBox.shrink();
+                      final byRound = <int, int>{};
+                      for (final c in inInterview) {
+                        final r = c.interviewRound.clamp(1, roundsForCandidate(c, posts).length);
+                        byRound[r] = (byRound[r] ?? 0) + 1;
+                      }
+                      final hold = inInterview.where((c) => c.onHold).length;
+                      final parts = [
+                        for (final r in byRound.keys.toList()..sort()) 'Round $r: ${byRound[r]}',
+                        if (hold > 0) 'On hold: $hold',
+                      ];
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text('Interview — ${parts.join(' · ')}',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: crm.warning)),
+                      );
+                    }),
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
 
-              const SizedBox(height: 18),
+              // ── Summary tiles ──
+              LayoutBuilder(builder: (context, box) {
+                final perRow = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 520 ? 2 : 1);
+                const gap = 12.0;
+                final w = (box.maxWidth - gap * (perRow - 1)) / perRow;
+                final tiles = [
+                  _summaryTile(Icons.assignment_outlined, 'Hiring Plans', '${plans.length}',
+                      awaiting > 0 ? '$awaiting awaiting decision · $approved approved' : '$approved approved', () => onOpenTab(1)),
+                  _summaryTile(Icons.campaign_outlined, 'Job Posts', '$livePosts live', 'of ${posts.length} posts', () => onOpenTab(3)),
+                  _summaryTile(Icons.people_outline_rounded, 'Candidates', '${candidates.length}', '$active active · $rejected rejected', () => onOpenTab(4)),
+                  _summaryTile(Icons.description_outlined, 'Offers', '${offers.length}', '$pendingOffers pending', () => onOpenTab(5)),
+                ];
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [for (final t in tiles) SizedBox(width: w, child: t)],
+                );
+              }),
+              const SizedBox(height: 14),
 
-              // ── Hiring Plans & Job Posts Dual Overview (from HRMS Design FR-1.4 & FR-1.5) ──
-              plansAsync.when(
-                loading: () => const SizedBox.shrink(),
-                error: (err, st) => const SizedBox.shrink(),
-                data: (plans) {
-                  final approvedCount = plans.where((p) => p.status == 'approved').length;
-                  final posts = postsAsync.asData?.value ?? [];
-
-                  return LayoutBuilder(builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 900;
-                    return Flex(
-                      direction: isWide ? Axis.horizontal : Axis.vertical,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Left Card: Hiring Plans Requisitions
-                        Expanded(
-                          flex: isWide ? 3 : 0,
-                          child: Container(
-                            margin: EdgeInsets.only(bottom: isWide ? 0 : 16, right: isWide ? 14 : 0),
-                            decoration: BoxDecoration(
-                              color: crm.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: crm.border.faded(0.8)),
-                              boxShadow: hrCardShadow(),
-                            ),
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Hiring Plans (Requisitions)',
-                                            style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: crm.textPrimary),
-                                          ),
-                                          Text(
-                                            'HR plan · draft → raised → approved (FR-1.4)',
-                                            style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: crm.success.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        '$approvedCount approved',
-                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: crm.success),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                // Plans Table
-                                if (plans.isEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 20),
-                                    child: Center(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.assignment_outlined, size: 36, color: crm.textSecondary.faded(0.6)),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            'No hiring plans created yet',
-                                            style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w700, color: crm.textPrimary),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            'Raise an approved plan before publishing job postings.',
-                                            style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          OutlinedButton.icon(
-                                            onPressed: onNewPlan,
-                                            icon: const Icon(Icons.add, size: 14),
-                                            label: const Text('New Hiring Plan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                                            style: OutlinedButton.styleFrom(
-                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                              minimumSize: Size.zero,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  // Every plan is listed so older ones can still be
-                                  // edited. No inner scroll: on phones a nested
-                                  // list would trap the page's own scrolling.
-                                  ListView.separated(
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: plans.length,
-                                    separatorBuilder: (context, index) => Divider(color: crm.border.faded(0.5), height: 16),
-                                    itemBuilder: (context, idx) {
-                                      final p = plans[idx];
-                                      final isApproved = p.status == 'approved';
-                                      final isRaised = p.status == 'raised';
-                                      final isDraft = p.status == 'draft';
-                                      final canDelete = isDraft || p.status == 'rejected';
-
-                                      return Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  p.designation,
-                                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: crm.textPrimary),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${p.department} · ${p.employmentType} · ${p.openings} open · Reports to: ${p.reportingLine.isNotEmpty ? p.reportingLine : 'Direct'}',
-                                                  style: TextStyle(fontSize: 11, color: crm.textSecondary),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          _planStatusChip(p.status, crm),
-                                          const SizedBox(width: 8),
-                                          if (isDraft)
-                                            IconButton(
-                                              tooltip: 'Edit plan',
-                                              icon: Icon(Icons.edit_outlined, size: 16, color: crm.textSecondary),
-                                              visualDensity: VisualDensity.compact,
-                                              onPressed: () => onEditPlan(p),
-                                            ),
-                                          if (canDelete)
-                                            IconButton(
-                                              tooltip: 'Delete plan',
-                                              icon: Icon(Icons.delete_outline, size: 16, color: crm.destructive),
-                                              visualDensity: VisualDensity.compact,
-                                              onPressed: () => _confirmDeletePlan(context, ref, p),
-                                            ),
-                                          if (isDraft)
-                                            OutlinedButton(
-                                              onPressed: () => _runPlanAction(context, () async {
-                                                await ref.read(recruitmentServiceProvider).raiseHiringPlan(p.id);
-                                                ref.invalidate(hiringPlansProvider);
-                                              }),
-                                              style: OutlinedButton.styleFrom(
-                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                minimumSize: Size.zero,
-                                              ),
-                                              child: const Text('Raise', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                            ),
-                                          // Approving / rejecting a plan is HR's
-                                          // decision; a department head only raises.
-                                          if (isRaised && ref.watch(effectiveAccessProvider).isHrWideFor('recruitment')) ...[
-                                            OutlinedButton(
-                                              onPressed: () => _runPlanAction(context, () async {
-                                                final sentOn = await ref.read(recruitmentServiceProvider).approveHiringPlan(p.id);
-                                                ref.invalidate(hiringPlansProvider);
-                                                if (sentOn && context.mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vetted. The CEO / Executive Director will decide on this plan.')));
-                                                }
-                                              }),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor: crm.success,
-                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                minimumSize: Size.zero,
-                                              ),
-                                              child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            OutlinedButton(
-                                              onPressed: () => _runPlanAction(context, () async {
-                                                await ref.read(recruitmentServiceProvider).rejectHiringPlan(p.id);
-                                                ref.invalidate(hiringPlansProvider);
-                                              }),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor: crm.destructive,
-                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                                minimumSize: Size.zero,
-                                              ),
-                                              child: const Text('Reject', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                            ),
-                                          ],
-                                          if (isApproved)
-                                            FilledButton(
-                                              onPressed: () => onPlanToPost(p),
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: crm.primary,
-                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                minimumSize: Size.zero,
-                                              ),
-                                              child: const Text('Create Post', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                            ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Job posts and candidates can be created only against an approved plan (FR-1.5).',
-                                  style: TextStyle(fontSize: 11, color: crm.textSecondary, fontStyle: FontStyle.italic),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // Right Card: Job Posts
-                        Expanded(
-                          flex: isWide ? 2 : 0,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: crm.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: crm.border.faded(0.8)),
-                              boxShadow: hrCardShadow(),
-                            ),
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Job Posts',
-                                            style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: crm.textPrimary),
-                                          ),
-                                          Text(
-                                            'Per approved plan · channels & status',
-                                            style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF3B5BA5).withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        '${posts.where((x) => x.status == 'open').length} live',
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF3B5BA5)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                if (posts.isEmpty)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 16),
-                                    child: Center(child: Text('No active job postings.')),
-                                  )
-                                else
-                                  ListView.separated(
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: posts.length > 4 ? 4 : posts.length,
-                                    separatorBuilder: (context, index) => Divider(color: crm.border.faded(0.5), height: 14),
-                                    itemBuilder: (context, idx) {
-                                      final p = posts[idx];
-                                      return Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(6),
-                                            decoration: BoxDecoration(
-                                              color: crm.primary.withValues(alpha: 0.08),
-                                              borderRadius: BorderRadius.circular(8),
-                                            ),
-                                            child: Icon(Icons.campaign_outlined, size: 16, color: crm.primary),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(p.title, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: crm.textPrimary)),
-                                                Text(
-                                                  '${p.department} · ${p.candidateCount} applicants',
-                                                  style: TextStyle(fontSize: 11, color: crm.textSecondary),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          _chip(p.status == 'open' ? 'Published' : titleCase(p.status), p.status == 'open' ? crm.success : crm.textSecondary),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  });
-                },
-              ),
-
-              const SizedBox(height: 18),
-
-              // ── Kanban Board Header ──
-              Row(
-                children: [
-                  Text(
-                    'PIPELINE KANBAN BOARD',
-                    style: TextStyle(fontSize: 11, letterSpacing: 0.9, fontWeight: FontWeight.w700, color: crm.textSecondary),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Tip: Tap on any card menu to advance stages or create offer letters',
-                      style: TextStyle(fontSize: 11.5, color: crm.textSecondary, fontStyle: FontStyle.italic),
-                      textAlign: TextAlign.right,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+              // ── Applicants by role ──
+              _sectionCard(
+                crm,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionTitle(
+                      crm,
+                      'Applicants by Role',
+                      'Tap a role to see its candidates',
+                      trailing: TextButton(onPressed: () => onOpenTab(4), child: const Text('All candidates')),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // ── Interactive Kanban Columns ──
-              // Columns stretch to share the available width (200–320px each)
-              // so all five stages fit on laptop screens; only narrower
-              // screens scroll sideways. Previously a fixed 250px width made
-              // the board wider than the page, so it scrolled and the
-              // "Applied" column ended up half hidden on the left.
-              LayoutBuilder(
-                builder: (context, box) {
-                  const gap = 14.0;
-                  final colWidth = ((box.maxWidth - gap * 4) / 5).clamp(200.0, 320.0);
-                  final cols = [
-                    _kanbanColumn(context, ref, 'Applied', 'applied', byStage['applied']!, crm.textSecondary, colWidth),
-                    _kanbanColumn(context, ref, 'Screening', 'screening', byStage['screening']!, const Color(0xFF3B5BA5), colWidth),
-                    _kanbanColumn(context, ref, 'Interview', 'interview', byStage['interview']!, crm.warning, colWidth),
-                    _kanbanColumn(context, ref, 'Offer', 'offer', byStage['offer']!, const Color(0xFFC9A66B), colWidth),
-                    _kanbanColumn(context, ref, 'Hired', 'hired', byStage['hired']!, crm.success, colWidth),
-                  ];
-                  return SizedBox(
-                    height: 520,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var i = 0; i < cols.length; i++) ...[
-                            if (i > 0) const SizedBox(width: gap),
-                            cols[i],
-                          ],
-                        ],
+                    const SizedBox(height: 10),
+                    if (groups.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Center(child: Text('No candidates yet', style: TextStyle(color: crm.textSecondary))),
+                      )
+                    else
+                      for (final g in groups.take(8)) _roleRow(g, candidates.length),
+                    if (groups.length > 8)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('+ ${groups.length - 8} more roles in the Candidates filter',
+                            style: TextStyle(fontSize: 11.5, color: crm.textSecondary)),
                       ),
-                    ),
-                  );
-                },
+                  ],
+                ),
               ),
             ],
           );
         },
       ),
     );
+  }
+
+  Widget _funnelStep(String label, int value, Color color) {
+    return Container(
+      width: 104,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        children: [
+          Text('$value', style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: crm.textSecondary)),
+        ],
+      ),
+    );
+  }
+
+  Widget _funnelArrow() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Icon(Icons.chevron_right_rounded, color: crm.textSecondary.withValues(alpha: 0.4), size: 18),
+      );
+
+  Widget _summaryTile(IconData icon, String title, String value, String sub, VoidCallback onTap) {
+    return Material(
+      color: crm.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: crm.border.faded(0.8)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: crm.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
+                child: Icon(icon, size: 18, color: crm.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: crm.textSecondary)),
+                    Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+                    Text(sub, style: TextStyle(fontSize: 11, color: crm.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: crm.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _roleRow(_AppliedForOption g, int total) {
+    final share = total == 0 ? 0.0 : g.count / total;
+    return InkWell(
+      onTap: () => onOpenAppliedFor(g.key),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        child: Row(
+          children: [
+            Icon(g.linkedToPost ? Icons.campaign_outlined : Icons.label_outline_rounded, size: 15, color: crm.textSecondary),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 200,
+              child: Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textPrimary)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: share,
+                  minHeight: 6,
+                  backgroundColor: crm.border.faded(0.4),
+                  valueColor: AlwaysStoppedAnimation(crm.primary),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 36,
+              child: Text('${g.count}', textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Hiring Plans Tab ────────────────────────────────────────────────────────
+
+class _HiringPlansTab extends ConsumerStatefulWidget {
+  const _HiringPlansTab({required this.crm, required this.onNewPlan, required this.onEditPlan, required this.onPlanToPost});
+
+  final CrmTheme crm;
+  final VoidCallback onNewPlan;
+  final ValueChanged<HiringPlan> onEditPlan;
+  final ValueChanged<HiringPlan> onPlanToPost;
+
+  @override
+  ConsumerState<_HiringPlansTab> createState() => _HiringPlansTabState();
+}
+
+class _HiringPlansTabState extends ConsumerState<_HiringPlansTab> {
+  String _status = 'all';
+
+  CrmTheme get crm => widget.crm;
+
+  // Runs a hiring-plan action, showing the server's message if it fails.
+  Future<void> _runPlanAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    }
+  }
+
+  Future<void> _confirmDeletePlan(HiringPlan p) async {
+    final approved = p.status == 'approved';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(approved ? 'Delete approved plan?' : 'Delete hiring plan?'),
+        content: Text(
+          approved
+              ? '"${p.designation}" (${p.department}) is already approved.\n\n'
+                  'Deleting it removes the plan only. Job posts and candidates already created stay as they are. '
+                  'This cannot be undone.'
+              : 'The ${p.status} plan "${p.designation}" (${p.department}) will be removed. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: crm.destructive),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _runPlanAction(() async {
+      await ref.read(recruitmentServiceProvider).deleteHiringPlan(p.id);
+      ref.invalidate(hiringPlansProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Plan "${p.designation}" deleted')));
+      }
+    });
   }
 
   static Widget _planStatusChip(String status, CrmTheme crm) {
@@ -1226,54 +1049,263 @@ class _PipelineKanbanTab extends ConsumerWidget {
     return hrStatusChip(titleCase(status), col);
   }
 
-  Widget _funnelStep(CrmTheme crm, String label, String value, Color color, bool isGold, {bool isGood = false}) {
-    return Container(
-      width: 110,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        color: isGold
-            ? const Color(0xFFF7EFE0)
-            : isGood
-                ? crm.success.withValues(alpha: 0.1)
-                : crm.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isGold
-              ? const Color(0xFFEAD6A8)
-              : isGood
-                  ? crm.success.withValues(alpha: 0.3)
-                  : crm.border.faded(0.6),
-        ),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: isGold ? const Color(0xFFB58500) : crm.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+  @override
+  Widget build(BuildContext context) {
+    final plansAsync = ref.watch(hiringPlansProvider);
+    final access = ref.watch(effectiveAccessProvider);
+    // Approving / rejecting — and deleting an approved plan — is HR's decision.
+    final hrDecides = access.isHrWideFor('recruitment') || ref.watch(canManageJobRolesProvider);
+
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(hiringPlansProvider),
+      child: plansAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ListView(children: [AppErrorView(error: e, onRetry: () => ref.invalidate(hiringPlansProvider))]),
+        data: (plans) {
+          int count(String s) => plans.where((p) => p.status == s).length;
+          final shown = _status == 'all' ? plans : plans.where((p) => p.status == _status).toList();
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+            children: [
+              _sectionCard(
+                crm,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionTitle(
+                      crm,
+                      'Hiring Plans (Requisitions)',
+                      'Draft → raised → approved. Job posts are created from an approved plan.',
+                      trailing: FilledButton.icon(
+                        onPressed: widget.onNewPlan,
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('New Plan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        style: FilledButton.styleFrom(backgroundColor: crm.primary),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final s in const ['all', 'draft', 'raised', 'approved', 'rejected'])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(s == 'all' ? 'All (${plans.length})' : '${titleCase(s)} (${count(s)})'),
+                                selected: _status == s,
+                                onSelected: (_) => setState(() => _status = s),
+                                selectedColor: crm.primary,
+                                labelStyle: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _status == s ? Colors.white : crm.textPrimary,
+                                ),
+                                backgroundColor: crm.background,
+                                side: BorderSide(color: crm.border.faded(0.8)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (shown.isEmpty)
+                _sectionCard(
+                  crm,
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    children: [
+                      Icon(Icons.assignment_outlined, size: 40, color: crm.textSecondary.faded(0.6)),
+                      const SizedBox(height: 8),
+                      Text(plans.isEmpty ? 'No hiring plans created yet' : 'No plans with this status',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                    ],
+                  ),
+                )
+              else
+                for (final p in shown) _planCard(p, hrDecides),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _funnelArrow(CrmTheme crm) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Icon(Icons.chevron_right_rounded, color: crm.textSecondary.withValues(alpha: 0.4), size: 18),
+  Widget _planCard(HiringPlan p, bool hrDecides) {
+    final isApproved = p.status == 'approved';
+    final isRaised = p.status == 'raised';
+    final isDraft = p.status == 'draft';
+    // 2026-12-02: approved plans can be deleted too (by HR; the server checks).
+    final canDelete = !isApproved || hrDecides;
+    const btnPad = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+
+    final actions = <Widget>[
+      if (isDraft)
+        OutlinedButton.icon(
+          onPressed: () => widget.onEditPlan(p),
+          icon: const Icon(Icons.edit_outlined, size: 14),
+          label: const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          style: OutlinedButton.styleFrom(padding: btnPad, minimumSize: Size.zero),
+        ),
+      if (isDraft)
+        OutlinedButton(
+          onPressed: () => _runPlanAction(() async {
+            await ref.read(recruitmentServiceProvider).raiseHiringPlan(p.id);
+            ref.invalidate(hiringPlansProvider);
+          }),
+          style: OutlinedButton.styleFrom(padding: btnPad, minimumSize: Size.zero),
+          child: const Text('Raise', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+      if (isRaised && ref.watch(effectiveAccessProvider).isHrWideFor('recruitment')) ...[
+        OutlinedButton(
+          onPressed: () => _runPlanAction(() async {
+            final sentOn = await ref.read(recruitmentServiceProvider).approveHiringPlan(p.id);
+            ref.invalidate(hiringPlansProvider);
+            if (sentOn && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Vetted. The CEO / Executive Director will decide on this plan.')));
+            }
+          }),
+          style: OutlinedButton.styleFrom(foregroundColor: crm.success, padding: btnPad, minimumSize: Size.zero),
+          child: const Text('Approve', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+        OutlinedButton(
+          onPressed: () => _runPlanAction(() async {
+            await ref.read(recruitmentServiceProvider).rejectHiringPlan(p.id);
+            ref.invalidate(hiringPlansProvider);
+          }),
+          style: OutlinedButton.styleFrom(foregroundColor: crm.destructive, padding: btnPad, minimumSize: Size.zero),
+          child: const Text('Reject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+      ],
+      if (isApproved)
+        FilledButton.icon(
+          onPressed: () => widget.onPlanToPost(p),
+          icon: const Icon(Icons.campaign_outlined, size: 14),
+          label: const Text('Create Post', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          style: FilledButton.styleFrom(backgroundColor: crm.primary, padding: btnPad, minimumSize: Size.zero),
+        ),
+      if (canDelete)
+        IconButton(
+          tooltip: 'Delete plan',
+          icon: Icon(Icons.delete_outline, size: 18, color: crm.destructive),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _confirmDeletePlan(p),
+        ),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+      decoration: BoxDecoration(
+        color: crm.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: crm.border.faded(0.8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.designation, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${p.department} · ${p.employmentType} · ${p.openings} open · Reports to: ${p.reportingLine.isNotEmpty ? p.reportingLine : 'Direct'}',
+                      style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+                    ),
+                    if (p.status == 'rejected' && p.rejectionReason.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('Reason: ${p.rejectionReason}', style: TextStyle(fontSize: 11.5, color: crm.destructive)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _planStatusChip(p.status, crm),
+            ],
+          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Candidate Board (kanban) ────────────────────────────────────────────────
+// Shown inside the Candidates tab (Board view), on the filtered candidates.
+
+class _CandidateBoard extends ConsumerWidget {
+  const _CandidateBoard({
+    required this.crm,
+    required this.candidates,
+    required this.onCreateOffer,
+    required this.onEditCandidate,
+    this.onRoundAction,
+  });
+
+  final CrmTheme crm;
+  final List<Candidate> candidates;
+  final ValueChanged<Candidate> onCreateOffer;
+  final ValueChanged<Candidate> onEditCandidate;
+  /// Interview rounds from a board card (2026-12-04): shortlist / hold / reject / history.
+  final void Function(Candidate c, String action)? onRoundAction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final byStage = <String, List<Candidate>>{
+      for (final s in ['applied', 'screening', 'interview', 'offer', 'hired']) s: <Candidate>[],
+    };
+    for (final c in candidates) {
+      final st = c.stage.toLowerCase();
+      if (byStage.containsKey(st)) {
+        byStage[st]!.add(c);
+      } else if (st != 'rejected') {
+        byStage['applied']!.add(c);
+      }
+    }
+
+    // Columns stretch to share the width (200–320px each); narrower screens
+    // scroll sideways.
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 14.0;
+        final colWidth = ((box.maxWidth - gap * 4) / 5).clamp(200.0, 320.0);
+        final cols = [
+          _kanbanColumn(context, ref, 'Applied', 'applied', byStage['applied']!, crm.textSecondary, colWidth),
+          _kanbanColumn(context, ref, 'Screening', 'screening', byStage['screening']!, const Color(0xFF3B5BA5), colWidth),
+          _kanbanColumn(context, ref, 'Interview', 'interview', byStage['interview']!, crm.warning, colWidth),
+          _kanbanColumn(context, ref, 'Offer', 'offer', byStage['offer']!, const Color(0xFFC9A66B), colWidth),
+          _kanbanColumn(context, ref, 'Hired', 'hired', byStage['hired']!, crm.success, colWidth),
+        ];
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < cols.length; i++) ...[
+                if (i > 0) const SizedBox(width: gap),
+                cols[i],
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1378,6 +1410,17 @@ class _PipelineKanbanTab extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    // The interview round on its own line (2026-12-04).
+                    if (c.stage == 'interview') ...[
+                      const SizedBox(height: 4),
+                      Wrap(spacing: 4, runSpacing: 4, children: [
+                        _chip(
+                          roundLabel(c, roundsForCandidate(c, ref.watch(jobPostsProvider).asData?.value ?? const <JobPost>[])),
+                          const Color(0xFF3B5BA5),
+                        ),
+                        if (c.onHold) _chip('On hold', crm.warning),
+                      ]),
+                    ],
                   ],
                 ),
               ),
@@ -1393,6 +1436,8 @@ class _PipelineKanbanTab extends ConsumerWidget {
                     onEditCandidate(c);
                   } else if (action == 'delete') {
                     _confirmDeleteCandidate(context, ref, c);
+                  } else if (const ['round_shortlist', 'round_hold', 'round_reject', 'round_history'].contains(action)) {
+                    onRoundAction?.call(c, action.substring(6));
                   } else {
                     // Moving to Hired creates the employee and onboarding,
                     // so confirm first.
@@ -1433,6 +1478,20 @@ class _PipelineKanbanTab extends ConsumerWidget {
                         ],
                       ),
                     ),
+                  // Interview rounds (2026-12-04).
+                  if (c.stage == 'interview' && onRoundAction != null) ...[
+                    PopupMenuItem(
+                      value: 'round_shortlist',
+                      child: Text(c.interviewRound >= roundsForCandidate(c, ref.read(jobPostsProvider).asData?.value ?? const <JobPost>[]).length
+                          ? 'Shortlist → move to Offer'
+                          : 'Shortlist → next round'),
+                    ),
+                    if (!c.onHold) const PopupMenuItem(value: 'round_hold', child: Text('Put on hold')),
+                    const PopupMenuItem(value: 'round_reject', child: Text('Reject')),
+                    const PopupMenuDivider(),
+                  ],
+                  if (c.roundHistory.isNotEmpty && onRoundAction != null)
+                    const PopupMenuItem(value: 'round_history', child: Text('Interview history')),
                   const PopupMenuItem(value: 'edit', child: Text('Edit Candidate Details')),
                   const PopupMenuItem(value: 'offer', child: Text('Generate Offer Letter')),
                   const PopupMenuItem(
@@ -1642,9 +1701,15 @@ class _JobRolesHierarchyTabState extends ConsumerState<_JobRolesHierarchyTab> {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
             children: [
               // ── Header Controls & KPIs ──
-              Row(
+              // Title above, controls wrap below (phones overflowed, 2026-12-02).
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1659,6 +1724,11 @@ class _JobRolesHierarchyTabState extends ConsumerState<_JobRolesHierarchyTab> {
                       ],
                     ),
                   ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                   // Dept Filter Dropdown
                   Container(
                     height: 36,
@@ -1681,7 +1751,6 @@ class _JobRolesHierarchyTabState extends ConsumerState<_JobRolesHierarchyTab> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
                   // View Switcher
                   Container(
                     decoration: BoxDecoration(
@@ -1699,7 +1768,6 @@ class _JobRolesHierarchyTabState extends ConsumerState<_JobRolesHierarchyTab> {
                     ),
                   ),
                   if (ref.watch(canManageJobRolesProvider)) ...[
-                    const SizedBox(width: 10),
                     FilledButton.icon(
                       onPressed: widget.onNewRole,
                       icon: const Icon(Icons.add, size: 16),
@@ -1711,6 +1779,8 @@ class _JobRolesHierarchyTabState extends ConsumerState<_JobRolesHierarchyTab> {
                       ),
                     ),
                   ],
+                    ],
+                  ),
                 ],
               ),
 
@@ -3332,12 +3402,16 @@ class _CandidateWhatsAppDialogState extends State<_CandidateWhatsAppDialog> {
 class _CandidatesListTab extends ConsumerStatefulWidget {
   const _CandidatesListTab({
     required this.crm,
+    required this.appliedFor,
     required this.onAddCandidate,
     required this.onEditCandidate,
     required this.onCreateOffer,
   });
 
   final CrmTheme crm;
+  /// The "Applied for" filter ('all' or an [_appliedForKey]); the Overview tab
+  /// sets it when a role is tapped.
+  final ValueNotifier<String> appliedFor;
   final VoidCallback onAddCandidate;
   final ValueChanged<Candidate> onEditCandidate;
   final ValueChanged<Candidate> onCreateOffer;
@@ -3348,11 +3422,41 @@ class _CandidatesListTab extends ConsumerStatefulWidget {
 
 class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
   String _selectedStage = 'all';
+  // Interview round filter (2026-12-03): 0 = all rounds, -1 = on hold, n = round n.
+  int _round = 0;
+  List<JobPost> _posts = const [];
+  bool _deciding = false;
   String _search = '';
+  bool _board = false;
+  bool _selecting = false;
+  bool _deleting = false;
+  final Set<String> _selected = {};
+  final _searchCtrl = TextEditingController();
+
+  CrmTheme get crm => widget.crm;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.appliedFor.addListener(_onAppliedForChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.appliedFor.removeListener(_onAppliedForChanged);
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onAppliedForChanged() {
+    if (mounted) setState(() => _selected.clear());
+  }
 
   @override
   Widget build(BuildContext context) {
     final candidatesAsync = ref.watch(candidatesProvider);
+    final posts = ref.watch(jobPostsProvider).asData?.value ?? const <JobPost>[];
+    _posts = posts;
 
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(candidatesProvider),
@@ -3360,106 +3464,74 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ListView(children: [AppErrorView(error: e, onRetry: () => ref.invalidate(candidatesProvider))]),
         data: (allCandidates) {
-          final candidates = allCandidates.where((c) {
-            if (_selectedStage != 'all' && c.stage != _selectedStage) return false;
-            final q = _search.toLowerCase();
+          final options = _appliedForOptions(allCandidates, posts);
+          var appliedFor = widget.appliedFor.value;
+          if (appliedFor != 'all' && !options.any((o) => o.key == appliedFor)) appliedFor = 'all';
+
+          // Role + search first; the stage chips count within that.
+          final q = _search.toLowerCase();
+          final base = allCandidates.where((c) {
+            if (appliedFor != 'all' && _appliedForKey(c) != appliedFor) return false;
             if (q.isNotEmpty &&
                 !c.name.toLowerCase().contains(q) &&
                 !c.email.toLowerCase().contains(q) &&
+                !c.phone.toLowerCase().contains(q) &&
                 !c.jobTitle.toLowerCase().contains(q)) {
               return false;
             }
             return true;
           }).toList();
+          var candidates = _selectedStage == 'all' ? base : base.where((c) => c.stage == _selectedStage).toList();
+          if (_selectedStage == 'interview' && _round != 0) {
+            candidates = candidates
+                .where((c) => _round == -1 ? c.onHold : c.interviewRound.clamp(1, roundsForCandidate(c, posts).length) == _round)
+                .toList();
+          }
+
+          // Selections that are no longer in the list are dropped.
+          final allIds = allCandidates.map((c) => c.id).toSet();
+          _selected.removeWhere((id) => !allIds.contains(id));
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
             children: [
-              // Search & Stage Filter Bar
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: widget.crm.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: widget.crm.border.faded(0.8)),
-                  boxShadow: hrCardShadow(),
-                ),
-                child: Column(
-                  children: [
-                    TextField(
-                      onChanged: (v) => setState(() => _search = v.trim()),
-                      decoration: InputDecoration(
-                        hintText: 'Search candidate name, email, or applied role...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        isDense: true,
-                        filled: true,
-                        fillColor: widget.crm.background,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                _stageFilterChip('all', 'All (${allCandidates.length})'),
-                                ...kCandidateStages.map((s) => Padding(
-                                      padding: const EdgeInsets.only(left: 6),
-                                      child: _stageFilterChip(s, titleCase(s)),
-                                    )),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton.icon(
-                          onPressed: () => _openBulkImportDialog(context),
-                          icon: const Icon(Icons.table_chart_outlined, size: 15),
-                          label: const Text('Import Excel / CSV Leads', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF107C41), // Excel Forest Green
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            minimumSize: Size.zero,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
+              _filterBar(allCandidates.length, base, options, appliedFor),
+              const SizedBox(height: 12),
+              if (_selecting && !_board) ...[
+                _selectionBar(candidates, allCandidates),
+                const SizedBox(height: 12),
+              ],
               if (candidates.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(40),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: widget.crm.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: widget.crm.border.faded(0.8)),
+                _emptyState(allCandidates.isEmpty)
+              else if (_board) ...[
+                if (candidates.any((c) => c.stage == 'rejected'))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      '${candidates.where((c) => c.stage == 'rejected').length} rejected not shown on the board. Use List view to see them.',
+                      style: TextStyle(fontSize: 11.5, color: crm.textSecondary, fontStyle: FontStyle.italic),
+                    ),
                   ),
-                  child: Column(
-                    children: [
-                      Icon(Icons.person_search_outlined, size: 48, color: widget.crm.textSecondary.faded(0.6)),
-                      const SizedBox(height: 12),
-                      Text('No candidates matched', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: widget.crm.textPrimary)),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: widget.onAddCandidate,
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        label: const Text('Add Candidate'),
-                        style: FilledButton.styleFrom(backgroundColor: widget.crm.primary),
-                      ),
-                    ],
+                SizedBox(
+                  height: 560,
+                  child: _CandidateBoard(
+                    crm: crm,
+                    candidates: candidates,
+                    onCreateOffer: widget.onCreateOffer,
+                    onEditCandidate: widget.onEditCandidate,
+                    onRoundAction: (c, a) => a == 'history' ? _showRoundHistory(c) : _decide([c], a),
                   ),
-                )
-              else
-                ...candidates.map((c) => _candidateCard(c)),
+                ),
+              ] else ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8, left: 2),
+                  child: Text(
+                    'Showing ${candidates.length} of ${allCandidates.length} candidates',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: crm.textSecondary),
+                  ),
+                ),
+                ...candidates.map(_candidateCard),
+              ],
             ],
           );
         },
@@ -3467,13 +3539,476 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
     );
   }
 
+  // ── Filter bar: search · applied for · stages · view / select / import ──
+  Widget _filterBar(int total, List<Candidate> base, List<_AppliedForOption> options, String appliedFor) {
+    int stageCount(String s) => base.where((c) => c.stage == s).length;
+    final hasFilters = appliedFor != 'all' || _search.isNotEmpty || _selectedStage != 'all';
+
+    final search = TextField(
+      controller: _searchCtrl,
+      onChanged: (v) => setState(() => _search = v.trim()),
+      decoration: InputDecoration(
+        hintText: 'Search name, email, phone or role...',
+        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+        isDense: true,
+        filled: true,
+        fillColor: crm.background,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+    );
+
+    final roleFilter = DropdownButtonFormField<String>(
+      key: ValueKey('appliedFor-$appliedFor'),
+      initialValue: appliedFor,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Applied for',
+        isDense: true,
+        filled: true,
+        fillColor: crm.background,
+        prefixIcon: const Icon(Icons.work_outline_rounded, size: 18),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      items: [
+        DropdownMenuItem(value: 'all', child: Text('All roles ($total)', style: const TextStyle(fontSize: 13))),
+        for (final o in options)
+          DropdownMenuItem(
+            value: o.key,
+            child: Text(
+              '${o.label}${o.linkedToPost ? '' : ' · no post'} (${o.count})',
+              style: const TextStyle(fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) {
+        widget.appliedFor.value = v ?? 'all';
+        setState(() {});
+      },
+    );
+
+    Widget toolbarButton({required IconData icon, required String label, required bool active, required VoidCallback onTap}) {
+      return OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 15),
+        label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: active ? Colors.white : crm.textPrimary,
+          backgroundColor: active ? crm.primary : null,
+          side: BorderSide(color: active ? crm.primary : crm.border.faded(0.8)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: Size.zero,
+        ),
+      );
+    }
+
+    return _sectionCard(
+      crm,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(builder: (context, box) {
+            if (box.maxWidth < 640) {
+              return Column(children: [search, const SizedBox(height: 10), roleFilter]);
+            }
+            return Row(children: [
+              Expanded(flex: 3, child: search),
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: roleFilter),
+            ]);
+          }),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _stageFilterChip('all', 'All (${base.length})'),
+                for (final s in kCandidateStages)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: _stageFilterChip(s, '${titleCase(s)} (${stageCount(s)})'),
+                  ),
+              ],
+            ),
+          ),
+          if (_selectedStage == 'interview') ...[
+            const SizedBox(height: 8),
+            _roundChips(base, appliedFor),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, icon: Icon(Icons.view_list_rounded, size: 16), label: Text('List')),
+                  ButtonSegment(value: true, icon: Icon(Icons.view_kanban_outlined, size: 16), label: Text('Board')),
+                ],
+                selected: {_board},
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  selectedBackgroundColor: crm.primary,
+                  selectedForegroundColor: Colors.white,
+                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                onSelectionChanged: (v) => setState(() {
+                  _board = v.first;
+                  if (_board) {
+                    _selecting = false;
+                    _selected.clear();
+                  }
+                }),
+              ),
+              if (!_board)
+                toolbarButton(
+                  icon: _selecting ? Icons.close_rounded : Icons.checklist_rounded,
+                  label: _selecting ? 'Done selecting' : 'Select',
+                  active: _selecting,
+                  onTap: () => setState(() {
+                    _selecting = !_selecting;
+                    _selected.clear();
+                  }),
+                ),
+              if (hasFilters)
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    widget.appliedFor.value = 'all';
+                    _selectedStage = 'all';
+                    _search = '';
+                    _searchCtrl.clear();
+                  }),
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                  label: const Text('Clear filters', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              FilledButton.icon(
+                onPressed: () => _openBulkImportDialog(context),
+                icon: const Icon(Icons.table_chart_outlined, size: 15),
+                label: const Text('Import Excel / CSV', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF107C41), // Excel green
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: Size.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Selection bar: select all shown · count · delete ──
+  Widget _selectionBar(List<Candidate> shown, List<Candidate> all) {
+    final shownIds = shown.map((c) => c.id).toSet();
+    final selectedShown = _selected.where(shownIds.contains).length;
+    final allShownSelected = shown.isNotEmpty && selectedShown == shown.length;
+    final count = _selected.length;
+    void toggleAll() => setState(() {
+          if (allShownSelected) {
+            _selected.removeAll(shownIds);
+          } else {
+            _selected.addAll(shownIds);
+          }
+        });
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: crm.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: crm.primary.withValues(alpha: 0.25)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: toggleAll,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Checkbox(
+                    value: allShownSelected ? true : (selectedShown == 0 ? false : null),
+                    tristate: true,
+                    onChanged: (_) => toggleAll(),
+                  ),
+                  Text('Select all ${shown.length} shown', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textPrimary)),
+                ],
+              ),
+            ),
+          ),
+          Text('·  $count selected', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: crm.primary)),
+          if (count > 0)
+            TextButton(onPressed: () => setState(_selected.clear), child: const Text('Clear')),
+          // Interview rounds in bulk (2026-12-03): only selected candidates in Interview count.
+          if (all.any((c) => _selected.contains(c.id) && c.stage == 'interview')) ...[
+            FilledButton.icon(
+              onPressed: _deciding
+                  ? null
+                  : () => _decide(all.where((c) => _selected.contains(c.id) && c.stage == 'interview').toList(), 'shortlist'),
+              icon: const Icon(Icons.trending_up_rounded, size: 16),
+              label: Text('Shortlist to next round (${all.where((c) => _selected.contains(c.id) && c.stage == 'interview').length})',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: Size.zero,
+              ),
+            ),
+            OutlinedButton(
+              onPressed: _deciding
+                  ? null
+                  : () => _decide(all.where((c) => _selected.contains(c.id) && c.stage == 'interview').toList(), 'reject'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: crm.destructive,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: Size.zero,
+              ),
+              child: const Text('Reject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          ],
+          FilledButton.icon(
+            onPressed: count == 0 || _deleting ? null : () => _bulkDelete(all.where((c) => _selected.contains(c.id)).toList()),
+            icon: _deleting
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.delete_outline, size: 16),
+            label: Text('Delete selected ($count)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            style: FilledButton.styleFrom(
+              backgroundColor: crm.destructive,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: Size.zero,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Interview rounds (2026-12-03) ──
+
+  Widget _roundChips(List<Candidate> base, String appliedFor) {
+    final inInterview = base.where((c) => c.stage == 'interview').toList();
+    // Round names: the chosen job post's own; otherwise "Round n".
+    final post = appliedFor.startsWith('post:') ? _posts.where((p) => 'post:${p.id}' == appliedFor).firstOrNull : null;
+    final maxRounds = inInterview.fold<int>(post?.interviewRounds.length ?? 1, (m, c) {
+      final n = roundsForCandidate(c, _posts).length;
+      return n > m ? n : m;
+    });
+    int inRound(int r) => inInterview.where((c) => c.interviewRound.clamp(1, roundsForCandidate(c, _posts).length) == r).length;
+    Widget chip(int value, String label) {
+      final active = _round == value;
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: active,
+          onSelected: (_) => setState(() => _round = value),
+          selectedColor: const Color(0xFF3B5BA5),
+          labelStyle: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: active ? Colors.white : crm.textPrimary),
+          backgroundColor: crm.background,
+          side: BorderSide(color: crm.border.faded(0.8)),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        chip(0, 'All rounds (${inInterview.length})'),
+        for (var r = 1; r <= maxRounds; r++)
+          chip(r, '${post != null && r <= post.interviewRounds.length ? 'R$r · ${post.interviewRounds[r - 1]}' : 'Round $r'} (${inRound(r)})'),
+        chip(-1, 'On hold (${inInterview.where((c) => c.onHold).length})'),
+      ]),
+    );
+  }
+
+  /// Shortlist / hold / reject one or many candidates in Interview.
+  Future<void> _decide(List<Candidate> list, String decision) async {
+    if (list.isEmpty) return;
+    final notesCtrl = TextEditingController();
+    var rating = 0;
+    final single = list.length == 1 ? list.single : null;
+    final verb = switch (decision) { 'shortlist' => 'Shortlist', 'hold' => 'Put on hold', _ => 'Reject' };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(single != null ? '$verb · ${single.name}' : '$verb ${list.length} candidates'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  switch (decision) {
+                    'shortlist' => single != null
+                        ? (single.interviewRound >= roundsForCandidate(single, _posts).length
+                            ? 'Last round passed: ${single.name} moves to the Offer stage.'
+                            : 'Moves from ${roundLabel(single, roundsForCandidate(single, _posts))} to the next round.')
+                        : 'Each moves to the next round of their job post; anyone in the last round moves to Offer.',
+                    'hold' => 'Stays in the same round, marked On hold.',
+                    _ => 'Moves to Rejected.',
+                  },
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                if (single != null) ...[
+                  const Text('Rating for this round', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  Row(children: [
+                    for (var s = 1; s <= 5; s++)
+                      IconButton(
+                        tooltip: '$s',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setDlg(() => rating = rating == s ? 0 : s),
+                        icon: Icon(s <= rating ? Icons.star_rounded : Icons.star_outline_rounded, color: const Color(0xFFC9A66B)),
+                      ),
+                  ]),
+                ],
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder(), isDense: true),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: decision == 'reject' ? crm.destructive : const Color(0xFF0D9488)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(verb),
+            ),
+          ],
+        ),
+      ),
+    );
+    final notes = notesCtrl.text;
+    if (ok != true || !mounted) return;
+    setState(() => _deciding = true);
+    try {
+      final res = await ref
+          .read(recruitmentServiceProvider)
+          .roundDecision(list.map((c) => c.id).toList(), decision, notes: notes, rating: rating);
+      ref.invalidate(candidatesProvider);
+      if (mounted) {
+        setState(_selected.clear);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${res['message'] ?? 'Updated'}')));
+      }
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _deciding = false);
+    }
+  }
+
+  void _showRoundHistory(Candidate c) {
+    String fmt(DateTime? d) => d == null ? '' : '${d.day}/${d.month}/${d.year}';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Interview history · ${c.name}'),
+        content: SizedBox(
+          width: 460,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final h in c.roundHistory)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    h.decision == 'shortlist' ? Icons.check_circle : (h.decision == 'hold' ? Icons.pause_circle : Icons.cancel),
+                    color: h.decision == 'shortlist' ? const Color(0xFF0D9488) : (h.decision == 'hold' ? crm.warning : crm.destructive),
+                  ),
+                  title: Text('Round ${h.round} · ${h.roundName} — ${h.decision == 'shortlist' ? 'Shortlisted' : (h.decision == 'hold' ? 'On hold' : 'Rejected')}'),
+                  subtitle: Text([
+                    if (h.rating > 0) '★' * h.rating,
+                    if (h.notes.isNotEmpty) h.notes,
+                    [if (h.byName.isNotEmpty) h.byName, fmt(h.at)].where((s) => s.isNotEmpty).join(' · '),
+                  ].join('\n')),
+                ),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Future<void> _bulkDelete(List<Candidate> chosen) async {
+    if (chosen.isEmpty) return;
+    final hired = chosen.where((c) => c.stage == 'hired').length;
+    // → includeHired, or null when cancelled.
+    final includeHired = await showDialog<bool>(
+      context: context,
+      builder: (_) => _BulkDeleteDialog(count: chosen.length, hired: hired),
+    );
+    if (includeHired == null || !mounted) return;
+
+    setState(() => _deleting = true);
+    try {
+      final res = await ref
+          .read(recruitmentServiceProvider)
+          .bulkDeleteCandidates(chosen.map((c) => c.id).toList(), includeHired: includeHired);
+      ref.invalidate(candidatesProvider);
+      ref.invalidate(offersProvider);
+      ref.invalidate(jobPostsProvider);
+      if (mounted) {
+        setState(() {
+          _selected.clear();
+          _selecting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${res['message'] ?? 'Candidates deleted'}')));
+      }
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Widget _emptyState(bool noneAtAll) {
+    return _sectionCard(
+      crm,
+      padding: const EdgeInsets.all(40),
+      child: Column(
+        children: [
+          Icon(Icons.person_search_outlined, size: 48, color: crm.textSecondary.faded(0.6)),
+          const SizedBox(height: 12),
+          Text(noneAtAll ? 'No candidates yet' : 'No candidates matched',
+              style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: widget.onAddCandidate,
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            label: const Text('Add Candidate'),
+            style: FilledButton.styleFrom(backgroundColor: crm.primary),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openBulkImportDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (_) => _BulkImportDialog(crm: widget.crm),
+      builder: (_) => _BulkImportDialog(crm: crm),
     ).then((val) {
       if (val == true) {
         ref.invalidate(candidatesProvider);
+        ref.invalidate(jobPostsProvider);
       }
     });
   }
@@ -3483,121 +4018,147 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
     return ChoiceChip(
       label: Text(label),
       selected: active,
-      onSelected: (_) => setState(() => _selectedStage = key),
-      selectedColor: widget.crm.primary,
+      onSelected: (_) => setState(() {
+        _selectedStage = key;
+        _round = 0;
+      }),
+      selectedColor: crm.primary,
       labelStyle: TextStyle(
         fontSize: 11.5,
         fontWeight: FontWeight.w700,
-        color: active ? Colors.white : widget.crm.textPrimary,
+        color: active ? Colors.white : crm.textPrimary,
       ),
-      backgroundColor: widget.crm.background,
-      side: BorderSide(color: widget.crm.border.faded(0.8)),
+      backgroundColor: crm.background,
+      side: BorderSide(color: crm.border.faded(0.8)),
     );
   }
 
   Widget _candidateCard(Candidate c) {
+    final picked = _selected.contains(c.id);
+    void toggle() => setState(() => picked ? _selected.remove(c.id) : _selected.add(c.id));
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: widget.crm.surface,
+        color: picked ? crm.primary.withValues(alpha: 0.05) : crm.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: widget.crm.border.faded(0.8)),
-        boxShadow: hrCardShadow(),
+        border: Border.all(color: picked ? crm.primary.withValues(alpha: 0.5) : crm.border.faded(0.8)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: widget.crm.primary.withValues(alpha: 0.12),
-            child: Text(
-              c.name.isNotEmpty ? c.name[0].toUpperCase() : '?',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: widget.crm.primary),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: _selecting ? toggle : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            children: [
+              if (_selecting) ...[
+                Checkbox(value: picked, onChanged: (_) => toggle()),
+                const SizedBox(width: 4),
+              ],
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: crm.primary.withValues(alpha: 0.12),
+                child: Text(
+                  c.name.isNotEmpty ? c.name[0].toUpperCase() : '?',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: crm.primary),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      c.name,
-                      style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: widget.crm.textPrimary),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(c.name, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                        _chip(titleCase(c.stage), _stageColor(c.stage, crm)),
+                        if (c.stage == 'interview') _chip(roundLabel(c, roundsForCandidate(c, _posts)), const Color(0xFF3B5BA5)),
+                        if (c.onHold) _chip('On hold', crm.warning),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    _chip(titleCase(c.stage), _stageColor(c.stage, widget.crm)),
+                    const SizedBox(height: 2),
+                    Text(
+                      c.jobTitle.isNotEmpty ? c.jobTitle : 'Applicant',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.primary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (c.phone.isNotEmpty) c.phone,
+                        if (c.email.isNotEmpty) c.email,
+                        titleCase(c.source),
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  c.jobTitle.isNotEmpty ? c.jobTitle : 'Applicant',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: widget.crm.primary),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${c.email} · ${c.phone.isNotEmpty ? c.phone : 'No phone'} · Source: ${titleCase(c.source)}${c.referrer.isNotEmpty ? ' (Ref: ${c.referrer})' : ''}',
-                  style: TextStyle(fontSize: 11.5, color: widget.crm.textSecondary),
+              ),
+              if (!_selecting) ...[
+                if (c.phone.isNotEmpty)
+                  IconButton(
+                    tooltip: 'WhatsApp',
+                    onPressed: () => openCandidateWhatsAppDialog(context, c, crm),
+                    icon: const Icon(Icons.chat_bubble_rounded, size: 17, color: Color(0xFF128C7E)),
+                  ),
+                if (c.resumeUrl.isNotEmpty)
+                  IconButton(
+                    tooltip: 'View CV',
+                    onPressed: () async {
+                      if (await canLaunchUrlString(c.resumeUrl)) {
+                        await launchUrlString(c.resumeUrl, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                    icon: const Icon(Icons.description_outlined, size: 18, color: Colors.blue),
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: Icon(Icons.more_vert_rounded, size: 18, color: crm.textSecondary),
+                  onSelected: (v) {
+                    if (v == 'edit') widget.onEditCandidate(c);
+                    if (v == 'offer') widget.onCreateOffer(c);
+                    if (v == 'delete') _confirmDeleteCandidate(context, ref, c);
+                    if (v == 'shortlist' || v == 'hold' || v == 'reject') _decide([c], v);
+                    if (v == 'history') _showRoundHistory(c);
+                  },
+                  itemBuilder: (_) => [
+                    if (c.stage == 'interview') ...[
+                      PopupMenuItem(
+                        value: 'shortlist',
+                        child: Text(c.interviewRound >= roundsForCandidate(c, _posts).length
+                            ? 'Shortlist → move to Offer'
+                            : 'Shortlist → next round'),
+                      ),
+                      if (!c.onHold) const PopupMenuItem(value: 'hold', child: Text('Put on hold')),
+                      const PopupMenuItem(value: 'reject', child: Text('Reject')),
+                      const PopupMenuDivider(),
+                    ],
+                    if (c.roundHistory.isNotEmpty) const PopupMenuItem(value: 'history', child: Text('Interview history')),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit candidate')),
+                    const PopupMenuItem(value: 'offer', child: Text('Generate offer letter')),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Row(children: [
+                        Icon(Icons.delete_outline, size: 15, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('Delete candidate', style: TextStyle(color: Colors.red)),
+                      ]),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ),
-          Wrap(
-            spacing: 6,
-            children: [
-              if (c.phone.isNotEmpty)
-                FilledButton.icon(
-                  onPressed: () => openCandidateWhatsAppDialog(context, c, widget.crm),
-                  icon: const Icon(Icons.chat_bubble_rounded, size: 12),
-                  label: const Text('WhatsApp', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF25D366),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    minimumSize: Size.zero,
-                  ),
-                ),
-              if (c.resumeUrl.isNotEmpty)
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    if (await canLaunchUrlString(c.resumeUrl)) {
-                      await launchUrlString(c.resumeUrl, mode: LaunchMode.externalApplication);
-                    }
-                  },
-                  icon: const Icon(Icons.description_outlined, size: 14),
-                  label: const Text('View CV', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => widget.onCreateOffer(c),
-                icon: const Icon(Icons.description_outlined, size: 14),
-                label: const Text('Offer', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
-              ),
-              OutlinedButton(
-                onPressed: () => widget.onEditCandidate(c),
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
-                child: const Text('Edit', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                tooltip: 'Delete Candidate',
-                onPressed: () => _confirmDeleteCandidate(context, ref, c),
-                style: IconButton.styleFrom(
-                  padding: const EdgeInsets.all(6),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
+
 
 // ─── Bulk Import Candidates Dialog ──────────────────────────────────────────
 
@@ -4341,15 +4902,14 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
             children: [
-              // Filter Chips
-              Row(
+              // Filter Chips (wrap on phones, 2026-12-02)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _chipBtn('all', 'All (${allOffers.length})'),
-                  const SizedBox(width: 8),
                   _chipBtn('sent', 'Sent / Pending'),
-                  const SizedBox(width: 8),
                   _chipBtn('accepted', 'Accepted'),
-                  const SizedBox(width: 8),
                   _chipBtn('declined', 'Declined'),
                 ],
               ),
@@ -4433,9 +4993,14 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
             ],
           ),
           const Divider(height: 20),
-          Row(
+          // Wraps on phones (2026-12-02): salary, joining date, then the buttons.
+          Wrap(
+            spacing: 8,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 150),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -4458,7 +5023,8 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
                 ),
               ),
               if (o.joiningDate != null)
-                Expanded(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 150),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -5312,6 +5878,7 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
   late final TextEditingController _title;
   late final TextEditingController _openings;
   late final TextEditingController _desc;
+  late final TextEditingController _rounds;
   String _selectedDept = '';
   bool _deptInitialized = false;
   String _type = 'full-time';
@@ -5325,6 +5892,7 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
     _title = TextEditingController(text: p?.title ?? widget.defaultTitle ?? '');
     _openings = TextEditingController(text: p != null ? '${p.openings}' : (widget.defaultOpenings != null ? '${widget.defaultOpenings}' : '1'));
     _desc = TextEditingController(text: p?.description ?? '');
+    _rounds = TextEditingController(text: (p?.interviewRounds ?? kDefaultInterviewRounds).join('\n'));
     if (p != null && p.department.isNotEmpty) {
       _selectedDept = p.department;
       _deptInitialized = true;
@@ -5343,6 +5911,7 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
     _title.dispose();
     _openings.dispose();
     _desc.dispose();
+    _rounds.dispose();
     super.dispose();
   }
 
@@ -5356,6 +5925,11 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose a department')));
       return;
     }
+    final rounds = _rounds.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (rounds.isEmpty || rounds.length > 10) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add 1 to 10 interview rounds, one per line')));
+      return;
+    }
     setState(() => _busy = true);
     try {
       await ref.read(recruitmentServiceProvider).saveJobPost(
@@ -5366,6 +5940,7 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
           'openings': int.tryParse(_openings.text.trim()) ?? 1,
           'description': _desc.text.trim(),
           'status': _status,
+          'interviewRounds': rounds,
         },
         id: widget.existing?.id,
       );
@@ -5552,8 +6127,21 @@ class _JobPostDialogState extends ConsumerState<_JobPostDialog> {
                       maxLines: 3,
                       decoration: const InputDecoration(
                         labelText: 'Description / Role Scope',
-                        hintText: 'Core responsibilities, requirements, and benefits...',
+                        hintText: 'Key Responsibilities: … then Requirements: … (responsibilities go on the offer letter)',
                         border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Interview rounds for this post (2026-12-03).
+                    TextField(
+                      controller: _rounds,
+                      minLines: 3,
+                      maxLines: 8,
+                      decoration: const InputDecoration(
+                        labelText: 'Interview rounds — one per line, in order',
+                        helperText: 'Shortlisting in the last round moves the candidate to Offer',
+                        border: OutlineInputBorder(),
+                        alignLabelWithHint: true,
                       ),
                     ),
                   ],
@@ -5967,6 +6555,10 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
   late final TextEditingController _hra;
   late final TextEditingController _incentive;
   late final TextEditingController _incentiveNote;
+  // Printed on the offer letter (2026-12-03): from the job post's JD, else the job role.
+  final TextEditingController _resp = TextEditingController();
+  String _respSource = '';
+  bool _respInitialized = false;
   String _selectedDept = '';
   bool _deptInitialized = false;
   DateTime? _joining;
@@ -5994,7 +6586,32 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
     _hra.dispose();
     _incentive.dispose();
     _incentiveNote.dispose();
+    _resp.dispose();
     super.dispose();
+  }
+
+  /// Fills Responsibilities from the candidate's job post JD, else the job role
+  /// with the offered designation. → false while those lists are still loading.
+  bool _fillResponsibilities() {
+    final posts = ref.read(jobPostsProvider).asData?.value;
+    final roles = ref.read(jobRolesProvider).asData?.value;
+    if (posts == null && roles == null) return false;
+    final post = (posts ?? const <JobPost>[]).where((p) => p.id == widget.candidate.jobPostId).firstOrNull;
+    final fromJd = post == null ? const <String>[] : responsibilitiesFromJd(post.description);
+    if (fromJd.isNotEmpty) {
+      _resp.text = fromJd.join('\n');
+      _respSource = 'From the JD of job post "${post!.title}"';
+      return true;
+    }
+    final desig = _designation.text.trim().toLowerCase();
+    final role = (roles ?? const <JobRole>[]).where((r) => r.designation.trim().toLowerCase() == desig).firstOrNull;
+    if (role != null && role.responsibilities.isNotEmpty) {
+      _resp.text = role.responsibilities.join('\n');
+      _respSource = 'From the job role "${role.designation}"';
+      return true;
+    }
+    _respSource = 'No JD found for this post — type the responsibilities, or the letter uses a general list';
+    return true;
   }
 
   Future<void> _save() async {
@@ -6026,6 +6643,7 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
         'reportingTo': reporting,
         if (_joining != null) 'joiningDate': _joining!.toIso8601String(),
         'status': _status,
+        'responsibilities': _resp.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -6272,6 +6890,44 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    Builder(builder: (context) {
+                      // Fill once the job posts / roles are loaded.
+                      ref.watch(jobPostsProvider);
+                      ref.watch(jobRolesProvider);
+                      if (!_respInitialized) _respInitialized = _fillResponsibilities();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: _resp,
+                            minLines: 4,
+                            maxLines: 10,
+                            decoration: const InputDecoration(
+                              labelText: 'Responsibilities on the offer letter (one per line)',
+                              alignLabelWithHint: true,
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(_respSource, style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => setState(() {
+                                  _resp.clear();
+                                  _fillResponsibilities();
+                                }),
+                                icon: const Icon(Icons.refresh, size: 15),
+                                label: const Text('Reload from JD'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -6346,6 +7002,111 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Confirms a bulk candidate delete. Pops true/false (= also delete the hired
+/// ones) or null when cancelled. 20+ candidates need "DELETE" typed so a
+/// mis-click can't wipe the list.
+class _BulkDeleteDialog extends StatefulWidget {
+  const _BulkDeleteDialog({required this.count, required this.hired});
+  final int count;
+  final int hired;
+
+  @override
+  State<_BulkDeleteDialog> createState() => _BulkDeleteDialogState();
+}
+
+class _BulkDeleteDialogState extends State<_BulkDeleteDialog> {
+  final _typed = TextEditingController();
+  bool _includeHired = false;
+
+  bool get _needsTyping => widget.count >= 20;
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canGo = !_needsTyping || _typed.text.trim().toUpperCase() == 'DELETE';
+    final hired = widget.hired;
+    return AlertDialog(
+      title: Row(children: [
+        Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+        const SizedBox(width: 8),
+        Expanded(child: Text('Delete ${widget.count} candidate${widget.count == 1 ? '' : 's'}?')),
+      ]),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('The selected candidates and their offer letters will be permanently deleted. This cannot be undone.'),
+              if (hired > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _includeHired
+                            ? '$hired of them ${hired == 1 ? 'is' : 'are'} HIRED and will be deleted too.'
+                            : '$hired of them ${hired == 1 ? 'is' : 'are'} HIRED and will be skipped.',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.orange),
+                      ),
+                      Material(
+                        color: Colors.transparent,
+                        child: CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: _includeHired,
+                          onChanged: (v) => setState(() => _includeHired = v ?? false),
+                          title: const Text(
+                            'Delete the hired ones too (their employee and onboarding records are kept)',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_needsTyping) ...[
+                const SizedBox(height: 14),
+                const Text('Type DELETE to confirm', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _typed,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), hintText: 'DELETE'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: canGo ? () => Navigator.pop(context, _includeHired) : null,
+          child: const Text('Delete'),
+        ),
+      ],
     );
   }
 }

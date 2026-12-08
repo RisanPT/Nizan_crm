@@ -7,3 +7,8 @@
 ///  • Department Scoring screen
 ///  • Policies & Handbook screen
 const bool kShowHrPreviewScreens = false;
+
+/// Training → "Courses & LMS" tab (course catalogue + enrolments). Hidden on
+/// 2026-12-03: no real courses yet (the 17 sample ones were removed) and nothing
+/// else uses it. Set to true to show it again when HR has courses to add.
+const bool kShowLmsCourses = false;

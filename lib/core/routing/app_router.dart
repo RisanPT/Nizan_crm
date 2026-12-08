@@ -160,6 +160,8 @@ import 'package:nizan_crm/features/finance/presentation/screens/bank_transaction
 import 'package:nizan_crm/features/reports/presentation/screens/company_reports_screen.dart';
 import 'package:nizan_crm/features/reviews/presentation/screens/reviews_screen.dart';
 import 'package:nizan_crm/features/client_chat/presentation/client_chat_inbox_page.dart';
+import 'package:nizan_crm/features/mail/presentation/mail_home_page.dart';
+import 'package:nizan_crm/features/mail/presentation/mail_thread_view.dart';
 import 'package:nizan_crm/features/client_chat/presentation/client_chat_thread_page.dart';
 import 'package:nizan_crm/core/utils/report_range.dart' show ReportPreset, ReportRange;
 import 'package:nizan_crm/features/allocation/presentation/screens/allocation_board_screen.dart';
@@ -421,6 +423,7 @@ const _ceoScreens = [
   '/booking/cover',
   '/artist-management',
   '/notifications',
+  '/mail',
   '/profile',
 ];
 
@@ -437,6 +440,8 @@ bool isRouteAllowed(String path, Access access,
   // change — backend utils/ceoAccess.js.)
   // Mock preview screens stay hidden for everyone, the CEO included.
   if (!kShowHrPreviewScreens && (path == '/hr/department-scoring' || path == '/hr/policies')) return false;
+  // Internal staff mail: every signed-in login (the server shows each person only their own mailbox).
+  if (path == '/mail' || path.startsWith('/mail/')) return true;
   // …plus the Calendar when their role has been given it (read-only there: no new booking, no edit — calendar_screen.dart).
   if (access.isCeo) return _ceoMayOpen(path) || (path.startsWith('/calendar') && access.canSeeCalendar);
   // the head's reviews: the Artist Head, and also the Creative Director and management (before the Artist Head's own rule)
@@ -820,6 +825,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = '5-Pillar Evaluations';
           } else if (state.uri.path == '/hr/leave') {
             title = 'Leave';
+          } else if (state.uri.path == '/mail' || state.uri.path.startsWith('/mail/')) {
+            title = 'Mail';
           } else if (state.uri.path == '/hr/approvals') {
             title = 'Approvals';
           } else if (state.uri.path == '/hr/home') {
@@ -859,7 +866,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           } else if (state.uri.path == '/hr/engagement') {
             title = 'Engagement';
           } else if (state.uri.path == '/hr/lms') {
-            title = 'Learning';
+            title = 'Orientation & Training';
           } else if (state.uri.path == '/hr/artist-training') {
             title = 'Artist Training';
           } else if (state.uri.path == '/hr/grievance') {
@@ -1891,6 +1898,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => ClientChatThreadPage(
               conversationId: state.pathParameters['id'] ?? '',
             ),
+          ),
+          // Internal staff mail (Gmail-style, never leaves the CRM)
+          GoRoute(
+            path: '/mail',
+            builder: (context, state) => MailHomePage(initialFolder: state.uri.queryParameters['folder']),
+          ),
+          GoRoute(
+            path: '/mail/thread/:id',
+            builder: (context, state) => MailThreadPage(threadId: state.pathParameters['id'] ?? ''),
           ),
           GoRoute(
             path: '/app-clients',

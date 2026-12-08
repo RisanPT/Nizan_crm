@@ -17,6 +17,8 @@ import 'package:nizan_crm/features/hr/assets/presentation/widgets/employee_asset
 import 'package:nizan_crm/features/hr/files/service/employee_document_service.dart';
 import 'package:nizan_crm/features/hr/letters/service/letter_service.dart';
 import 'package:nizan_crm/features/hr/letters/utils/nizan_hr_document_pdf.dart';
+import 'package:nizan_crm/features/hr/offboarding/presentation/widgets/exit_documents_panel.dart';
+import 'package:nizan_crm/features/hr/offboarding/presentation/widgets/clearance_templates_dialog.dart';
 
 String _fmt(DateTime? d) {
   if (d == null) return '—';
@@ -74,11 +76,15 @@ class _HrOffboardingScreenState extends ConsumerState<HrOffboardingScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 90),
               children: [
-                // Screen Title
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Screen Title — buttons wrap under the title on phones (2026-12-03).
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
-                    Expanded(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
                       child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -99,7 +105,16 @@ class _HrOffboardingScreenState extends ConsumerState<HrOffboardingScreen> {
                       ],
                     ),
                     ),
-                    const SizedBox(width: 12),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                    OutlinedButton.icon(
+                      onPressed: () => showClearanceTemplatesDialog(context),
+                      icon: const Icon(Icons.fact_check_outlined, size: 16),
+                      label: const Text('Checklist template', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    ),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF601A29),
@@ -111,6 +126,7 @@ class _HrOffboardingScreenState extends ConsumerState<HrOffboardingScreen> {
                       icon: const Icon(Icons.person_remove_rounded, size: 18),
                       label: const Text('Initiate Exit', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                     ),
+                    ]),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -549,6 +565,13 @@ class _ModernOffboardingCard extends ConsumerWidget {
             ),
             const Divider(height: 1),
 
+            // Exit documents (2026-12-03): payslip, experience, salary certificate, F&F.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: ExitDocumentsPanel(off: off, onExperience: () => _showExperienceCertificate(context, ref)),
+            ),
+            const Divider(height: 1),
+
             // Settlement & Certificate Action Bar
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
@@ -597,31 +620,6 @@ class _ModernOffboardingCard extends ConsumerWidget {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      // Experience Certificate Button (SRS FR-8.1, FR-8.2)
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(
-                            color: allCleared ? const Color(0xFFC9A66B) : crm.border,
-                          ),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        ),
-                        onPressed: () => _showExperienceCertificate(context, ref),
-                        icon: Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 16,
-                          color: allCleared ? const Color(0xFFC9A66B) : crm.textSecondary,
-                        ),
-                        label: Text(
-                          off.experienceLetterIssued ? 'Experience Letter ✓ Issued' : 'Experience Certificate',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: allCleared ? const Color(0xFF601A29) : crm.textSecondary,
-                          ),
-                        ),
-                      ),
-
                       // Exit State Completion
                       if (!completed)
                         FilledButton.icon(

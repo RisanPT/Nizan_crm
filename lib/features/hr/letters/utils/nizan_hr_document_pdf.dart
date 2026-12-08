@@ -886,13 +886,9 @@ Future<Uint8List> generateOfferLetterPdf({
   // Resolve responsibilities list: use offer's custom list, or marketing template, or general role template
   List<String> responsibilities = offer.responsibilities;
   if (responsibilities.isEmpty) {
-    final desigLower = offer.designation.toLowerCase();
-    if (desigLower.contains('market') ||
-        desigLower.contains('growth') ||
-        desigLower.contains('brand') ||
-        desigLower.contains('digital') ||
-        desigLower.contains('ad') ||
-        desigLower.contains('seo')) {
+    // Whole words only (2026-12-03): "ad" used to match Head / Lead / Admin, so
+    // e.g. a Finance Head's letter got the Marketing Manager's duties.
+    if (RegExp(r'\b(marketing|market|growth|brand|digital|ads?|seo)\b', caseSensitive: false).hasMatch(offer.designation)) {
       responsibilities = kDefaultMarketingResponsibilities;
     } else {
       // General comprehensive role responsibilities
@@ -1379,6 +1375,120 @@ Future<Uint8List> generateExperienceLetterPdf({
           lastWorkingDay: lastWorkingDay,
         ),
     signatoryName: (signatoryName ?? '').trim().isNotEmpty ? signatoryName : 'Authorized HR Signatory',
+    signatoryTitle: 'Human Resources & Operations',
+  );
+}
+
+// ── Exit documents (2026-12-03) ─────────────────────────────────────────────
+
+String _inr(double v) => '₹${NumberFormat('#,##,##0').format(v.round())}';
+
+/// Body of the Salary Certificate issued at exit: tenure and the last drawn
+/// monthly salary (the table under it lists the components).
+String salaryCertificateBody({
+  required String employeeName,
+  String? designation,
+  String? department,
+  DateTime? joiningDate,
+  DateTime? lastWorkingDay,
+  required double monthlyGross,
+}) {
+  final f = DateFormat('d MMMM yyyy');
+  final role = (designation ?? '').trim().isNotEmpty ? designation!.trim() : 'a team member';
+  final dept = (department ?? '').trim().isNotEmpty ? ' in the ${department!.trim()} Department' : '';
+  final from = joiningDate != null ? ' from ${f.format(joiningDate)}' : '';
+  final period = lastWorkingDay != null
+      ? 'was employed with Nizan Beauty Ventures Private Limited as $role$dept$from to ${f.format(lastWorkingDay)}'
+      : 'is employed with Nizan Beauty Ventures Private Limited as $role$dept$from';
+  final drawn = lastWorkingDay != null ? 'last drawn' : 'current';
+  return 'TO WHOMSOEVER IT MAY CONCERN\n\n'
+      'This is to certify that $employeeName $period.\n\n'
+      'Their $drawn gross monthly salary was ${_inr(monthlyGross)}, made up as shown below.\n\n'
+      'This certificate is issued at the request of the employee for whatever purpose it may serve.';
+}
+
+/// Salary Certificate on the Nizan letterhead, with the salary components table.
+Future<Uint8List> generateSalaryCertificatePdf({
+  required String employeeName,
+  String? designation,
+  String? department,
+  String? email,
+  String? phone,
+  DateTime? joiningDate,
+  DateTime? lastWorkingDay,
+  required double baseSalary,
+  double allowances = 0,
+  String? body,
+}) {
+  final gross = baseSalary + allowances;
+  return NizanHrDocumentBuilder.build(
+    title: 'SALARY CERTIFICATE',
+    recipientName: employeeName,
+    recipientDesignation: designation,
+    recipientDepartment: department,
+    recipientEmail: email,
+    recipientPhone: phone,
+    subject: 'Salary Certificate - $employeeName',
+    body: body ??
+        salaryCertificateBody(
+          employeeName: employeeName,
+          designation: designation,
+          department: department,
+          joiningDate: joiningDate,
+          lastWorkingDay: lastWorkingDay,
+          monthlyGross: gross,
+        ),
+    salaryComponents: [
+      SalaryComponentItem(label: 'Base Salary', monthly: baseSalary),
+      if (allowances > 0) SalaryComponentItem(label: 'Allowances', monthly: allowances),
+      SalaryComponentItem(label: 'TOTAL GROSS SALARY', monthly: gross, isHeaderOrTotal: true),
+    ],
+    signatoryName: 'Authorized HR Signatory',
+    signatoryTitle: 'Human Resources & Operations',
+  );
+}
+
+/// Body of the Full & Final Settlement statement. Company rule: the settlement
+/// is only the unpaid salary for the exit month up to the last working day.
+String settlementStatementBody({
+  required String employeeName,
+  required DateTime lastWorkingDay,
+  required int daysWorked,
+  required int daysInMonth,
+  required double proratedBase,
+  required double proratedAllowances,
+  required double amount,
+  required bool paid,
+}) {
+  final f = DateFormat('d MMMM yyyy');
+  final month = DateFormat('MMMM yyyy').format(lastWorkingDay);
+  return 'FULL & FINAL SETTLEMENT STATEMENT\n\n'
+      'Employee: $employeeName\n'
+      'Last working day: ${f.format(lastWorkingDay)}\n'
+      'Settlement period: $month — $daysWorked of $daysInMonth days\n\n'
+      'Salary for the period: ${_inr(proratedBase)}\n'
+      'Allowances for the period: ${_inr(proratedAllowances)}\n'
+      'Deductions / recoveries: ${_inr(0)}\n'
+      'Net amount payable: ${_inr(amount)}\n\n'
+      'Status: ${paid ? 'Paid in full' : 'Payable'}\n\n'
+      'This statement covers all dues between $employeeName and Nizan Beauty Ventures Private Limited '
+      'up to the last working day. With this settlement no further claims remain on either side.';
+}
+
+Future<Uint8List> generateSettlementStatementPdf({
+  required String employeeName,
+  String? designation,
+  String? department,
+  required String body,
+}) {
+  return NizanHrDocumentBuilder.build(
+    title: 'FULL & FINAL SETTLEMENT',
+    recipientName: employeeName,
+    recipientDesignation: designation,
+    recipientDepartment: department,
+    subject: 'Full & Final Settlement - $employeeName',
+    body: body,
+    signatoryName: 'Authorized HR Signatory',
     signatoryTitle: 'Human Resources & Operations',
   );
 }
