@@ -394,11 +394,11 @@ void main() {
         await t.tap(k('report_range_chip_custom'));
         await t.pumpAndSettle();
         expect(find.text('Download from – to'), findsOneWidget);
-        await t.tap(find.text('5').first);
+        await t.tap(find.byKey(const Key('rangeCalDay_2026-11-05')));
         await t.pump();
-        await t.tap(find.text('12').first);
+        await t.tap(find.byKey(const Key('rangeCalDay_2026-11-12')));
         await t.pump();
-        await t.tap(find.text('Save'));
+        await t.tap(find.byKey(const Key('rangeCalApply')));
         await t.pumpAndSettle();
         expect(summary(t), '5 Nov – 12 Nov 2026');
         expect(t.widget<Text>(k('report_range_days')).data, '8 days');

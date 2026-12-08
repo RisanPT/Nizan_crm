@@ -279,12 +279,13 @@ class BookingNotifier extends _$BookingNotifier {
     return [for (final booking in bookings) updatedById[booking.id] ?? booking];
   }
 
-  Future<Booking> addBooking(Booking booking, {bool allowDuplicate = false}) async {
+  /// [extraBody] rides along with the booking (Add Booking's "Artist" step: `artistAllocation`).
+  Future<Booking> addBooking(Booking booking, {bool allowDuplicate = false, Map<String, dynamic>? extraBody}) async {
     final service = ref.read(bookingServiceProvider);
 
     try {
       final createdBooking =
-          await service.createBooking(booking, allowDuplicate: allowDuplicate);
+          await service.createBooking(booking, allowDuplicate: allowDuplicate, extraBody: extraBody);
       if (ref.mounted) {
         state = AsyncData([...state.value ?? [], createdBooking]);
         _refreshDependents();

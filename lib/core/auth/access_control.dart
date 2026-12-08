@@ -290,8 +290,9 @@ class Access {
   /// sees everyone's figures (the server decides the same way — backend utils/crmAccess.js).
   bool get isCrmHead => role == AppRole.crm && (roleKey == 'crm_manager' || isDepartmentHead);
 
-  /// The CRM Head's dashboard (team figures, assigning work, reports): the head, management, and the leaders (read-only).
-  bool get canSeeCrmDashboard => isFullAccess || isCeo || isCrmHead;
+  /// The CRM Head's dashboard (team figures, assigning work, reports): the head and management.
+  // not the CEO / Executive Director: the user took the CRM out of the leadership login (2026-12-04)
+  bool get canSeeCrmDashboard => isFullAccess || isCrmHead;
 
   /// The CRM work screens (my work, cases): the CRM team, plus everyone who sees the dashboard.
   bool get canSeeCrmWork => isCrmTeam || canSeeCrmDashboard;
@@ -318,6 +319,24 @@ class Access {
   /// May read a booking's artist allocation (who has it, or why it waits): the allocation's readers and the salespeople.
   bool get canSeeBookingAllocation => canSeeAllocation || role == AppRole.sales;
 
+  /// Add Booking's "Artist" step: the salespeople choose (or change) the artist while making the booking; CRM, the Artist Head and
+  /// managers too. (The server re-checks every choice — backend utils/allocationAccess.js.)
+  bool get canPickArtistAtBooking => canAllocateArtists || role == AppRole.sales;
+
+  /// Booking intelligence (backend utils/bookingIntelAccess.js): the day levels, the dead slots and the date chip on leads — the
+  /// people who sell, fill and plan artist slots.
+  bool get canSeeBookingIntel => isFullAccess || isCeo || isCrmTeam || role == AppRole.artistHead || role == AppRole.sales || role == AppRole.marketingAdmin || isHrRole;
+
+  /// Work the dead slots and the "Leads for open dates" list.
+  bool get canActOnBookingIntel => isFullAccess || isCrmTeam || _isArtistHeadProper || role == AppRole.sales || role == AppRole.marketingAdmin;
+
+  /// Change the booking-intelligence rules, alerts and auspicious days.
+  bool get canEditBookingIntel => isFullAccess || isCrmHead || _isArtistHeadProper || roleKey == 'sales_manager' || roleKey == 'salesmanager';
+
+  /// May change who works a booking on Manage Booking. The user's rule (2026-12-01): a salesperson chooses the artist only AT BOOKING
+  /// TIME — after that, CRM / the Artist Head / managers (the server refuses a salesperson's change: ARTIST_EDIT_NOT_ALLOWED).
+  bool get canEditBookingArtists => role != AppRole.sales;
+
   /// Artist Head dashboard — only the dedicated artist_head role, or an artist flagged
   /// as also-head.
   bool get canSeeArtistHead =>
@@ -338,6 +357,15 @@ class Access {
   /// The creative screens of Marketing (Creative Portfolio, Socials and its posts): Marketing, or the Creative Director — whose own
   /// role may have no Marketing access at all (an artist).
   bool get canSeeCreativeWork => canManageMarketing || creativeDirector;
+
+  /// Adds finished works to the Artist Gallery — from Instagram (Meta) or from Dropbox links — and takes Dropbox works out (backend
+  /// artistGalleryController mayManageGallery): ONLY the Creative Director and admin / management (the owner's rule, 2026-12-03).
+  /// Marketing sees the gallery but does not add to it.
+  bool get canManageArtistGallery => isFullAccess || creativeDirector;
+
+  /// The Artist Gallery (every artist's finished work): those who add to it, the reviewers (the Artist Head), Marketing (view only) and
+  /// the CEO / Executive Director (view only — the user, 2026-12-04: "CEO needs show the portfolio"; backend isGalleryViewer).
+  bool get canSeeArtistGallery => canManageArtistGallery || canReviewArtists || canSeeCreativeWork || isCeo;
 
   /// The CEO login: sees the whole company and changes nothing but its decisions (the server enforces it —
   /// backend middleware/ceoGuard.js). This flag only tidies the screens: it never grants anything.

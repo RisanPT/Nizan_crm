@@ -165,8 +165,9 @@ void main() {
         expect(isRouteAllowed(p, member), isTrue, reason: p);
         expect(isRouteAllowed(p, sales), isFalse, reason: p);
       }
-      expect(isRouteAllowed('/crm/dashboard', ceo), isTrue, reason: 'leadership reads');
-      expect(isRouteAllowed('/crm/cases/c1', ceo), isTrue);
+      // the user took the CRM out of the leadership login (2026-12-04)
+      expect(isRouteAllowed('/crm/dashboard', ceo), isFalse, reason: 'no CRM in the CEO login');
+      expect(isRouteAllowed('/crm/cases/c1', ceo), isFalse);
       expect(isRouteAllowed('/crm/my-work', ceo), isFalse, reason: 'leadership has no queue of its own');
     });
 

@@ -9,7 +9,9 @@ import 'package:nizan_crm/core/utils/phone_utils.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/booking_date_picker.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
+import 'package:nizan_crm/features/allocation/data/allocation_models.dart';
 import 'package:nizan_crm/features/allocation/presentation/widgets/allocation_sheet.dart';
+import 'package:nizan_crm/features/allocation/presentation/widgets/artist_step.dart';
 import 'package:nizan_crm/features/allocation/presentation/widgets/allocation_preview_line.dart';
 import 'package:nizan_crm/features/allocation/presentation/widgets/booking_allocation_result.dart';
 import 'package:nizan_crm/features/allocation/services/allocation_service.dart';
@@ -87,6 +89,14 @@ class AddBookingScreen extends HookConsumerWidget {
       false,
     ); // highlight unfinished lines after a failed save
     final advanceScreenshotUrl = useState<String>(''); // payment screenshot (required for lead conversion)
+    // STEP 2 — the artist (the smart allocation): the booking executive sees who the ERP would give each package to, before saving,
+    // and keeps it, changes it or leaves it for CRM. Step 1 (the form) stays mounted underneath, so going Back loses nothing.
+    final step = useState(0);
+    final artistDraft = useState<Map<String, dynamic>?>(null);
+    final artistInitial = useState<DraftCandidates?>(null);
+    final loadingArtists = useState(false);
+    final stepAccess = Access.of(ref.watch(authSessionProvider));
+    final useArtistStep = stepAccess.canPickArtistAtBooking && stepAccess.canSeeBookingAllocation;
 
     ServicePackage? pkgById(String id) {
       for (final p in packages) {
@@ -121,8 +131,10 @@ class AddBookingScreen extends HookConsumerWidget {
             'service': l.packageId == _kCustom ? l.customName.trim() : (pkgById(l.packageId)?.name ?? ''),
             'eventSlot': l.slot.trim(),
             'selectedDates': [_dateKey(d.date)],
-            'startTime': _hhmm(l.start),
-            'endTime': _hhmm(l.end),
+            // an untouched line goes as 09:00–10:00, which the server reads as "time not set"; "not fixed yet" goes with no time
+            'startTime': l.timeNotFixed ? '' : _hhmm(l.start),
+            'endTime': l.timeNotFixed ? '' : _hhmm(l.end),
+            if (l.timeNotFixed) 'timeNotFixed': true,
             'districtId': l.districtId,
           },
     ];
@@ -308,7 +320,10 @@ class AddBookingScreen extends HookConsumerWidget {
           } else if (pkgById(l.packageId) == null) {
             return 'The package chosen for $where no longer exists — choose another.';
           }
-          if (_minutes(l.end) <= _minutes(l.start)) {
+          if (!l.timeDecided) {
+            return 'Set the time for $where, or tick "Time not fixed yet".';
+          }
+          if (!l.timeNotFixed && _minutes(l.end) <= _minutes(l.start)) {
             return 'End time must be after the start time for $where.';
           }
         }
@@ -316,8 +331,8 @@ class AddBookingScreen extends HookConsumerWidget {
       return null;
     }
 
-    Future<void> submit() async {
-      if (isSubmitting.value) return;
+    /// Step 1 complete? (the client, the programme, the payment screenshot of a lead conversion) — says what is missing.
+    bool validateStep1() {
       // Payment screenshot is required for lead conversions.
       if (isLeadConversion && advanceScreenshotUrl.value.isEmpty) {
         ScaffoldMessenger.of(context)
@@ -328,7 +343,7 @@ class AddBookingScreen extends HookConsumerWidget {
               backgroundColor: Colors.red,
             ),
           );
-        return;
+        return false;
       }
       final formOk = formKey.currentState!.validate();
       final problem = programmeProblem();
@@ -343,8 +358,16 @@ class AddBookingScreen extends HookConsumerWidget {
               ),
             ),
           );
-        return;
+        return false;
       }
+      return true;
+    }
+
+    /// [choice] — what the Artist step chose (sent as `artistAllocation`); null when the step was not used (allocation off, or a
+    /// login without it): the server then does as before (the automatic allocation, or CRM).
+    Future<void> submit({ArtistChoice? choice}) async {
+      if (isSubmitting.value) return;
+      if (!validateStep1()) return;
 
       final sortedDays = [...days.value]
         ..sort((a, b) => a.date.compareTo(b.date));
@@ -366,19 +389,25 @@ class AddBookingScreen extends HookConsumerWidget {
                 addons: l.addons
                     .where((a) => a.service.trim().isNotEmpty || a.amount > 0)
                     .toList(),
-                startTime: _hhmm(l.start),
-                endTime: _hhmm(l.end),
+                startTime: l.timeNotFixed ? '' : _hhmm(l.start),
+                endTime: l.timeNotFixed ? '' : _hhmm(l.end),
+                timeNotFixed: l.timeNotFixed,
               );
             }(),
       ];
       final firstDay = sortedDays.first;
       final lastDay = sortedDays.last;
+      // the booking's start / end: of the packages with a time (none → 9:00–10:00, which the server reads as "time not set")
       TimeOfDay earliest(_Day d) => d.lines
+          .where((l) => !l.timeNotFixed)
           .map((l) => l.start)
-          .reduce((a, b) => _minutes(a) <= _minutes(b) ? a : b);
+          .fold<TimeOfDay?>(null, (a, b) => a == null || _minutes(b) < _minutes(a) ? b : a) ??
+          const TimeOfDay(hour: 9, minute: 0);
       TimeOfDay latest(_Day d) => d.lines
+          .where((l) => !l.timeNotFixed)
           .map((l) => l.end)
-          .reduce((a, b) => _minutes(a) >= _minutes(b) ? a : b);
+          .fold<TimeOfDay?>(null, (a, b) => a == null || _minutes(b) > _minutes(a) ? b : a) ??
+          const TimeOfDay(hour: 10, minute: 0);
       final s = earliest(firstDay), e = latest(lastDay);
       // Booking-level district (geo / reports): the first package's district.
       final bookingDistrict = districtById(items.first.districtId);
@@ -441,7 +470,7 @@ class AddBookingScreen extends HookConsumerWidget {
       try {
         Booking? created;
         try {
-          created = await ref.read(bookingProvider.notifier).addBooking(booking);
+          created = await ref.read(bookingProvider.notifier).addBooking(booking, extraBody: choice == null ? null : {'artistAllocation': choice.toJson()});
         } catch (error) {
           // The server refuses a second active booking for the same number on
           // the same date (usually the same booking saved twice). Only create
@@ -478,33 +507,69 @@ class AddBookingScreen extends HookConsumerWidget {
           if (proceed != true) return;
           created = await ref
               .read(bookingProvider.notifier)
-              .addBooking(booking, allowDuplicate: true);
+              .addBooking(booking, allowDuplicate: true, extraBody: choice == null ? null : {'artistAllocation': choice.toJson()});
         }
         if (!context.mounted) return;
 
         final isConversion = (qParams['leadId'] ?? '').isNotEmpty;
         final isAnother = qParams['another'] == '1';
+        // what the Artist step's choice came to (assigned / the Artist Head OKs an extra / taken meanwhile / left for CRM)
+        final picked = choice == null ? null : ArtistPickResult.fromJson(created.artistPick);
+        final artistLine = picked == null
+            ? ''
+            : picked.repick
+                ? ' The team you chose was just taken — choose again.'
+                : [
+                    if (picked.assignedTeams.isNotEmpty) ' Artist: ${picked.assignedTeams.join(', ')}.',
+                    if (picked.anyWaitingApproval) " The extra slot waits for the Artist Head's OK.",
+                    if (picked.anyLeft) ' Left for CRM to choose the artist.',
+                    if (picked.anyFailed) ' CRM will choose the artist.',
+                  ].join();
+        final savedLine = isConversion
+            ? (isAnother ? 'Another booking added for this customer.' : 'Lead converted — booking created.')
+            : items.length > 1
+            ? 'Booking created with ${items.length} packages — one invoice.'
+            : 'Booking created and added to calendar.';
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
               backgroundColor: const Color(0xFF10B981),
-              content: Text(
-                isConversion
-                    ? (isAnother
-                          ? 'Another booking added for this customer.'
-                          : 'Lead converted — booking created.')
-                    : items.length > 1
-                    ? 'Booking created with ${items.length} packages — one invoice.'
-                    : 'Booking created and added to calendar.',
-              ),
+              content: Text('$savedLine$artistLine'),
             ),
           );
         // Go somewhere this user can open (sales roles often lack the calendar).
         final access = Access.of(ref.read(authSessionProvider));
+        // The Artist step was used: its choice is on the booking already. A team taken while the form was open → its maker chooses
+        // again now (the booking is saved either way), or leaves it for CRM.
+        if (picked != null) {
+          if (picked.repick && created.id.isNotEmpty) {
+            final bookingId = created.id;
+            final failed = [for (final u in picked.units) if (u.status == 'failed') u.unitKey];
+            final service = ref.read(allocationServiceProvider);
+            final done = await showAllocationSheet(
+              context,
+              bookingId: bookingId,
+              atBooking: true,
+              source: 'create',
+              primaryLabel: 'Use this team',
+              secondaryLabel: 'Leave for CRM',
+              onSecondary: () => service.leaveForCrm(bookingId, unitKeys: failed),
+            );
+            // closed without choosing: the packages go to CRM (they are told) — never left with nobody knowing (audit C8)
+            if (done == null) {
+              try {
+                await service.leaveForCrm(bookingId, unitKeys: failed);
+              } catch (_) {
+                // the booking is saved; the Allocation Board still lists the package
+              }
+            }
+            if (!context.mounted) return;
+          }
+        }
         // the smart allocation. Automatic allocation on: who the system gave the work to, or why it waits for CRM (sales see it
         // too). Otherwise, for someone who allocates: who takes this new work (or Later — it waits on the Allocation Board).
-        if (created.id.isNotEmpty && access.canSeeBookingAllocation) {
+        else if (created.id.isNotEmpty && access.canSeeBookingAllocation) {
           final shown = await showBookingAllocationResult(context, ref, bookingId: created.id);
           if (!context.mounted) return;
           if (!shown && access.canAllocateArtists) {
@@ -535,6 +600,54 @@ class AddBookingScreen extends HookConsumerWidget {
         showErrorSnackBar(context, error);
       } finally {
         if (context.mounted) isSubmitting.value = false;
+      }
+    }
+
+    /// "Next: Artist" — the booking as the ranking reads it (not saved): the venue's pincode, the first package's district (the save
+    /// takes the same), the days and each package line.
+    Map<String, dynamic> artistDraftNow() {
+      final sorted = [...days.value]..sort((a, b) => a.date.compareTo(b.date));
+      final firstDistrict = sorted.isEmpty || sorted.first.lines.isEmpty ? '' : sorted.first.lines.first.districtId;
+      return {
+        'pincode': pincodeCtrl.text.trim(),
+        if (firstDistrict.isNotEmpty) 'districtId': firstDistrict,
+        'selectedDates': [for (final d in sorted) _dateKey(d.date)],
+        'bookingItems': previewItems,
+      };
+    }
+
+    /// Step 1 → step 2: the teams ranked for the booking. With the allocation off (or no teams) there is nothing to choose — the booking
+    /// saves as before. A failure to rank never blocks the booking: the person can save without choosing.
+    Future<void> next() async {
+      if (loadingArtists.value || isSubmitting.value) return;
+      if (!validateStep1()) return;
+      final draft = artistDraftNow();
+      loadingArtists.value = true;
+      try {
+        final ranked = await ref.read(allocationServiceProvider).draftCandidates(draft);
+        if (!context.mounted) return;
+        if (!ranked.on || ranked.units.isEmpty) {
+          loadingArtists.value = false;
+          await submit();
+          return;
+        }
+        artistDraft.value = draft;
+        artistInitial.value = ranked;
+        step.value = 1;
+      } catch (e) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text("Couldn't rank the artists right now — ${friendlyErrorMessage(e)}"),
+              persist: false,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(label: 'Save anyway', onPressed: () => submit()),
+            ),
+          );
+      } finally {
+        if (context.mounted) loadingArtists.value = false;
       }
     }
 
@@ -907,7 +1020,8 @@ class AddBookingScreen extends HookConsumerWidget {
                 ],
               ),
               FilledButton.icon(
-                onPressed: isSubmitting.value ? null : submit,
+                key: const Key('ab_primary'),
+                onPressed: isSubmitting.value || loadingArtists.value ? null : (useArtistStep ? next : submit),
                 style: FilledButton.styleFrom(
                   backgroundColor: crm.primary,
                   padding: const EdgeInsets.symmetric(
@@ -915,7 +1029,7 @@ class AddBookingScreen extends HookConsumerWidget {
                     vertical: 18,
                   ),
                 ),
-                icon: isSubmitting.value
+                icon: isSubmitting.value || loadingArtists.value
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -924,10 +1038,14 @@ class AddBookingScreen extends HookConsumerWidget {
                           color: Colors.white,
                         ),
                       )
-                    : const Icon(Icons.check_circle_outline),
+                    : Icon(useArtistStep ? Icons.arrow_forward_rounded : Icons.check_circle_outline),
                 label: Text(
                   isSubmitting.value
                       ? 'Saving…'
+                      : loadingArtists.value
+                      ? 'Ranking the artists…'
+                      : useArtistStep
+                      ? 'Next: Artist'
                       : (isLeadConversion ? 'Convert to Booking' : 'Create booking'),
                   style: const TextStyle(
                     fontSize: 15,
@@ -941,9 +1059,7 @@ class AddBookingScreen extends HookConsumerWidget {
       ),
     );
 
-    return Stack(
-      children: [
-        Column(
+    final detailsStep = Column(
           children: [
             Expanded(
               child: AbsorbPointer(
@@ -999,6 +1115,43 @@ class AddBookingScreen extends HookConsumerWidget {
             ),
             summaryBar,
           ],
+        );
+
+    // what is being booked, for the Artist step's header
+    final firstDayOf = ([...days.value]..sort((a, b) => a.date.compareTo(b.date))).firstOrNull;
+    final stepSummary = [
+      (nameCtrl.first?.text ?? '').trim(),
+      if (firstDayOf != null) _longDate(firstDayOf.date),
+      if (days.value.length > 1) '${days.value.length} days',
+      pincodeCtrl.text.trim(),
+    ].where((x) => x.isNotEmpty).join(' · ');
+
+    return PopScope(
+      // the phone's back on the Artist step goes back to the booking, not out of it
+      canPop: step.value == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && step.value == 1 && !isSubmitting.value) step.value = 0;
+      },
+      child: Stack(
+      children: [
+        IndexedStack(
+          index: step.value,
+          sizing: StackFit.expand,
+          children: [
+            detailsStep,
+            if (artistInitial.value != null && artistDraft.value != null)
+              ArtistStep(
+                draft: artistDraft.value!,
+                initial: artistInitial.value!,
+                summary: stepSummary,
+                saving: isSubmitting.value,
+                saveLabel: isLeadConversion ? 'Convert to Booking' : 'Create booking',
+                onBack: () => step.value = 0,
+                onSave: (choice) => submit(choice: choice),
+              )
+            else
+              const SizedBox.shrink(),
+          ],
         ),
         if (isSubmitting.value)
           Positioned.fill(
@@ -1008,6 +1161,7 @@ class AddBookingScreen extends HookConsumerWidget {
             ),
           ),
       ],
+      ),
     );
   }
 }
@@ -1027,6 +1181,11 @@ class _Line {
   final TimeOfDay end;
   final String slot;
   final List<BookingAddon> addons;
+  /// The person chose this package's time (the start → end picker). A line nobody touched has none — its 9:00 shown is only where the
+  /// picker opens (audit A1: an untouched default must never reach the artist allocation as a real 1-hour job).
+  final bool timeSet;
+  /// "Time not fixed yet" — saved with no time; the artist is then chosen once the time is known (CRM).
+  final bool timeNotFixed;
 
   const _Line({
     required this.id,
@@ -1038,7 +1197,12 @@ class _Line {
     required this.end,
     this.slot = '',
     this.addons = const [],
+    this.timeSet = false,
+    this.timeNotFixed = false,
   });
+
+  /// The time is settled one way or the other: chosen, or marked not fixed yet.
+  bool get timeDecided => timeSet || timeNotFixed;
 
   static String _newId() =>
       'line-${DateTime.now().microsecondsSinceEpoch}-${_lineSeq++}';
@@ -1066,6 +1230,9 @@ class _Line {
     start: start,
     end: end,
     slot: slot,
+    // the person's own time (or "not fixed yet"), copied to the new day — visible there to change
+    timeSet: timeSet,
+    timeNotFixed: timeNotFixed,
   );
 
   _Line copyWith({
@@ -1077,6 +1244,8 @@ class _Line {
     TimeOfDay? end,
     String? slot,
     List<BookingAddon>? addons,
+    bool? timeSet,
+    bool? timeNotFixed,
   }) => _Line(
     id: id,
     packageId: packageId ?? this.packageId,
@@ -1087,6 +1256,8 @@ class _Line {
     end: end ?? this.end,
     slot: slot ?? this.slot,
     addons: addons ?? this.addons,
+    timeSet: timeSet ?? this.timeSet,
+    timeNotFixed: timeNotFixed ?? this.timeNotFixed,
   );
 }
 
@@ -1591,7 +1762,7 @@ class _LineEditorState extends State<_LineEditor> {
       helpText: 'END TIME',
     );
     if (end == null) return;
-    widget.onChanged(line.copyWith(start: start, end: end));
+    widget.onChanged(line.copyWith(start: start, end: end, timeSet: true, timeNotFixed: false));
   }
 
   Future<void> _pickDistrict() async {
@@ -1617,7 +1788,8 @@ class _LineEditorState extends State<_LineEditor> {
       }
       return 'Default (base price)';
     }();
-    final badTime = _minutes(line.end) <= _minutes(line.start);
+    final badTime = line.timeSet && !line.timeNotFixed && _minutes(line.end) <= _minutes(line.start);
+    final noTime = widget.showErrors && !line.timeDecided;
 
     final packageField = DropdownButtonFormField<String>(
       // Keyed by line + choice so the shown value always matches the data.
@@ -1665,12 +1837,38 @@ class _LineEditorState extends State<_LineEditor> {
       child: InputDecorator(
         decoration: _deco('Time', crm).copyWith(
           prefixIcon: const Icon(Icons.schedule, size: 18),
-          errorText: widget.showErrors && badTime ? 'End before start' : null,
+          errorText: widget.showErrors && badTime
+              ? 'End before start'
+              : noTime
+              ? 'Set the time, or tick "not fixed yet"'
+              : null,
         ),
         child: Text(
-          '${_fmtTime(line.start)} – ${_fmtTime(line.end)}',
+          line.timeNotFixed
+              ? 'Time not fixed yet'
+              : line.timeSet
+              ? '${_fmtTime(line.start)} – ${_fmtTime(line.end)}'
+              : 'Set the time',
+          key: Key('ab_time_${line.id}'),
           overflow: TextOverflow.ellipsis,
+          style: line.timeSet || line.timeNotFixed ? null : TextStyle(color: crm.textSecondary),
         ),
+      ),
+    );
+    // the time can be left for later only on purpose — then the artist is chosen once it is known (CRM)
+    final notFixedToggle = InkWell(
+      key: Key('ab_time_not_fixed_${line.id}'),
+      onTap: widget.enabled ? () => widget.onChanged(line.copyWith(timeNotFixed: !line.timeNotFixed)) : null,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(line.timeNotFixed ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 18, color: line.timeNotFixed ? crm.primary : crm.textSecondary),
+          const SizedBox(width: 6),
+          Text('Time not fixed yet', style: TextStyle(fontSize: 12.5, color: crm.textPrimary)),
+          const SizedBox(width: 6),
+          Flexible(child: Text('(the artist is chosen once it is known)', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: crm.textSecondary))),
+        ]),
       ),
     );
 
@@ -1747,7 +1945,7 @@ class _LineEditorState extends State<_LineEditor> {
         _ResponsiveRow(
           flex: const [4, 5],
           children: [
-            timeField,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [timeField, if (!line.timeSet || line.timeNotFixed) notFixedToggle]),
             TextField(
               controller: _slot,
               enabled: widget.enabled,

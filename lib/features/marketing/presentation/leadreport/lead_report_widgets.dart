@@ -51,6 +51,8 @@ Color campaignTypeColor(String key) => switch (key) {
       'whatsapp' => Mkt.good,
       'form' => Mkt.teal,
       'calls' => Mkt.blue,
+      'offline' => Mkt.warn,
+      'events' => Mkt.pink,
       _ => Mkt.grey,
     };
 

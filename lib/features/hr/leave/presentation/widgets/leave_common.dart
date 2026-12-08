@@ -11,6 +11,7 @@ import 'package:nizan_crm/features/hr/approvals/presentation/widgets/hr_reason_d
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart';
 import 'package:nizan_crm/features/hr/leave/data/leave_models.dart';
 import 'package:nizan_crm/features/hr/leave/service/leave_service.dart';
+import 'package:nizan_crm/features/hr/leave/service/pay_review_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 
 const _months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -98,7 +99,8 @@ Color leaveStatusColor(String status, CrmTheme crm) {
 Widget leaveStatusChip(String status, CrmTheme crm) =>
     hrStatusChip(leaveStatusLabel(status), leaveStatusColor(status, crm));
 
-/// Small "Timebox" / "CRM" tag showing where the request came from.
+/// Small "Timebox" / "CRM" tag showing where the request came from — "Emergency" (red) for an emergency leave, approved at once
+/// (HR still reviews the pay).
 class LeaveSourceTag extends StatelessWidget {
   const LeaveSourceTag(this.request, {super.key});
   final LeaveRequest request;
@@ -106,12 +108,21 @@ class LeaveSourceTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final tb = request.fromTimebox;
-    final c = tb ? const Color(0xFF534AB7) : crm.textSecondary;
-    return Container(
+    final em = request.emergency;
+    final c = em ? crm.destructive : tb ? const Color(0xFF534AB7) : crm.textSecondary;
+    final tag = Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-      child: Text(tb ? 'Timebox' : 'CRM', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: c)),
+      child: Text(em ? 'Emergency' : tb ? 'Timebox' : 'CRM', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: c)),
     );
+    if (!em) return tag;
+    final by = request.reportedByName.isEmpty ? '' : ' Reported by ${request.reportedByName}.';
+    final pay = request.splitPart
+        ? 'The loss-of-pay part of an emergency leave (split off by HR\'s pay review).'
+        : request.payStatus == 'done'
+            ? 'Emergency leave — pay reviewed${request.payText.isEmpty ? '' : ': ${request.payText}'}.'
+            : 'Emergency leave — approved at once. Review the pay.';
+    return Tooltip(message: '$pay$by', child: tag);
   }
 }
 
@@ -189,6 +200,10 @@ class LeaveSection extends StatelessWidget {
 }
 
 /// Reload every leave list (live refresh, pull-to-refresh, after an action).
+/// The note under a decided leave: an emergency leave whose pay HR settled says how ("Pay reviewed: 1 day Casual Leave, 1 day loss
+/// of pay"); otherwise the decision note.
+String leaveNoteOf(LeaveRequest r) => r.payStatus == 'done' && !r.splitPart && r.payText.isNotEmpty ? 'Emergency leave — pay reviewed: ${r.payText}' : r.decisionNote;
+
 void refreshLeaveData(WidgetRef ref, {bool desk = false}) {
   ref.invalidate(myLeaveProvider);
   ref.invalidate(myBalancesProvider);
@@ -198,6 +213,7 @@ void refreshLeaveData(WidgetRef ref, {bool desk = false}) {
     ref.invalidate(leaveRequestsProvider);
     ref.invalidate(leaveInboxProvider);
     ref.invalidate(employeeBalancesProvider);
+    ref.invalidate(payReviewsProvider);
   }
   ref.read(leaveLastSyncProvider.notifier).state = DateTime.now();
 }

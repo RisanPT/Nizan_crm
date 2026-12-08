@@ -235,7 +235,7 @@ class _PostFormState extends ConsumerState<_PostForm> {
                 const SizedBox(height: 10),
                 TextField(key: const Key('post_campaign'), controller: _campaign, decoration: _dec('Campaign (optional)')),
                 const SizedBox(height: 14),
-                Text('From the Creative Portfolio', style: mktText(13, weight: FontWeight.w800)),
+                Text('From Portfolio Management', style: mktText(13, weight: FontWeight.w800)),
                 Text('Only an approved or final asset can be posted. The post then counts as an output of the asset\'s shoot.', style: mktText(11.5, color: Mkt.inkSoft)),
                 const SizedBox(height: 8),
                 LinkField(key: const Key('post_asset'), label: 'Asset (approved or final)', icon: Icons.verified_outlined, hint: 'No asset', value: _assetLabel(), onTap: _pickAsset, onClear: () => setState(() {

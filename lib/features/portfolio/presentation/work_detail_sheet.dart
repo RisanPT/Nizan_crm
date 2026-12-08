@@ -11,9 +11,14 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/marketing/presentation/footage/work_footage_card.dart';
 import 'package:nizan_crm/features/marketing/services/footage_service.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
+import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show showGalleryWork;
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
-import 'package:nizan_crm/features/portfolio/presentation/raw_video_viewer.dart';
+import 'package:nizan_crm/features/portfolio/presentation/item_rejection_widgets.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
+import 'package:nizan_crm/features/portfolio/presentation/rejection_widgets.dart';
 import 'package:nizan_crm/features/portfolio/presentation/review_form_sheet.dart';
+import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
+import 'package:nizan_crm/features/portfolio/services/media_upload.dart';
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
 
 /// How a link is opened (a test puts its own here).
@@ -52,7 +57,54 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
   late String _day = widget.work.lastDay;
   bool _uploading = false;
 
+  /// Her raw videos on their way (in pieces, straight into the work day's Dropbox folder).
+  final List<UploadRow> _videos = [];
+  bool _sendingVideos = false;
+
   PortfolioWork get w => widget.work;
+
+  Future<void> _addVideos() async {
+    final picked = await ref.read(portfolioMediaPickerProvider)(videosOnly: true);
+    if (picked.isEmpty || !mounted) return;
+    final api = ref.read(portfolioServiceProvider);
+    final day = _day;
+    final rows = [for (final f in picked) UploadRow(f.name, f.size)];
+    setState(() {
+      _videos
+        ..clear()
+        ..addAll(rows);
+      _sendingVideos = true;
+    });
+    var sent = 0;
+    for (final (i, f) in picked.indexed) {
+      final row = rows[i];
+      if (row.cancelled) continue;
+      try {
+        await sendInPieces(
+          api,
+          file: f,
+          start: () => api.startRawVideo(w.bookingId, day, name: f.name, size: f.size),
+          onProgress: (d) {
+            if (mounted) setState(() => row.done = d);
+          },
+          cancelled: () => row.cancelled,
+        );
+        sent++;
+        if (mounted) setState(() => row.finished = true);
+      } on UploadCancelled {
+        if (mounted) setState(() {});
+      } catch (e) {
+        if (mounted) setState(() => row.error = uploadErrorText(e));
+      }
+    }
+    if (!mounted) return;
+    setState(() => _sendingVideos = false);
+    if (sent > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$sent video${sent == 1 ? '' : 's'} added to the work\'s Dropbox.')));
+      refreshPortfolioScreens(ref);
+      refreshFootage(ref);
+    }
+  }
 
   Future<void> _addPhotos() async {
     final picked = await ref.read(portfolioPhotoPickerProvider)();
@@ -94,27 +146,93 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
     );
   }
 
-  Widget _postGrid() {
+  /// The work's finished posts in the gallery ([rejected] false), or the ones kept out as Rejected — for training ([rejected] true).
+  Widget _postGrid({bool rejected = false}) {
     final crm = context.crmColors;
-    if (w.posts.isEmpty) {
-      return Text('Not on Instagram yet. Once Marketing posts this work, it shows here by itself.', key: const Key('work_no_posts'), style: TextStyle(fontSize: 12.5, color: crm.textSecondary));
+    final posts = [for (final p in w.posts) if (p.rejected == rejected) p];
+    if (posts.isEmpty) {
+      return Text('No finished work yet. Once Marketing posts it on Instagram or adds its photos and videos from Dropbox, it shows here by itself.', key: const Key('work_no_posts'), style: TextStyle(fontSize: 12.5, color: crm.textSecondary));
     }
-    return Wrap(spacing: 12, runSpacing: 14, children: [
-      for (final p in w.posts)
+    // its Dropbox videos play one after another in the player (‹ ›)
+    final videos = [for (final p in posts) if (p.isDropbox && p.isVideo) p];
+    final who = w.team.map((t) => t.name).where((n) => n.isNotEmpty).join(', ');
+    void play(MyPost p) => showVideoPlayer(
+          context,
+          label: w.client.isNotEmpty ? w.client : 'The work',
+          index: videos.indexOf(p),
+          items: [
+            for (final v in videos)
+              PlayItem(
+                id: v.id,
+                title: v.title.isNotEmpty ? v.title : 'Video',
+                byline: w.client,
+                who: who,
+                tag: w.services.isEmpty ? '' : w.services.first,
+                place: w.place,
+                day: dayLabel(v.publishedDay),
+                picture: v.picture,
+                onOpenOutside: v.permalink.isEmpty ? null : () => _open(v.permalink),
+              ),
+          ],
+        );
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final p in posts)
         SizedBox(
-          width: 150,
-          child: FeedTile(
-            key: Key('work_post_${p.id}'),
-            picture: p.picture,
-            video: p.isVideo,
-            views: p.views,
-            likes: p.likes,
-            title: p.contentType.isEmpty ? 'Post' : p.contentType[0].toUpperCase() + p.contentType.substring(1),
-            subtitle: dayLabel(p.publishedDay),
-            onTap: p.permalink.isEmpty ? null : () => _open(p.permalink),
-          ),
+          width: 130,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: FeedTile(
+                key: Key('work_post_${p.id}'),
+                picture: p.picture,
+                video: p.isVideo,
+                views: p.isDropbox ? 0 : p.views, // Dropbox has no figures
+                // a Dropbox video / photo by its name; an Instagram post by what it is
+                caption: p.isDropbox ? (p.title.isNotEmpty ? p.title : p.isVideo ? 'Video' : 'Photo') : (p.contentType.isEmpty ? 'Post' : p.contentType[0].toUpperCase() + p.contentType.substring(1)),
+                showName: true, // a work's own files: told apart by their names
+                badge: p.rejected ? 'Rejected' : null,
+                badgeColor: p.rejected ? Reel.red : null,
+                previewId: p.previewId,
+                // a Dropbox video plays at once, a Dropbox photo opens inside the app; an Instagram post on Instagram
+                onTap: p.isDropbox && p.isVideo
+                    ? () => play(p)
+                    : p.isDropbox
+                    ? () => showGalleryWork(
+                          context,
+                          post: OthersPost(id: p.id, contentType: p.contentType, mediaType: p.mediaType, picture: p.picture, permalink: p.permalink, publishedDay: p.publishedDay, tags: p.tags, source: p.source, fileName: p.fileName, title: p.title, rejected: p.rejected, rejection: p.rejection),
+                        )
+                    : p.permalink.isEmpty
+                        ? null
+                        : () => _open(p.permalink),
+              ),
+            ),
+            // why it was kept out, under its tile
+            if (p.rejected && p.rejection != null)
+              Padding(padding: const EdgeInsets.only(top: 4), child: ItemRejectionNote(key: Key('work_rejected_why_${p.id}'), rejection: p.rejection!, compact: true)),
+          ]),
         ),
     ]);
+  }
+
+  /// Her photos / videos of this work kept out of the gallery as Rejected: each with why — what to do better next time.
+  List<Widget> _rejectedItems() {
+    final crm = context.crmColors;
+    final kept = [for (final p in w.posts) if (p.rejected) p];
+    return [
+      Text('Kept out of the gallery — only you and the heads see these. Each says why, so the next one is better.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+      const SizedBox(height: 8),
+      _postGrid(rejected: true),
+      for (final p in kept)
+        if (p.rejection != null && (p.rejection!.note.isNotEmpty || p.rejection!.byName.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.title.isNotEmpty ? p.title : p.fileName.isNotEmpty ? p.fileName : p.isVideo ? 'Video' : 'Photo', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              ItemRejectionNote(rejection: p.rejection!),
+            ]),
+          ),
+    ];
   }
 
   Widget _raw() {
@@ -130,21 +248,30 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         loading: () => const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator(minHeight: 2)),
         error: (e, _) => AppErrorView(error: e, onRetry: () => ref.invalidate(rawFilesProvider)),
         data: (r) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (r.dropbox)
+          if (r.dropbox) ...[
             Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.icon(
                 key: const Key('work_add_photos'),
-                onPressed: _uploading ? null : _addPhotos,
+                onPressed: _uploading || _sendingVideos ? null : _addPhotos,
                 icon: _uploading ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_a_photo_outlined, size: 18),
                 label: Text(_uploading ? 'Adding…' : 'Add photos'),
               ),
-            ])
-          else
+              // her raw videos, straight from the phone (in pieces — a long clip too)
+              OutlinedButton.icon(
+                key: const Key('work_add_videos'),
+                onPressed: _uploading || _sendingVideos ? null : _addVideos,
+                icon: _sendingVideos ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.video_call_outlined, size: 18),
+                label: Text(_sendingVideos ? 'Sending videos…' : 'Add raw videos'),
+              ),
+            ]),
+            if (_videos.isNotEmpty) UploadList(key: const Key('work_video_uploads'), rows: _videos, onCancel: (row) => setState(() => row.cancelled = true)),
+          ] else
             Text('Dropbox is not connected yet: put the photos and videos in Dropbox yourself and add the link below.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
           const SizedBox(height: 10),
           if (r.files.isEmpty && r.dropbox) Text('Nothing in the work\'s Dropbox folder yet.', key: const Key('work_no_raw'), style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
           if (r.files.isNotEmpty)
             Wrap(spacing: 6, runSpacing: 6, children: [
+              // the folder's videos play one after another in the player (‹ ›)
               for (final f in r.files)
                 InkWell(
                   key: Key('raw_${f.name}'),
@@ -153,7 +280,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
                       : () => f.kind == 'photo' && !f.name.toLowerCase().endsWith('.heic')
                           ? _viewPhoto(f)
                           : f.kind == 'video'
-                              ? showRawVideo(context, url: f.url, name: f.name, onOpenOutside: () => _open(f.url))
+                              ? _playRaw(r.files, f)
                               : _open(f.url),
                   child: f.kind == 'photo' && !f.name.toLowerCase().endsWith('.heic') && f.url.isNotEmpty
                       ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(f.url, width: 96, height: 96, fit: BoxFit.cover, errorBuilder: (_, _, _) => _fileTile(f)))
@@ -167,6 +294,17 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         ]),
       ),
     ]);
+  }
+
+  /// [f] in the player, then the folder's other videos.
+  Future<void> _playRaw(List<RawFile> files, RawFile f) {
+    final videos = [for (final x in files) if (x.kind == 'video' && x.url.isNotEmpty) x];
+    return showVideoPlayer(
+      context,
+      label: 'Raw footage',
+      index: videos.indexOf(f),
+      items: [for (final v in videos) PlayItem(url: v.url, title: v.name, byline: w.client, place: w.place, day: dayLabel(_day), onOpenOutside: () => _open(v.url))],
+    );
   }
 
   Widget _fileTile(RawFile f) {
@@ -219,7 +357,14 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         Text(w.client.isEmpty ? 'A work' : w.client, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
         Text([w.services.join(', '), if (w.place.isNotEmpty) w.place, w.days.length == 1 ? dayLabel(w.firstDay) : '${dayLabel(w.firstDay)} – ${dayLabel(w.lastDay)}'].where((x) => x.isNotEmpty).join(' · '), style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
         if (w.team.length > 1) Padding(padding: const EdgeInsets.only(top: 4), child: Text('With ${w.team.map((t) => t.name).join(', ')}', style: TextStyle(fontSize: 12, color: crm.textSecondary))),
-        _section('Finished — on Instagram', Icons.auto_awesome_outlined, [_postGrid()]),
+        // rejected by the Artist Head: why, and "Send again" (it closes the sheet: the work comes back as it stands now)
+        RejectionBanner(work: w, onSent: () => Navigator.maybePop(context)),
+        _section('Finished work', Icons.auto_awesome_outlined, [_postGrid()]),
+        if (w.posts.any((p) => p.rejected))
+          KeyedSubtree(
+            key: const Key('work_rejected_items'),
+            child: _section('Rejected — for training (${w.posts.where((p) => p.rejected).length})', Icons.school_outlined, _rejectedItems()),
+          ),
         _section('Raw — in Dropbox', Icons.cloud_outlined, [_raw()]),
         _section('Reviews', Icons.star_outline_rounded, _reviews()),
       ],

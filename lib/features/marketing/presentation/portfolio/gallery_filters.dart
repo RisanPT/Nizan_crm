@@ -87,6 +87,7 @@ class GalleryFilterPanel extends ConsumerWidget {
       const Divider(height: 22),
       _Toggle(keyName: 'gl_final', label: 'Final outputs only', value: search.finalOnly, onChanged: (v) => onChanged(search.copyWith(finalOnly: v))),
       _Toggle(keyName: 'gl_usable', label: 'Ready to post (approved or final)', value: search.usable, onChanged: (v) => onChanged(search.copyWith(usable: v))),
+      _Toggle(keyName: 'gl_celebrity', label: 'Celebrity work only', value: search.celebrity, count: p.celebrity, onChanged: (v) => onChanged(search.copyWith(celebrity: v))),
       const SizedBox(height: 6),
       _AddedPicker(search: search, onChanged: onChanged),
       const Divider(height: 22),
@@ -358,6 +359,7 @@ class ActiveFilterChips extends StatelessWidget {
         for (final f in kAssetFacets)
           for (final v in s.facet(f)) chip('gl_active_${f}_$v', facetValueLabel(f, v, names), () => onChanged(s.toggle(f, v))),
         if (s.untagged) chip('gl_active_untagged', 'No keywords yet', () => onChanged(s.copyWith(untagged: false))),
+        if (s.celebrity) chip('gl_active_celebrity', 'Celebrity work', () => onChanged(s.copyWith(celebrity: false))),
         if (s.finalOnly) chip('gl_active_final', 'Final outputs', () => onChanged(s.copyWith(finalOnly: false))),
         if (s.usable) chip('gl_active_usable', 'Ready to post', () => onChanged(s.copyWith(usable: false))),
         if (s.from != null) chip('gl_active_added', addedLabel(s), () => onChanged(s.copyWith(from: null, to: null))),

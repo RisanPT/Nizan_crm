@@ -10,6 +10,9 @@ class KmReport {
   final List<KmByVehicle> vehicles; // most km first
   final List<KmTrip> tripList; // newest first
 
+  /// What the fleet spent in the same dates (approved bills; waiting ones apart).
+  final KmExpenses expenses;
+
   const KmReport({
     required this.totalKm,
     required this.trips,
@@ -18,6 +21,7 @@ class KmReport {
     required this.drivers,
     required this.vehicles,
     required this.tripList,
+    this.expenses = const KmExpenses(),
   });
 
   factory KmReport.fromJson(Map<String, dynamic> json) {
@@ -34,8 +38,48 @@ class KmReport {
       drivers: list('drivers', KmByDriver.fromJson),
       vehicles: list('vehicles', KmByVehicle.fromJson),
       tripList: list('trips', KmTrip.fromJson),
+      expenses: KmExpenses.fromJson(t['expenses']),
     );
   }
+}
+
+/// The fleet's bills in the report's dates (backend utils/fleetExpenseTotals.js): approved ones count, as in the books; [pendingAmount]
+/// is what still waits for approval (not in [total]); rejected bills never count.
+class KmExpenses {
+  final double total;
+  final int count;
+
+  /// ₹ per km driven (all approved bills ÷ km); null with no km or no spend.
+  final double? perKm;
+  final List<KmExpenseCategory> byCategory; // biggest first
+  final double pendingAmount;
+  final int pendingCount;
+  const KmExpenses({this.total = 0, this.count = 0, this.perKm, this.byCategory = const [], this.pendingAmount = 0, this.pendingCount = 0});
+
+  factory KmExpenses.fromJson(Object? raw) {
+    if (raw is! Map) return const KmExpenses();
+    final p = raw['pending'] is Map ? raw['pending'] as Map : const {};
+    return KmExpenses(
+      total: _d(raw['total']),
+      count: (raw['count'] as num?)?.toInt() ?? 0,
+      perKm: (raw['perKm'] as num?)?.toDouble(),
+      byCategory: [
+        for (final c in (raw['byCategory'] as List?) ?? const [])
+          if (c is Map) KmExpenseCategory(c['category'] as String? ?? '', c['label'] as String? ?? '', _d(c['amount']), (c['count'] as num?)?.toInt() ?? 0, _d(c['pct'])),
+      ],
+      pendingAmount: _d(p['amount']),
+      pendingCount: (p['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class KmExpenseCategory {
+  final String category;
+  final String label;
+  final double amount;
+  final int count;
+  final double pct;
+  const KmExpenseCategory(this.category, this.label, this.amount, this.count, this.pct);
 }
 
 class KmByDriver {
@@ -43,13 +87,17 @@ class KmByDriver {
   final String name;
   final int trips;
   final double km;
-  const KmByDriver(this.driverId, this.name, this.trips, this.km);
+
+  /// The driver's approved bills in the range (fuel, food, toll…, an outsourced driver's pay).
+  final double expenses;
+  const KmByDriver(this.driverId, this.name, this.trips, this.km, [this.expenses = 0]);
 
   factory KmByDriver.fromJson(Map<String, dynamic> j) => KmByDriver(
         j['driverId'] as String? ?? '',
         j['name'] as String? ?? '',
         (j['trips'] as num?)?.toInt() ?? 0,
         _d(j['km']),
+        _d(j['expenses']),
       );
 }
 
@@ -60,11 +108,14 @@ class KmByVehicle {
   final int trips;
   final double km;
 
-  /// Fuel bought for this vehicle in the same range, and ₹ per km from it.
+  /// Fuel bought for this vehicle in the same range (approved bills), and ₹ per km from it.
   final double fuelSpend;
   final double? costPerKm;
+
+  /// All the vehicle's approved bills in the range (fuel, service, toll…).
+  final double expenses;
   const KmByVehicle(this.vehicleId, this.name, this.registrationNumber,
-      this.trips, this.km, this.fuelSpend, this.costPerKm);
+      this.trips, this.km, this.fuelSpend, this.costPerKm, [this.expenses = 0]);
 
   factory KmByVehicle.fromJson(Map<String, dynamic> j) => KmByVehicle(
         j['vehicleId'] as String? ?? '',
@@ -74,6 +125,7 @@ class KmByVehicle {
         _d(j['km']),
         _d(j['fuelSpend']),
         (j['costPerKm'] as num?)?.toDouble(),
+        _d(j['expenses']),
       );
 }
 

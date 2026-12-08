@@ -85,16 +85,38 @@ class NextWorkHints {
   /// False when the server has no distance service set up: the next work is still
   /// named, there is just no distance to show.
   final bool distanceReady;
+
+  /// One hint per work: its first day worked (what servers before 2026-12-07 sent).
   final Map<String, NextWorkHint> byBooking;
 
-  const NextWorkHints({required this.distanceReady, required this.byBooking});
+  /// Per work, per day it is worked ('YYYY-MM-DD'): a multi-day work has one for each of its days, and every day counts all the
+  /// artist's works that day — a later day of another multi-day work included.
+  final Map<String, Map<String, NextWorkHint>> byDay;
+
+  const NextWorkHints({required this.distanceReady, required this.byBooking, this.byDay = const {}});
   static const empty = NextWorkHints(distanceReady: true, byBooking: {});
+
+  /// The hint for [bookingId] on [day]; null when there is none for that day.
+  NextWorkHint? forDay(String bookingId, String day) {
+    final d = byDay[bookingId]?[day];
+    if (d != null) return d;
+    final one = byBooking[bookingId];
+    return one != null && one.dayKey == day ? one : null;
+  }
 
   factory NextWorkHints.fromJson(Map<String, dynamic> j) => NextWorkHints(
         distanceReady: j['distanceReady'] != false,
         byBooking: {
           for (final e in ((j['hints'] as Map?) ?? const {}).entries)
-            '${e.key}': NextWorkHint.fromJson((e.value as Map).cast<String, dynamic>()),
+            if (e.value is Map) '${e.key}': NextWorkHint.fromJson((e.value as Map).cast<String, dynamic>()),
+        },
+        byDay: {
+          for (final e in ((j['dayHints'] as Map?) ?? const {}).entries)
+            if (e.value is Map)
+              '${e.key}': {
+                for (final d in (e.value as Map).entries)
+                  if (d.value is Map) '${d.key}': NextWorkHint.fromJson((d.value as Map).cast<String, dynamic>()),
+              },
         },
       );
 }

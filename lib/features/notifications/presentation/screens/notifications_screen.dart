@@ -419,6 +419,9 @@ _TypeMeta _typeMeta(String type) {
       return const _TypeMeta(Icons.payments_outlined, Color(0xFF16A34A));
     case 'expense_recorded':
       return const _TypeMeta(Icons.receipt_long_outlined, Color(0xFFB45309));
+    // Accounts reminded an artist to log the balance of a work (Artist Finance → Month check)
+    case 'collection_due':
+      return const _TypeMeta(Icons.account_balance_wallet_outlined, Color(0xFFDC2626));
     // Fleet
     case 'trip_assigned':
       return const _TypeMeta(Icons.local_shipping_outlined, Color(0xFF2563EB));
@@ -443,6 +446,24 @@ _TypeMeta _typeMeta(String type) {
       return const _TypeMeta(Icons.payments_outlined, Color(0xFFB45309));
     case 'project_cost_decision':
       return const _TypeMeta(Icons.verified_outlined, Color(0xFF15803D));
+    // A marketing shoot's cost: waiting for the finance head / decided
+    case 'shoot_cost_request':
+      return const _TypeMeta(Icons.photo_camera_outlined, Color(0xFFB45309));
+    case 'shoot_cost_decision':
+      return const _TypeMeta(Icons.verified_outlined, Color(0xFF15803D));
+    // An artist's work in the portfolio: rejected (to her) / sent again (to the heads) / accepted (to her)
+    case 'artist_work_rejected':
+      return const _TypeMeta(Icons.report_gmailerrorred_rounded, Color(0xFFB91C1C));
+    case 'artist_work_resubmitted':
+      return const _TypeMeta(Icons.replay_rounded, Color(0xFFB45309));
+    case 'artist_work_accepted':
+      return const _TypeMeta(Icons.check_circle_outline_rounded, Color(0xFF15803D));
+    // a training set for them / one they give — opens My Training
+    case 'training_assigned':
+      return const _TypeMeta(Icons.school_outlined, Color(0xFF7C3AED));
+    // HR: a photo / video was rejected, someone on it needs a training — opens Artist Training
+    case 'training_needed':
+      return const _TypeMeta(Icons.assignment_late_outlined, Color(0xFFB45309));
     // made a project's manager, added to its team, or taken off it
     case 'project_team':
       return const _TypeMeta(Icons.groups_2_outlined, Color(0xFF7C3AED));

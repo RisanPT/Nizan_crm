@@ -272,7 +272,11 @@ class _PincodeFieldState extends ConsumerState<PincodeField> {
         Icons.check_circle_rounded,
         crm.success,
         withAction(
-          Text(r.placeLine, style: style(crm.textPrimary, bold: true)),
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(r.placeLine, style: style(crm.textPrimary, bold: true)),
+            // the post office's place (India Post) — "Feroke"
+            if (r.postalArea.isNotEmpty) Text('· ${r.postalArea}', key: const Key('pincodePostalArea'), style: style(crm.textSecondary)),
+          ]),
         ),
         key: const Key('pincodeResult'),
       );
@@ -296,7 +300,11 @@ class _PincodeFieldState extends ConsumerState<PincodeField> {
         crm.primary,
         withAction(
           Text(
-            'Looks like ${r.placeLine} (from the map — not in our pincode list yet)',
+            r.via == 'post_office'
+                ? 'Looks like ${r.placeLine} (India Post: ${r.postalLine} — not in our pincode list yet)'
+                : r.via == 'nearby_pincodes'
+                ? 'Looks like ${r.placeLine} (from our nearby pincodes${r.area.isNotEmpty ? ' — the map says ${r.area}' : ''}; not in our pincode list yet)'
+                : 'Looks like ${r.placeLine} (from the map${r.area.isNotEmpty ? ': ${r.area}' : ''} — not in our pincode list yet)',
             style: style(crm.textPrimary),
           ),
         ),
@@ -307,7 +315,9 @@ class _PincodeFieldState extends ConsumerState<PincodeField> {
       Icons.help_outline_rounded,
       crm.warning,
       Text(
-        r.area.isNotEmpty
+        r.postalLine.isNotEmpty
+            ? 'Not in our pincode list. India Post: ${r.postalLine} — choose the district yourself.'
+            : r.area.isNotEmpty
             ? 'Not in our pincode list. The map puts it near ${r.area} — choose the district yourself.'
             : 'Not in our pincode list, and the map does not know it — check the number.',
         style: style(crm.textSecondary),

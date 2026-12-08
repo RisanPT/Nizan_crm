@@ -1,30 +1,42 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
+import 'package:nizan_crm/features/portfolio/presentation/tile_preview.dart';
 
-/// One tile of the portfolio's Instagram-style feed: a tall picture (the Team N card when there is none yet), the reel mark, the views
-/// and likes over the picture, a title and a line under it, and a ⋮ menu. [badge] marks something to do ("Photos due").
-class FeedTile extends StatelessWidget {
+/// One tile of the portfolio grid, drawn as Instagram draws a reel on a profile's Reels tab: a 9:16 picture (a video's own frame —
+/// services/videoThumbs.js), square corners, and nothing over it but what Instagram puts there — at the bottom left its outline play
+/// mark with the views (a video). Whose work it is — the bride ([byline], on the artist's own work and in the gallery) or the artists
+/// ([caption], on a colleague's — never her bride) — is NOT written on the tile (2026-12-04: "remove the name keep only views like
+/// instagram"); it is read out to a screen reader, and the player and the work show it. [showName] writes it after all, where the
+/// tile is not in a grid (a work's own files, named by their title). A [badge] ("Photos due") sits top right where Instagram pins.
+/// [previewId] = a Dropbox video's id: with Autoplay on, its muted preview plays over the picture ([TilePreview]). A long press (a
+/// right click) opens [menu].
+class FeedTile extends StatefulWidget {
   const FeedTile({
     super.key,
     required this.picture,
-    required this.title,
-    this.subtitle = '',
     this.video = false,
     this.views = 0,
-    this.likes,
+    this.byline = '',
+    this.caption = '',
     this.badge,
     this.badgeColor,
     this.menu = const [],
     this.onTap,
+    this.previewId = '',
+    this.showName = false,
   });
-  final String picture, title, subtitle;
+  final String picture, byline, caption, previewId;
   final bool video;
-  final int views;
 
-  /// null = not on Instagram yet (no figures shown)
-  final int? likes;
+  /// Write [byline] / [caption] on the tile (off in the grids, as on Instagram).
+  final bool showName;
+
+  /// Instagram's count (0 = none shown — a Dropbox file has none).
+  final int views;
   final String? badge;
   final Color? badgeColor;
   final List<({String label, IconData icon, VoidCallback onTap})> menu;
@@ -32,113 +44,287 @@ class FeedTile extends StatelessWidget {
 
   static final _n = NumberFormat.compact();
 
+  /// Instagram's reel shape.
+  static const aspect = 9 / 16;
+
+  @override
+  State<FeedTile> createState() => _FeedTileState();
+}
+
+class _FeedTileState extends State<FeedTile> {
+  bool _down = false, _hover = false;
+
+  Future<void> _showMenu(Offset at) async {
+    final menu = widget.menu;
+    if (menu.isEmpty) return;
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final i = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromRect(overlay.globalToLocal(at) & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        for (final (i, m) in menu.indexed)
+          PopupMenuItem(
+            value: i,
+            child: Row(children: [Icon(m.icon, size: 18), const SizedBox(width: 10), Text(m.label)]),
+          ),
+      ],
+    );
+    if (i != null && i < menu.length) menu[i].onTap();
+  }
+
+  void _pressed(bool v) {
+    if (_down != v && mounted) setState(() => _down = v);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    const white = TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6, color: Colors.black45)]);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
+    final w = widget;
+    // Instagram's white figures with a soft shadow, readable on any frame
+    const shadow = [Shadow(blurRadius: 4, color: Color(0x99000000), offset: Offset(0, 0.5))];
+    final who = w.byline.isNotEmpty ? w.byline : w.caption;
+    // what is written on it: the views (Instagram's), and the name only where asked
+    final shownWho = w.showName ? who : '';
+    return Semantics(
+      button: w.onTap != null,
+      label: [
+        w.video ? 'Video' : 'Photo',
+        if (who.isNotEmpty) who,
+        if (w.views > 0) '${FeedTile._n.format(w.views)} views',
+        if (w.badge != null) w.badge!,
+      ].join(', '),
+      child: MouseRegion(
+        cursor: w.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: w.onTap,
+          onTapDown: (_) => _pressed(true),
+          onTapUp: (_) => _pressed(false),
+          onTapCancel: () => _pressed(false),
+          onLongPressStart: w.menu.isEmpty ? null : (d) => _showMenu(d.globalPosition),
+          onSecondaryTapUp: w.menu.isEmpty ? null : (d) => _showMenu(d.globalPosition),
           child: AspectRatio(
-            aspectRatio: 0.64,
-            child: Stack(fit: StackFit.expand, children: [
-              if (picture.isEmpty) const TeamNCard() else Image.network(picture, fit: BoxFit.cover, errorBuilder: (_, _, _) => const TeamNCard()),
-              // the figures read on any picture
-              if (likes != null)
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 70,
-                  child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0x99000000)]))),
-                ),
-              if (video) const Positioned(right: 10, top: 10, child: Icon(Icons.smart_display_rounded, color: Colors.white, size: 24, shadows: [Shadow(blurRadius: 6, color: Colors.black45)])),
-              if (badge != null)
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: badgeColor ?? crm.warning, borderRadius: BorderRadius.circular(20)),
-                    child: Text(badge!, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+            aspectRatio: FeedTile.aspect,
+            child: ColoredBox(
+              color: Reel.tile,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedScale(
+                    scale: _down ? 0.97 : 1,
+                    duration: const Duration(milliseconds: 350),
+                    curve: const Cubic(0.22, 1, 0.36, 1),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (w.picture.isEmpty)
+                          NoPicture(video: w.video)
+                        else
+                          Image.network(
+                            w.picture,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => NoPicture(video: w.video),
+                          ),
+                        if (w.previewId.isNotEmpty)
+                          Positioned.fill(
+                            child: TilePreview(key: ValueKey('preview_${w.previewId}'), itemId: w.previewId),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              if (likes != null)
-                Positioned(
-                  left: 10,
-                  right: 10,
-                  bottom: 9,
-                  child: Row(children: [
-                    if (views > 0) ...[const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20), const SizedBox(width: 2), Text(_n.format(views), style: white)],
-                    const Spacer(),
-                    const Icon(Icons.favorite_border_rounded, color: Colors.white, size: 18),
-                    const SizedBox(width: 4),
-                    Text(_n.format(likes), style: white),
-                  ]),
-                ),
-            ]),
-          ),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(6, 8, 0, 0),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              if (subtitle.isNotEmpty) Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: crm.textSecondary)),
-            ]),
-          ),
-          if (menu.isNotEmpty)
-            SizedBox(
-              width: 28,
-              height: 32,
-              child: PopupMenuButton<int>(
-                padding: EdgeInsets.zero,
-                tooltip: 'More',
-                icon: Icon(Icons.more_vert_rounded, size: 20, color: crm.textSecondary),
-                onSelected: (i) => menu[i].onTap(),
-                itemBuilder: (_) => [
-                  for (final (i, m) in menu.indexed) PopupMenuItem(value: i, child: Row(children: [Icon(m.icon, size: 18), const SizedBox(width: 10), Text(m.label)])),
+                  // a faint shade along the bottom edge only, as on Instagram
+                  if (w.video || w.views > 0 || shownWho.isNotEmpty)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 52,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [Color(0x73000000), Color(0x00000000)],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_hover && w.onTap != null) const IgnorePointer(child: ColoredBox(color: Color(0x1A000000))),
+                  // where Instagram puts its pin: a small dark tag, its dot in the badge colour ("Photos due")
+                  if (w.badge != null)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        key: const Key('feed_badge'),
+                        padding: const EdgeInsets.fromLTRB(6, 3, 7, 3),
+                        decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(6)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: w.badgeColor ?? Reel.amber, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            w.badge!,
+                            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.2),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  // bottom left, as on Instagram's Reels tab: ▷ 12.3K (and the name, where asked)
+                  if (w.video || w.views > 0 || shownWho.isNotEmpty)
+                    Positioned(
+                      left: 7,
+                      right: 6,
+                      bottom: 7,
+                      child: Row(
+                        children: [
+                          if (w.video) ...[
+                            const ReelPlayMark(key: Key('feed_play')),
+                            const SizedBox(width: 4),
+                          ],
+                          if (w.views > 0)
+                            Text(
+                              FeedTile._n.format(w.views),
+                              key: const Key('feed_views'),
+                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600, height: 1.1, shadows: shadow),
+                            ),
+                          if (w.views > 0 && shownWho.isNotEmpty) const SizedBox(width: 6),
+                          if (shownWho.isNotEmpty)
+                            Flexible(
+                              child: Text(
+                                shownWho,
+                                key: w.byline.isNotEmpty ? const Key('feed_byline') : const Key('feed_caption'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: w.views > 0 ? const Color(0xE6FFFFFF) : Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: w.views > 0 ? FontWeight.w500 : FontWeight.w600,
+                                  height: 1.1,
+                                  shadows: shadow,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  // a mouse has no long press: ⋮ shows while it is over the tile
+                  if (w.menu.isNotEmpty)
+                    Positioned(
+                      left: 2,
+                      top: 2,
+                      child: AnimatedOpacity(
+                        opacity: _hover ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: IgnorePointer(
+                          ignoring: !_hover,
+                          child: Builder(
+                            builder: (b) => IconButton(
+                              tooltip: 'More',
+                              visualDensity: VisualDensity.compact,
+                              color: Colors.white,
+                              icon: const Icon(Icons.more_horiz_rounded, shadows: shadow),
+                              onPressed: () {
+                                final box = b.findRenderObject()! as RenderBox;
+                                _showMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-        ]),
+          ),
+        ),
       ),
-    ]);
+    );
   }
 }
 
-/// The Team N card a work shows until it has a picture on Instagram.
-class TeamNCard extends StatelessWidget {
-  const TeamNCard({super.key});
+/// Instagram's play mark on a reel tile: a right-pointing triangle drawn as a rounded white outline (not a filled button), with a
+/// soft shadow so it reads on a bright frame.
+class ReelPlayMark extends StatelessWidget {
+  const ReelPlayMark({super.key, this.size = 15});
+  final double size;
+
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF6E1424), Color(0xFF2B060D)])),
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Team N', style: TextStyle(color: Color(0xFFF3E6E0), fontSize: 26, fontFamily: 'serif', fontWeight: FontWeight.w500)),
-            SizedBox(height: 6),
-            Text('MAKEOVERS', style: TextStyle(color: Color(0xCCF3E6E0), fontSize: 9, letterSpacing: 3, fontWeight: FontWeight.w600)),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) => CustomPaint(size: Size(size * 0.86, size), painter: _PlayMarkPainter());
 }
 
-/// The feed: tiles in rows of 2 (phone) to 4 (wide screen), each the same width.
-class FeedGrid extends StatelessWidget {
-  const FeedGrid({super.key, required this.children, this.minTile = 240});
-  final List<Widget> children;
-  final double minTile;
+class _PlayMarkPainter extends CustomPainter {
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        const gap = 14.0;
-        final per = ((c.maxWidth + gap) / (minTile + gap)).floor().clamp(2, 4);
-        final w = (c.maxWidth - gap * (per - 1)) / per;
-        return Wrap(spacing: gap, runSpacing: 18, children: [for (final t in children) SizedBox(width: w, child: t)]);
-      });
+  void paint(Canvas canvas, Size s) {
+    final stroke = s.height * 0.13;
+    final h = stroke / 2;
+    final path = Path()
+      ..moveTo(h, h)
+      ..lineTo(s.width - h, s.height / 2)
+      ..lineTo(h, s.height - h)
+      ..close();
+    final shade = Paint()
+      ..color = const Color(0x66000000)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke + 1
+      ..strokeJoin = StrokeJoin.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+    canvas.drawPath(path.shift(const Offset(0, 0.5)), shade);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayMarkPainter old) => false;
+}
+
+/// A tile with no picture of its own yet (a video's is being made; a picture that did not load): the dark tile with what it is — no
+/// stand-in card.
+class NoPicture extends StatelessWidget {
+  const NoPicture({super.key, this.video = false});
+  final bool video;
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    key: const Key('feed_no_picture'),
+    color: Reel.tile,
+    child: Center(child: Icon(video ? Icons.movie_outlined : Icons.image_outlined, size: 34, color: Color(0x42000000))),
+  );
+}
+
+/// Instagram's Explore grid: three across, edge to edge with a hairline between, at most [maxWidth] wide (centred on a wide screen).
+class FeedGrid extends StatelessWidget {
+  const FeedGrid({super.key, required this.children, this.maxWidth = 935});
+  final List<Widget> children;
+  final double maxWidth;
+  static const gap = 1.5;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final width = math.min(c.maxWidth, maxWidth);
+      // a hair under a third, so rounding never pushes the third tile to the next row
+      final w = ((width - gap * 2) / 3 * 100).floorToDouble() / 100;
+      return Center(
+        child: SizedBox(
+          width: width,
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [for (final t in children) SizedBox(width: w, child: t)],
+          ),
+        ),
+      );
+    },
+  );
 }

@@ -86,6 +86,30 @@ void main() {
       expect(landingRouteFor(_ceo(home: '')), '/ceo');
     });
 
+    test('…and when the role was given the Calendar (it comes before /ceo in the fallback list) or another home (2026-12-04)', () {
+      for (final home in ['', '/calendar', '/accounts/dashboard']) {
+        expect(landingRouteFor(_ceo(permissions: [..._ceoPermissions, 'calendar'], home: home)), '/ceo', reason: 'home "$home"');
+        expect(landingRouteFor(Access(AppRole.ceo, {..._ceoPermissions, 'calendar'}, configuredHomeRoute: home, roleKey: 'executive_director')), '/ceo');
+      }
+    });
+
+    test('Client reviews and the CRM are out of the leadership login (2026-12-04)', () {
+      for (final path in ['/reviews', '/crm/dashboard', '/crm/weekly', '/crm/cases']) {
+        expect(_open(path, _ceo()), isFalse, reason: path);
+      }
+    });
+
+    test('the Artist Gallery opens for both leaders, to watch: no Add work, no reviews, no portfolio of their own (2026-12-04)', () {
+      for (final a in [_ceo(), Access(AppRole.ceo, const {}, roleKey: 'executive_director')]) {
+        expect(_open('/artist-gallery', a), isTrue, reason: a.roleKey);
+        expect(a.canSeeArtistGallery, isTrue, reason: a.roleKey);
+        expect(a.canManageArtistGallery, isFalse, reason: 'no "Add work", no Remove');
+        expect(a.canReviewArtists, isFalse);
+        expect(_open('/portfolio', a), isFalse, reason: 'an artist\'s own portfolio');
+        expect(_open('/artist-head/reviews', a), isFalse);
+      }
+    });
+
     test('a session built the way the login builds it', () {
       final session = AuthSession(token: 't', userId: 'u', name: 'N', email: 'ceo@x', role: 'ceo', permissions: _ceoPermissions, homeRoute: '/ceo');
       final access = Access.of(session);
@@ -112,7 +136,6 @@ void main() {
       '/hr/analytics',
       '/hr/evaluation',
       '/reports/analyst',
-      '/reviews', // client reviews: read-only, the server refuses writes
       '/notifications',
       '/profile',
       '/company-finance/sales/summary',
@@ -275,7 +298,7 @@ void decisionDeskAccess() {
   group('the menu\'s own screens open for a leader whatever their role\'s permission list holds', () {
     // the sidebar offers these four under "Money" without asking the permission list; a leader whose role is older, trimmed by an
     // admin, or arrived without a list must not be bounced silently back to the home screen when they tap one
-    final menuScreens = ['/accounts/dashboard', '/accounts/work-profit', '/company-finance/month-end', '/company-finance/department/sales', '/ceo/decisions', '/ceo/rules', '/projects', '/reviews'];
+    final menuScreens = ['/accounts/dashboard', '/accounts/work-profit', '/company-finance/month-end', '/company-finance/department/sales', '/ceo/decisions', '/ceo/rules', '/projects', '/artist-gallery'];
     for (final entry in {
       'no permissions at all (a session with no list)': <String>{},
       'only the home keys': {'dashboard', 'ceo'},

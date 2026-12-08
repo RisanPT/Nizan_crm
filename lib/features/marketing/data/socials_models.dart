@@ -228,8 +228,11 @@ String assetStageLabel(String s) => kAssetStages.firstWhere((e) => e.$1 == s, or
 String assetKindLabel(String s) => kAssetKinds.firstWhere((e) => e.$1 == s, orElse: () => (s, s)).$2;
 
 class Asset {
-  const Asset({required this.id, required this.title, this.brand = 'main', this.kind = 'still', this.media = 'image', this.stage = 'raw', this.url = '', this.thumbUrl = '', this.portfolio = '', this.page = '', this.tags = const [], this.durationSec = 0, this.sizeMb = 0, this.shootId, this.isFinal = false, this.ownerName = '', this.owner = '', this.approvedAt, this.createdAt, this.bookingId, this.workDay = '', this.work});
+  const Asset({required this.id, required this.title, this.brand = 'main', this.kind = 'still', this.media = 'image', this.stage = 'raw', this.url = '', this.thumbUrl = '', this.portfolio = '', this.page = '', this.tags = const [], this.durationSec = 0, this.sizeMb = 0, this.shootId, this.isFinal = false, this.ownerName = '', this.owner = '', this.approvedAt, this.createdAt, this.bookingId, this.workDay = '', this.work, this.celebrities = const []});
   final String id, title, brand, kind, media, stage, url, thumbUrl, portfolio, page, ownerName;
+
+  /// The celebrities of its shoot — a celebrity shoot's items are their portfolio.
+  final List<String> celebrities;
 
   /// Who it belongs to: the named owner, else the person who added it.
   final String owner;
@@ -274,6 +277,7 @@ class Asset {
         bookingId: _s(j['bookingId']).isEmpty ? null : _s(j['bookingId']),
         workDay: _s(j['workDay']),
         work: j['work'] is Map ? AssetWork.fromJson(_m(j['work'])) : null,
+        celebrities: ((j['celebrities'] as List?) ?? const []).map(_s).toList(),
       );
 }
 

@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/bookings/data/next_work_hint.dart';
+import 'package:nizan_crm/features/bookings/data/my_works.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 
 part 'booking_service.g.dart';
@@ -103,6 +104,21 @@ class BookingService {
     }
   }
 
+  /// The signed-in artist's works, one row per work day, in date order (GET /bookings/my-works).
+  /// [MyWorksQuery.view] 'upcoming' (today on, soonest first) or 'completed' ([MyWorksQuery.month], newest first).
+  Future<MyWorksPage> getMyWorks(MyWorksQuery q) async {
+    try {
+      final response = await _dio.get('/bookings/my-works', queryParameters: {
+        'view': q.view,
+        if (q.month.isNotEmpty) 'month': q.month,
+        'limit': q.limit,
+      });
+      return MyWorksPage.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      throw AppException(e, action: 'load your works');
+    }
+  }
+
   Future<Booking> getBookingById(String id) async {
     try {
       final response = await _dio.get('/bookings/$id');
@@ -116,13 +132,15 @@ class BookingService {
   /// check, after the user confirmed they really want a second booking.
   /// [confirmDriverDay]: the person agreed to move the artist's other works that day, which
   /// have another driver, to this booking's driver (one driver per artist per day).
-  Future<Booking> createBooking(Booking booking, {bool allowDuplicate = false, bool confirmDriverDay = false}) async {
+  /// [extraBody] rides along (Add Booking's "Artist" step: `artistAllocation` — the teams chosen, or left for CRM).
+  Future<Booking> createBooking(Booking booking, {bool allowDuplicate = false, bool confirmDriverDay = false, Map<String, dynamic>? extraBody}) async {
     try {
       final response = await _dio.post(
         '/bookings',
         data: {
           ...booking.toJson(),
           if (allowDuplicate) 'allowDuplicate': true,
+          ...?extraBody,
         },
         options: confirmDriverDay ? Options(headers: {'X-Confirm-Driver-Day': '1'}) : null,
       );

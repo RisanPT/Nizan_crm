@@ -175,7 +175,7 @@ class _MyRequestRow extends ConsumerWidget {
   /// Pending can be withdrawn; approved only before it starts. Leave sent
   /// in from Timebox is cancelled in Timebox, not here.
   bool get _cancellable {
-    if (r.fromTimebox) return false;
+    if (r.fromTimebox || r.splitPart) return false;
     if (r.status == 'pending') return true;
     if (r.status != 'approved' || r.fromDate == null) return false;
     return leaveDay(r.fromDate!).isAfter(today);
@@ -205,7 +205,7 @@ class _MyRequestRow extends ConsumerWidget {
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(r.leaveTypeName.isEmpty ? 'Leave' : r.leaveTypeName,
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: crm.textPrimary)),
-              if (r.fromTimebox) LeaveSourceTag(r),
+              if (r.fromTimebox || r.emergency) LeaveSourceTag(r),
             ]),
             const SizedBox(height: 2),
             Text(
@@ -217,10 +217,10 @@ class _MyRequestRow extends ConsumerWidget {
                 child: Text(r.reason,
                     maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: crm.textPrimary)),
               ),
-            if (r.decisionNote.isNotEmpty && r.status != 'pending')
+            if (leaveNoteOf(r).isNotEmpty && r.status != 'pending')
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text('HR: ${r.decisionNote}',
+                child: Text('HR: ${leaveNoteOf(r)}',
                     style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: leaveStatusColor(r.status, crm))),
               ),
           ]),

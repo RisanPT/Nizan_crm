@@ -13,6 +13,8 @@ import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
 import 'package:nizan_crm/features/bookings/controllers/next_work_provider.dart';
+import 'package:nizan_crm/features/bookings/controllers/my_works_provider.dart';
+import 'package:nizan_crm/features/bookings/data/my_works.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/bookings/data/next_work_hint.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/next_work_strip.dart';
@@ -95,6 +97,26 @@ void main() {
       expect((n.customerName, n.km, n.durationMin, n.mapUrl, n.serviceStart), ('', null, 0, '', null));
       final h = NextWorkHint.fromJson({});
       expect((h.position, h.total, h.next), (1, 1, null));
+    });
+
+    test('per-day hints: a multi-day work has one per day; forDay falls back to the one hint only when its day matches', () {
+      final r = NextWorkHints.fromJson({
+        'distanceReady': true,
+        'hints': {'w': {'dayKey': '2026-12-06', 'position': 1, 'total': 1, 'next': null}},
+        'dayHints': {
+          'w': {
+            '2026-12-07': {'dayKey': '2026-12-07', 'position': 1, 'total': 2, 'next': _next()},
+            '2026-12-08': {'dayKey': '2026-12-08', 'position': 2, 'total': 3, 'next': null},
+          },
+          'junk': 'not a map',
+        },
+      });
+      expect((r.forDay('w', '2026-12-07')!.position, r.forDay('w', '2026-12-07')!.total), (1, 2));
+      expect((r.forDay('w', '2026-12-08')!.position, r.forDay('w', '2026-12-08')!.total), (2, 3));
+      expect(r.forDay('w', '2026-12-06')!.total, 1, reason: 'the one hint, its own day');
+      expect(r.forDay('w', '2026-12-09'), isNull);
+      expect(r.forDay('nope', '2026-12-07'), isNull);
+      expect(NextWorkHints.fromJson({'hints': {'b': {'dayKey': 'd'}}}).byDay, isEmpty, reason: 'an older server: no day hints');
     });
 
     test('the whole response; distance "not ready" is only false when the server says so', () {
@@ -274,6 +296,21 @@ void main() {
         overrides: [
           authSessionProvider.overrideWithValue(const AuthSession(token: 't', userId: 'u', name: 'Anu', email: 'a@x', role: 'artist', employeeId: 'e1')),
           paginatedBookingsProvider.overrideWith((ref, params) async => page(params.status == 'upcoming' ? upcoming : const <Booking>[])),
+          // My Works' Upcoming / Completed read one row per work day (GET /bookings/my-works)
+          myWorksProvider.overrideWith((ref, q) async {
+            final rows = q.isCompleted
+                ? const <MyWorkRow>[]
+                : [
+                    for (final b in upcoming)
+                      MyWorkRow(
+                        booking: b,
+                        day: dayKeyOf(b.serviceStart),
+                        start: '${b.serviceStart.hour.toString().padLeft(2, '0')}:${b.serviceStart.minute.toString().padLeft(2, '0')}',
+                        end: '${b.serviceEnd.hour.toString().padLeft(2, '0')}:${b.serviceEnd.minute.toString().padLeft(2, '0')}',
+                      ),
+                  ];
+            return MyWorksPage(items: rows, totalItems: rows.length, today: dayKeyOf(today));
+          }),
           artistTrialsProvider.overrideWith((ref) async => <Trial>[]),
           nextWorkHintsProvider.overrideWith((ref, key) {
             asked.add(key);

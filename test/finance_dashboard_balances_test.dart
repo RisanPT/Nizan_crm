@@ -7,16 +7,20 @@ import 'package:nizan_crm/features/accounts/controllers/admin_expense_controller
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
 import 'package:nizan_crm/features/finance/data/bank_account.dart';
+import 'package:nizan_crm/features/finance/data/finance_head.dart';
 import 'package:nizan_crm/features/finance/data/month_end.dart';
 import 'package:nizan_crm/features/finance/presentation/screens/finance_head_dashboard_screen.dart';
 import 'package:nizan_crm/features/finance/services/bank_account_service.dart';
+import 'package:nizan_crm/features/finance/services/finance_head_service.dart';
 import 'package:nizan_crm/features/finance/services/month_end_service.dart';
 import 'package:nizan_crm/features/finance/services/tax_filing_service.dart';
+import 'package:nizan_crm/features/it/services/it_service.dart' show pendingProjectCostsProvider;
+import 'package:nizan_crm/features/marketing/services/shoot_cost_service.dart' show pendingShootCostsProvider;
 
 // The Finance dashboard's balances: each bank row shows the balance NOW — the one the Total adds up (the balance entered from the
 // statement plus the ledger's receipts and payments since) — and says what it is made of; an account that only moves when someone types
-// a balance, and was last typed over a week ago, says so. The Cash & bank figure on top is the same accounts' (the month-end review
-// reads them too), and a month that spent less than it earned says "No burn" instead of a bare dash.
+// a balance, and was last typed over a week ago, says so. (The tiles that were on top — Cash & bank, runway — gave way to the mockup's
+// 4 cards on 2026-12-07: test/finance_head_dashboard_test.dart.)
 
 final _now = DateTime.now();
 
@@ -38,7 +42,7 @@ final _accounts = [
   _acct('a3', 'PETTY CASH', balance: 20000, current: 20000, asOf: _now.subtract(const Duration(days: 20)), linked: false, kind: 'cash'),
 ];
 
-Future<void> _pump(WidgetTester t, {Map<String, dynamic>? cashFlow, Map<String, dynamic>? kpis}) async {
+Future<void> _pump(WidgetTester t) async {
   t.view.physicalSize = const Size(1400, 3200);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -48,11 +52,15 @@ Future<void> _pump(WidgetTester t, {Map<String, dynamic>? cashFlow, Map<String, 
   };
   addTearDown(() => FlutterError.onError = original);
   final overrides = <Override>[
+    // the mockup's parts on top (tested in test/finance_head_dashboard_test.dart)
+    fhSummaryProvider.overrideWith((ref, month) async => const FhSummary()),
+    fhActivityProvider.overrideWith((ref, q) async => const FhActivity()),
+    fhDepartmentsProvider.overrideWith((ref, q) async => const FhDepartments()),
     monthEndReviewProvider.overrideWith((ref, key) async => MonthEndReview.fromJson({
           'revenue': {'total': 1860000, 'previous': 1080000},
           'profitability': {'netProfit': 1815000, 'netMarginPct': 97.6},
-          'cashFlow': cashFlow ?? {'bankBalance': 1561824, 'cashBalance': 405245, 'totalLiquid': 1967069, 'cashSource': 'accounts', 'cashMissing': 0},
-          'kpis': kpis ?? {'burnRate': 0, 'cashRunwayMonths': null},
+          'cashFlow': {'bankBalance': 1561824, 'cashBalance': 405245, 'totalLiquid': 1967069, 'cashSource': 'accounts', 'cashMissing': 0},
+          'kpis': {'burnRate': 0, 'cashRunwayMonths': null},
         })),
     bankAccountsProvider.overrideWith((ref) async => BankAccountsResult(accounts: _accounts, totalBalance: 1967069, bankTotal: 1561824, cashTotal: 405245)),
     collectionsProvider.overrideWith((ref) async => const []),
@@ -60,6 +68,8 @@ Future<void> _pump(WidgetTester t, {Map<String, dynamic>? cashFlow, Map<String, 
     adminExpenseStatsProvider.overrideWith((ref) async => throw Exception('not in this test')),
     taxFilingBoardProvider.overrideWith((ref, key) async => throw Exception('not in this test')),
     openDecisionsProvider.overrideWith((ref) async => const []),
+    pendingProjectCostsProvider.overrideWith((ref) async => const []),
+    pendingShootCostsProvider.overrideWith((ref) async => const []),
   ];
   await t.pumpWidget(ProviderScope(overrides: overrides, child: MaterialApp(theme: AppTheme.lightTheme, home: const FinanceHeadDashboardScreen())));
   await t.pumpAndSettle();
@@ -87,21 +97,5 @@ void main() {
     expect(_texts(t, find.byKey(const Key('fh_bank_total'))), contains('₹19,67,069'));
     final sum = _accounts.fold<double>(0, (s, a) => s + a.currentBalance);
     expect(sum, 1967069, reason: 'the rows add up to the Total');
-  });
-
-  testWidgets('Cash & bank on top is the same figure; a month that spent less than it earned says "No burn"', (t) async {
-    await _pump(t);
-    expect(find.textContaining('Bank ₹15.6L · Cash ₹4.1L'), findsOneWidget);
-    expect(find.text('No burn'), findsOneWidget);
-    expect(find.text('Earning more than spending this month'), findsOneWidget);
-  });
-
-  testWidgets('a past month whose accounts had no balance yet says so; a burning month shows its runway', (t) async {
-    await _pump(t,
-        cashFlow: {'bankBalance': 561823, 'cashBalance': 387068, 'totalLiquid': 948891, 'cashSource': 'accounts', 'cashMissing': 1},
-        kpis: {'burnRate': 200000, 'cashRunwayMonths': 4.7});
-    expect(find.textContaining('1 account had no balance then'), findsOneWidget);
-    expect(find.text('4.7 mo'), findsOneWidget);
-    expect(find.textContaining('Burn ₹2.0L / month'), findsOneWidget);
   });
 }

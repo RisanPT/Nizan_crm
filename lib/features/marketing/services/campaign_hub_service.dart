@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/marketing/data/campaign_hub_models.dart';
+import 'package:nizan_crm/features/marketing/data/campaign_targeting_models.dart';
+import 'package:nizan_crm/features/marketing/data/marketing_revenue_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart';
 import 'package:nizan_crm/features/marketing/services/team_service.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
@@ -51,9 +53,19 @@ class MarketingCampaignHubService {
 
   Future<BudgetData> budget(TeamFilter f) => _get('load budget and spend', '/budget', BudgetData.fromJson, query: _range(f));
   Future<LeadsData> leads(TeamFilter f) => _get('load leads and conversions', '/leads', LeadsData.fromJson, query: _range(f));
+  /// Marketing Revenue: what marketing brought in (bookings from marketing leads, booked in the dates, ex-GST) against what it cost.
+  Future<RevenueReport> revenue(TeamFilter f) => _get('load marketing revenue', '/revenue', RevenueReport.fromJson, query: _range(f));
   Future<ReportsData> reports(TeamFilter f) => _get('load the reports', '/reports', ReportsData.fromJson, query: _range(f));
   Future<ReportTable> report(TeamFilter f, String type) => _get('build the report', '/reports/$type', ReportTable.fromJson, query: _range(f));
   Future<HubSetup> setup() => _get('open the form', '/setup', HubSetup.fromJson);
+
+  /// Where demand was, for a campaign's targets: [start]–[end] are its dates (then the same dates last year), else the last 12 months.
+  Future<TargetingSuggestions> suggestTargets({String? start, String? end, String brand = 'all'}) => _get(
+        'suggest where to aim',
+        '/targeting/suggest',
+        TargetingSuggestions.fromJson,
+        query: {'start': ?start, 'end': ?end, 'brand': brand},
+      );
 
   Future<T> _write<T>(String action, Future<Response<dynamic>> Function() call, T Function(Map<String, dynamic>) parse) async {
     try {
@@ -105,6 +117,7 @@ final hubAdsProvider = FutureProvider.autoDispose<AdsData>((ref) => ref.watch(ma
 final hubAudiencesProvider = FutureProvider.autoDispose<HubAudiences>((ref) => ref.watch(marketingCampaignHubServiceProvider).audiences(ref.watch(teamFilterProvider)), retry: (_, _) => null);
 final hubBudgetProvider = FutureProvider.autoDispose<BudgetData>((ref) => ref.watch(marketingCampaignHubServiceProvider).budget(ref.watch(teamFilterProvider)), retry: (_, _) => null);
 final hubLeadsProvider = FutureProvider.autoDispose<LeadsData>((ref) => ref.watch(marketingCampaignHubServiceProvider).leads(ref.watch(teamFilterProvider)), retry: (_, _) => null);
+final hubRevenueProvider = FutureProvider.autoDispose<RevenueReport>((ref) => ref.watch(marketingCampaignHubServiceProvider).revenue(ref.watch(teamFilterProvider)), retry: (_, _) => null);
 final hubReportsProvider = FutureProvider.autoDispose<ReportsData>((ref) => ref.watch(marketingCampaignHubServiceProvider).reports(ref.watch(teamFilterProvider)), retry: (_, _) => null);
 final hubSetupProvider = FutureProvider.autoDispose<HubSetup>((ref) => ref.watch(marketingCampaignHubServiceProvider).setup(), retry: (_, _) => null);
 
@@ -118,6 +131,7 @@ void refreshCampaignHub(WidgetRef ref) {
   ref.invalidate(hubAudiencesProvider);
   ref.invalidate(hubBudgetProvider);
   ref.invalidate(hubLeadsProvider);
+  ref.invalidate(hubRevenueProvider);
   ref.invalidate(hubReportsProvider);
   ref.invalidate(hubSetupProvider);
 }

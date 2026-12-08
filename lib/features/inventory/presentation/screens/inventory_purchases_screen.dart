@@ -641,6 +641,13 @@ class _InventoryPurchasesScreenState
                         Icons.receipt_outlined,
                         '$expenseLines expense',
                       ),
+                    if (p.hasEmergencyItems)
+                      _metaChip(
+                        crm,
+                        Icons.flash_on_rounded,
+                        'Emergency · ${p.emergencyItems.length} item${p.emergencyItems.length == 1 ? '' : 's'}',
+                        color: crm.destructive,
+                      ),
                     if (p.billImage.isNotEmpty)
                       _metaChip(crm, Icons.attach_file_rounded, 'Bill'),
                   ],
@@ -863,24 +870,27 @@ class _InventoryPurchasesScreenState
     );
   }
 
-  Widget _metaChip(CrmTheme crm, IconData icon, String text) {
+  Widget _metaChip(CrmTheme crm, IconData icon, String text, {Color? color}) {
+    final c = color ?? crm.textSecondary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: crm.input.withValues(alpha: 0.7),
+        color: color != null
+            ? color.withValues(alpha: 0.1)
+            : crm.input.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: crm.textSecondary),
+          Icon(icon, size: 12, color: c),
           4.w,
           Text(
             text,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: crm.textSecondary,
+              color: c,
             ),
           ),
         ],
@@ -1084,12 +1094,14 @@ class _InventoryPurchasesScreenState
                             ),
                           ),
                           Text(
-                            '${it.category}${it.stockIn ? '' : ' · expense'} · ${it.quantity} × ${fmtINR(it.unitCost)}',
+                            '${it.category}${it.stockIn ? '' : ' · expense'}${it.isEmergency ? ' · emergency' : ''} · ${it.quantity} × ${fmtINR(it.unitCost)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11,
-                              color: crm.textSecondary,
+                              color: it.isEmergency
+                                  ? crm.destructive
+                                  : crm.textSecondary,
                             ),
                           ),
                         ],
@@ -1441,6 +1453,7 @@ class _InventoryPurchasesScreenState
     final gstinCtrl = TextEditingController(text: b.gstin);
     var gstEnabled = b.gstEnabled;
     var interState = b.interState;
+    var isEmergency = b.hasEmergencyItems;
     var gstRate = b.gstRate;
     DateTime? dueDate = b.dueDate;
     var saving = false;
@@ -1467,6 +1480,7 @@ class _InventoryPurchasesScreenState
                     gstRate: gstEnabled ? gstRate : 0,
                     gstAmount: gstEnabled ? gstAmountFor(gstRate) : 0,
                     interState: interState,
+                    isEmergency: isEmergency,
                   );
               ref.refreshData.purchases();
               if (dctx.mounted) Navigator.pop(dctx);
@@ -1533,6 +1547,17 @@ class _InventoryPurchasesScreenState
                       ),
                     ),
                     8.h,
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Emergency out-of-stock purchase'),
+                      subtitle: const Text(
+                        'Include in weekly/monthly emergency purchase reports',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      value: isEmergency,
+                      onChanged: (v) => setLocal(() => isEmergency = v),
+                    ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,

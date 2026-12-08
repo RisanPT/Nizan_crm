@@ -4,7 +4,6 @@ import 'package:nizan_crm/features/ceo/services/decision_service.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/app_role.dart';
 import '../../core/auth/workspace.dart';
-import '../../core/providers/auth_provider.dart';
 import '../../core/utils/responsive_builder.dart';
 import '../../core/theme/crm_theme.dart';
 import 'accounts_menu_sheet.dart';
@@ -20,7 +19,9 @@ import '../../features/notifications/presentation/widgets/notification_watcher.d
 
 /// Tab-root screens that render their OWN AppBar — the mobile shell bar is
 /// suppressed for these so they don't show two stacked bars.
-const _mobileOwnAppBarRoutes = {'/works', '/hr/slots', '/sales/home'};
+// screens with their own top bar on a phone (one bar, not two stacked titles)
+// (/works is NOT one: on a phone it shows the app's bar — menu, title, notifications — with only its tabs under it)
+const _mobileOwnAppBarRoutes = {'/hr/slots', '/sales/home', '/hr/my-payslips'};
 
 /// Which bottom tab the CEO / Executive Director shows as selected on [location]: Home, Decisions, Money — and for every other
 /// screen (projects, people, reports, the rules…) More, the tab that opens the full menu, so no tab claims a screen it does not own.
@@ -41,6 +42,31 @@ int marketingTabIndex(String location) {
 }
 
 /// The Marketing login's bottom bar on a phone: Overview, Competitors, Score, and More (the full menu, as a drawer).
+/// Which bottom tab an artist's phone shows as selected on [location]: Home, Works, Portfolio, Finance — and More (the tab that
+/// opens the full menu) for everything else (profile, calendar, HR, leave, payslips, kit…), so Home never claims a screen it is not.
+int artistTabIndex(String location) {
+  if (location == '/') return 0;
+  if (location == '/works') return 1;
+  if (location.startsWith('/portfolio')) return 2;
+  if (location == '/finance') return 3;
+  return 4;
+}
+
+/// The artist's bottom tabs: a distinct icon AND its name on each (an icon alone was a guess).
+List<NavigationDestination> artistDestinations() => const [
+      NavigationDestination(key: Key('artist_nav_home'), icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+      NavigationDestination(key: Key('artist_nav_works'), icon: Icon(Icons.work_outline_rounded), selectedIcon: Icon(Icons.work_rounded), label: 'Works'),
+      NavigationDestination(key: Key('bottom_nav_portfolio'), icon: Icon(Icons.photo_library_outlined), selectedIcon: Icon(Icons.photo_library_rounded), label: 'Portfolio'),
+      NavigationDestination(
+        key: Key('artist_nav_finance'),
+        icon: Icon(Icons.account_balance_wallet_outlined),
+        selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+        label: 'Finance',
+      ),
+      // profile, calendar, HR, leave, payslips, objectives and (with kit access) the kit: the full menu
+      NavigationDestination(key: Key('artist_nav_more'), icon: Icon(Icons.menu_rounded), selectedIcon: Icon(Icons.menu_open_rounded), label: 'More'),
+    ];
+
 List<NavigationDestination> marketingDestinations() => const [
       NavigationDestination(key: Key('mkt_bar_overview'), icon: Icon(Icons.donut_small_outlined), selectedIcon: Icon(Icons.donut_small), label: 'Overview'),
       NavigationDestination(key: Key('mkt_bar_competitors'), icon: Icon(Icons.dataset_outlined), selectedIcon: Icon(Icons.dataset), label: 'Competitors'),
@@ -120,17 +146,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
   int _calculateSelectedIndex(BuildContext context, AppRole role) {
     final location = GoRouterState.of(context).uri.path;
     if (role == AppRole.artist) {
-      final inv = ref.read(authSessionProvider)?.inventoryAccess ?? false;
-      if (location == '/') return 0;
-      if (location == '/works') return 1;
-      if (location.startsWith('/portfolio')) return 2;
-      if (location == '/finance') return 3;
-      if (inv) {
-        if (location.startsWith('/inventory')) return 4;
-        if (location == '/profile') return 5;
-      } else {
-        if (location == '/profile') return 4;
-      }
+      return artistTabIndex(location);
     } else if (role == AppRole.inventoryManager) {
       if (location == '/inventory') return 0;
       if (location == '/inventory/stock') return 1;
@@ -183,24 +199,12 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
 
   void _onItemTapped(int index, AppRole role) {
     if (role == AppRole.artist) {
-      final inv = ref.read(authSessionProvider)?.inventoryAccess ?? false;
-      if (inv) {
-        switch (index) {
-          case 0: context.go('/'); break;
-          case 1: context.go('/works'); break;
-          case 2: context.go('/portfolio'); break;
-          case 3: context.go('/finance'); break;
-          case 4: context.go('/inventory/my'); break;
-          case 5: context.go('/profile'); break;
-        }
-      } else {
-        switch (index) {
-          case 0: context.go('/'); break;
-          case 1: context.go('/works'); break;
-          case 2: context.go('/portfolio'); break;
-          case 3: context.go('/finance'); break;
-          case 4: context.go('/profile'); break;
-        }
+      switch (index) {
+        case 0: context.go('/'); break;
+        case 1: context.go('/works'); break;
+        case 2: context.go('/portfolio'); break;
+        case 3: context.go('/finance'); break;
+        case 4: _scaffoldKey.currentState?.openDrawer(); break; // More: the full menu (profile, calendar, HR, kit…)
       }
     } else if (role == AppRole.inventoryManager) {
       switch (index) {
@@ -273,11 +277,9 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
   @override
   Widget build(BuildContext context) {
     final isMobile = ResponsiveBuilder.isMobile(context);
-    final session = ref.watch(authSessionProvider);
     // Honour the active workspace: a dual-role artist who has switched to the
     // inventory workspace drives the inventory-manager shell, and vice-versa.
     final role = ref.watch(effectiveRoleProvider);
-    final invAccess = session?.inventoryAccess ?? false;
 
     if (isMobile) {
       // Pushed detail screens (canPop) carry their own AppBar with a back
@@ -311,45 +313,12 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
               )
             : null,
         body: SafeArea(child: NotificationWatcher(child: widget.child)),
+        // every tab says what it is (the theme's alwaysShow): an icon alone was a guess
         bottomNavigationBar: NavigationBar(
-          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
           selectedIndex: _calculateSelectedIndex(context, role),
           onDestinationSelected: (index) => _onItemTapped(index, role),
           destinations: role == AppRole.artist
-              ? [
-                  const NavigationDestination(
-                    icon: Icon(Icons.dashboard_outlined),
-                    selectedIcon: Icon(Icons.dashboard),
-                    label: 'Home',
-                  ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.event_note_outlined),
-                    selectedIcon: Icon(Icons.event_note),
-                    label: 'Works',
-                  ),
-                  const NavigationDestination(
-                    key: Key('bottom_nav_portfolio'),
-                    icon: Icon(Icons.auto_awesome_mosaic_outlined),
-                    selectedIcon: Icon(Icons.auto_awesome_mosaic),
-                    label: 'Portfolio',
-                  ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    selectedIcon: Icon(Icons.account_balance_wallet),
-                    label: 'Finance',
-                  ),
-                  if (invAccess)
-                    const NavigationDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2),
-                      label: 'Inventory',
-                    ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person),
-                    label: 'Profile',
-                  ),
-                ]
+              ? artistDestinations()
               : role == AppRole.inventoryManager
                   ? const [
                       NavigationDestination(

@@ -14,6 +14,9 @@ import 'package:nizan_crm/features/ceo/data/ceo_books_models.dart';
 import 'package:nizan_crm/features/ceo/presentation/screens/ceo_books_dashboard.dart';
 import 'package:nizan_crm/features/ceo/presentation/screens/ceo_home_screen.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_books_service.dart';
+import 'package:nizan_crm/features/ceo/services/ceo_sales_service.dart';
+import 'package:nizan_crm/features/ceo/data/ceo_sales_models.dart';
+import 'package:nizan_crm/core/utils/report_range.dart';
 
 Map<String, dynamic> _json({bool locked = true, int fy = 2026, Map<String, bool> sections = const {}}) {
   final months = [for (var i = 0; i < 12; i++) DateTime(fy, 4 + i)];
@@ -85,6 +88,24 @@ class _Fake extends CeoBooksService {
     if (lockFy != null) locked = lockFy;
     return settings();
   }
+}
+
+/// The Sales tab's figures (only what the Home test reads).
+class _Sales extends CeoSalesService {
+  _Sales() : super(Dio());
+  int asked = 0;
+  @override
+  Future<CeoSalesOverview> overview({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.week}) async {
+    asked += 1;
+    return CeoSalesOverview.fromJson({'today': '2026-12-04', 'kpis': {'newToday': 7}});
+  }
+
+  @override
+  Future<CeoSalesReports> reports({ReportRange? range, SalesFilter filter = const SalesFilter()}) async =>
+      CeoSalesReports.fromJson({'from': '2026-07-01', 'to': '2026-12-04'});
+
+  @override
+  Future<SalesFilterOptions> options() async => const SalesFilterOptions();
 }
 
 const _ceo = Access(AppRole.ceo, {'ceo', 'company_finance.aging'}, roleKey: 'ceo');
@@ -229,19 +250,35 @@ void main() {
     expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget);
   });
 
-  testWidgets('CEO Home is the Dashboard alone — no Overview, Announcements or Help tab', (t) async {
+  testWidgets('CEO Home is two tabs, the Dashboard and Sales (2026-12-04) — no Overview, Announcements or Help tab', (t) async {
     t.view.physicalSize = const Size(1280, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
+    final sales = _Sales();
     await t.pumpWidget(ProviderScope(
-      overrides: <Override>[ceoBooksServiceProvider.overrideWithValue(_Fake()), effectiveAccessProvider.overrideWithValue(_ceo)],
+      overrides: <Override>[
+        ceoBooksServiceProvider.overrideWithValue(_Fake()),
+        ceoSalesServiceProvider.overrideWithValue(sales),
+        effectiveAccessProvider.overrideWithValue(_ceo),
+      ],
       child: MaterialApp(theme: AppTheme.lightTheme, home: const Scaffold(body: CeoHomeScreen())),
     ));
     await t.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const Key('ceo_home_tabs')), matching: find.text('Dashboard')), findsOneWidget);
+    Finder tab(String text) => find.descendant(of: find.byKey(const Key('ceo_home_tabs')), matching: find.text(text));
+    expect(tab('Dashboard'), findsOneWidget);
+    expect(tab('Sales'), findsOneWidget);
     for (final gone in ['Overview', 'Announcements', 'Help']) {
       expect(find.text(gone), findsNothing, reason: '$gone was taken off');
     }
+    expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget, reason: 'the Dashboard comes first');
+    expect(sales.asked, 0, reason: 'the sales figures are asked for only when the Sales tab is opened');
+    await t.tap(tab('Sales'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ceo_cash_flow')), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('kpiNewLeads')), matching: find.text('7')), findsOneWidget);
+    expect(sales.asked, 1);
+    await t.tap(tab('Dashboard'));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget);
   });
 

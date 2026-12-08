@@ -592,10 +592,10 @@ void main() {
   });
 
   group('the Campaigns screen', () {
-    testWidgets('has the seven tabs the sidebar links to, in order, and the New Campaign button', (tester) async {
+    testWidgets('has the tabs the sidebar links to, in order (Revenue & ROI before the reports), and the New Campaign button', (tester) async {
       await _pump(tester);
-      expect(kHubTabs.map((t) => t.$1).toList(), ['overview', 'campaigns', 'performance', 'creatives', 'budget', 'leads', 'reports']);
-      expect(kHubTabs.map((t) => t.$2).toList(), ['Overview', 'All Campaigns', 'Performance', 'Creatives & Ads', 'Budget & Spend', 'Leads & Conversions', 'Reports & Insights']);
+      expect(kHubTabs.map((t) => t.$1).toList(), ['overview', 'campaigns', 'performance', 'creatives', 'budget', 'leads', 'revenue', 'reports']);
+      expect(kHubTabs.map((t) => t.$2).toList(), ['Overview', 'All Campaigns', 'Performance', 'Creatives & Ads', 'Budget & Spend', 'Leads & Conversions', 'Revenue & ROI', 'Reports & Insights']);
       for (final t in kHubTabs) {
         expect(_k('hub_tab_${t.$1}'), findsOneWidget, reason: t.$1);
       }

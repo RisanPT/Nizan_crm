@@ -31,6 +31,15 @@ final kitMovementsProvider =
   return ref.watch(inventoryServiceProvider).getKitMovements(kitId: kitId);
 });
 
+/// All kit assignment records ('assign' movements) across kits, used by
+/// Dashboard / Reports for Kit Assigned downloads and summaries.
+final kitAssignmentsProvider = FutureProvider<List<KitMovement>>((ref) async {
+  ref.watch(staffKitsProvider);
+  return ref
+      .watch(inventoryServiceProvider)
+      .getKitMovements(type: 'assign', limit: 2000);
+});
+
 final purchasesProvider = FutureProvider<List<Purchase>>((ref) async {
   return ref.watch(inventoryServiceProvider).getPurchases();
 });

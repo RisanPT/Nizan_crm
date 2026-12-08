@@ -122,6 +122,8 @@ class KitMovement {
   final String id;
   final String kitId;
   final String kitName;
+  final String employeeId;
+  final String employeeName;
   final String productId;
   final String productName;
   final String brand;
@@ -138,6 +140,8 @@ class KitMovement {
     required this.id,
     this.kitId = '',
     this.kitName = '',
+    this.employeeId = '',
+    this.employeeName = '',
     this.productId = '',
     required this.productName,
     this.brand = '',
@@ -153,6 +157,11 @@ class KitMovement {
         id: json['_id'] as String? ?? '',
         kitId: StaffKit._asId(json['kit']),
         kitName: json['kitName'] as String? ?? '',
+        employeeId: StaffKit._asId(json['employeeId']),
+        employeeName: json['employeeName'] as String? ??
+            (json['employeeId'] is Map
+                ? (json['employeeId']['name'] as String? ?? '')
+                : ''),
         productId: StaffKit._asId(json['product']),
         productName: json['productName'] as String? ?? '',
         brand: json['brand'] as String? ?? '',

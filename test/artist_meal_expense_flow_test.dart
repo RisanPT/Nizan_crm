@@ -13,6 +13,7 @@ import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
 import 'package:nizan_crm/features/accounts/controllers/food_allowance_controller.dart';
 import 'package:nizan_crm/features/accounts/data/food_allowance.dart';
@@ -154,6 +155,8 @@ Employee _employee(String id, String name) => Employee.fromJson({'_id': id, 'nam
 
 Widget _app(_Server server, {String role = 'accounts', String employeeId = '', _FakeExpenseService? service, List<WorkCostQuery>? costQueries, List<MealPreviewKey>? previews, Map<String, dynamic>? team, Map<String, dynamic>? Function(MealPreviewKey key)? teamFor}) => ProviderScope(
       overrides: <Override>[
+        // Accounts' Month check tab (not under test here): an empty month.
+        collectionMonthCheckProvider.overrideWith((ref, q) async => CollectionCheck(from: q.from, to: q.to, today: q.to, totals: const CheckTotals())),
         financeCollectionsPageProvider.overrideWith((ref, q) async => server.collectionPage(q)),
         financeExpensesPageProvider.overrideWith((ref, q) async => server.expensePage(q)),
         employeesProvider.overrideWith((ref) async => [_employee('e1', 'Anu'), _employee('e2', 'Fathima')]),
@@ -219,7 +222,7 @@ Future<void> _onlyMeal(WidgetTester t, String meal) async {
 }
 
 Future<void> _openExpenses(WidgetTester t) async {
-  await t.tap(find.text('EXPENSES'));
+  await t.tap(find.text('Expenses'));
   await t.pumpAndSettle();
 }
 
@@ -230,11 +233,48 @@ void main() {
   group('what Accounts sees', () {
     testWidgets('Accounts has a third tab, By work; an artist does not', (t) async {
       await _open(t, _Server());
-      expect(find.text('BY WORK'), findsOneWidget);
+      expect(find.text('By work'), findsOneWidget);
+      expect(find.text('Month check'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await _open(t, _Server(), role: 'artist', employeeId: 'e1');
-      expect(find.text('BY WORK'), findsNothing);
-      expect(find.text('EXPENSES'), findsOneWidget);
+      expect(find.text('By work'), findsNothing);
+      expect(find.text('Month check'), findsNothing);
+      expect(find.text('Expenses'), findsOneWidget);
+    });
+
+    // (The desktop header's month button — a widget test gets the phone layout — calls the same showMonthPicker.)
+    testWidgets('the month opens a month grid, not a day calendar; Custom opens the range calendar, not a full-window one', (t) async {
+      final server = _Server();
+      await _open(t, server, h: 1000);
+      await t.tap(find.byKey(const Key('periodLabel')).first);
+      await t.pumpAndSettle();
+      if (find.byKey(const Key('periodPickMonth')).evaluate().isNotEmpty) {
+        await t.tap(find.byKey(const Key('periodPickMonth')));
+        await t.pumpAndSettle();
+      }
+      expect(find.text('Jump to month'), findsOneWidget);
+      expect(find.byType(DatePickerDialog), findsNothing);
+      final march = DateTime(now.year, 3);
+      await t.tap(find.byKey(const Key('monthPick_3')));
+      await t.pumpAndSettle();
+      final (from, to) = FinanceQuery.monthBounds(march);
+      expect((server.collQueries.last.from, server.collQueries.last.to), (from, to));
+
+      if (find.byKey(const Key('periodBarCompact')).evaluate().isNotEmpty) {
+        await t.tap(find.byKey(const Key('periodLabel')).first); // the phone bar keeps Custom range in a sheet
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.byKey(const Key('periodRange')).first);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('rangeCal')), findsOneWidget);
+      expect(find.byType(DateRangePickerDialog), findsNothing);
+      final ym = DateFormat('yyyy-MM').format(now);
+      await t.tap(find.byKey(Key('rangeCalDay_$ym-01')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('rangeCalApply')));
+      await t.pumpAndSettle();
+      expect((server.collQueries.last.from, server.collQueries.last.to), ('$ym-01', '$ym-01'));
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('the expense list asks for where each food expense belongs; collections do not', (t) async {
@@ -281,7 +321,7 @@ void main() {
     testWidgets('Work costs follows the month switcher above the tabs', (t) async {
       final costs = <WorkCostQuery>[];
       await _open(t, _Server(), costQueries: costs);
-      await t.tap(find.text('BY WORK'));
+      await t.tap(find.text('By work'));
       await t.pumpAndSettle();
       expect((costs.last.from, costs.last.to), (thisMonth.$1, thisMonth.$2));
       expect(find.byKey(const Key('workCost_b-Beena')), findsOneWidget);
@@ -337,7 +377,7 @@ void main() {
   group('the artist files a meal', () {
     Future<void> openForm(WidgetTester t, _Server server, _FakeExpenseService service, {List<MealPreviewKey>? previews, Map<String, dynamic>? team}) async {
       await _open(t, server, role: 'artist', employeeId: 'e1', service: service, previews: previews, team: team);
-      await t.tap(find.text('EXPENSE'));
+      await t.tap(find.text('Expense'));
       await t.pumpAndSettle();
     }
 
@@ -464,7 +504,7 @@ void main() {
       await _open(t, server, role: 'artist', employeeId: 'e1');
       await _openExpenses(t);
       expect(server.expQueries.last.withWorks, isTrue);
-      expect(find.text('BY WORK'), findsNothing);
+      expect(find.text('By work'), findsNothing);
     });
   });
 
@@ -474,7 +514,7 @@ void main() {
 
     Future<void> openForm(WidgetTester t, _FakeExpenseService service, {List<MealPreviewKey>? previews}) async {
       await _open(t, _Server(), role: 'artist', employeeId: 'e1', service: service, previews: previews, team: team);
-      await t.tap(find.text('EXPENSE'));
+      await t.tap(find.text('Expense'));
       await t.pumpAndSettle();
       await _onlyMeal(t, 'lunch');
       await t.pumpAndSettle();
@@ -567,7 +607,7 @@ void main() {
 
     Future<void> openLunch(WidgetTester t, {Map<String, dynamic>? team, Map<String, dynamic>? Function(MealPreviewKey)? teamFor, _FakeExpenseService? service, List<MealPreviewKey>? previews}) async {
       await _open(t, _Server(), role: 'artist', employeeId: 'e1', service: service ?? _FakeExpenseService(), previews: previews, team: team, teamFor: teamFor);
-      await t.tap(find.text('EXPENSE'));
+      await t.tap(find.text('Expense'));
       await t.pumpAndSettle();
       await _onlyMeal(t, 'lunch');
       await t.pumpAndSettle();
@@ -680,7 +720,7 @@ void main() {
       FlutterError.onError = (d) => errors.add(d.toDiagnosticsNode().toStringDeep());
       try {
         await _open(t, _Server(), role: 'artist', employeeId: 'e1', service: _FakeExpenseService(), team: team(spent: 300), w: 360, h: 900);
-        await t.tap(find.text('EXPENSE'));
+        await t.tap(find.text('Expense'));
         await t.pumpAndSettle();
         await _onlyMeal(t, 'lunch');
         await t.pumpAndSettle();
@@ -733,7 +773,7 @@ void main() {
       addTearDown(() => FlutterError.onError = previous);
 
       await _open(t, _Server(), role: 'artist', employeeId: 'e1', service: _FakeExpenseService(), w: 360, h: 1400);
-      await t.tap(find.text('EXPENSE'));
+      await t.tap(find.text('Expense'));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('mealPlacement')), findsOneWidget);
       expect(other, isEmpty);
@@ -774,7 +814,7 @@ void main() {
 
     Future<void> openForm(WidgetTester t, _FakeExpenseService service, {List<MealPreviewKey>? previews, Map<String, dynamic>? Function(MealPreviewKey)? teamFor}) async {
       await _open(t, _Server(), role: 'artist', employeeId: 'e1', service: service, previews: previews, teamFor: teamFor);
-      await t.tap(find.text('EXPENSE'));
+      await t.tap(find.text('Expense'));
       await t.pumpAndSettle();
     }
 

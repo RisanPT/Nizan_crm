@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/accounts/data/artist_collection.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/features/finance/presentation/widgets/money_account_picker.dart';
 
@@ -154,6 +155,45 @@ class CollectionService {
       return ArtistCollection.fromJson(response.data as Map<String, dynamic>);
     } catch (e) {
       throw AppException(e, action: 'verify collection');
+    }
+  }
+
+  /// Artist Finance → Month check: every work whose balance falls due in [q] (IST days), logged or not.
+  Future<CollectionCheck> getMonthCheck(CheckQuery q) async {
+    try {
+      final response = await _dio.get('/collections/month-check', queryParameters: {'from': q.from, 'to': q.to});
+      return CollectionCheck.fromJson((response.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: 'load the month check');
+    }
+  }
+
+  /// "Verify all": the pending collections [ids], each into the Bank & Cash account chosen for its payment mode ([accounts]: mode →
+  /// account id), approved on its own payment date unless [verifiedAt] is given.
+  Future<BulkVerifyResult> verifyBulk({
+    required List<String> ids,
+    required Map<String, String> accounts,
+    DateTime? verifiedAt,
+  }) async {
+    try {
+      final response = await _dio.post('/collections/verify-bulk', data: {
+        'ids': ids,
+        'accounts': accounts,
+        if (verifiedAt != null) 'verifiedAt': verifiedAt.toIso8601String(),
+      });
+      return BulkVerifyResult.fromJson((response.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: 'verify the collections');
+    }
+  }
+
+  /// Remind the lead artists of [bookingIds] to log the balance (once a day per work).
+  Future<RemindResult> remindArtists(List<String> bookingIds) async {
+    try {
+      final response = await _dio.post('/collections/month-check/remind', data: {'bookingIds': bookingIds});
+      return RemindResult.fromJson((response.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: 'send the reminders');
     }
   }
 

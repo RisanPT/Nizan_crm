@@ -19,6 +19,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/features/consultations/presentation/widgets/lead_consultations_card.dart';
+import 'package:nizan_crm/features/booking_intel/presentation/widgets/lead_date_card.dart';
 
 // Formatting helpers
 String _fmtDate(DateTime d) {
@@ -156,6 +157,8 @@ class LeadDetailsScreen extends HookConsumerWidget {
               children: [
                 // 1. Lead Header Details Card
                 _buildHeaderCard(context, ref, lead, crm, isAdminOrManager, assignedName),
+                // how full her date is, free dates near it, the waitlist (booking intelligence)
+                LeadDateCard(lead: lead),
                 if (lead.status == 'Pending Lost Approval') ...[
                   16.h,
                   _PendingLostPanel(lead: lead),

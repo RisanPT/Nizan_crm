@@ -38,6 +38,10 @@ class FinancePeriodBar extends StatelessWidget {
   /// Offer "All time" (a report that can only cover a limited period turns it off).
   final bool allowAll;
 
+  /// One line for a phone: ◀ October 2026 ▾ ▶ — the month opens This month / Last month / All time / Pick a month / Custom
+  /// range in a sheet, instead of a second line of chips.
+  final bool compact;
+
   const FinancePeriodBar({
     super.key,
     required this.period,
@@ -47,6 +51,7 @@ class FinancePeriodBar extends StatelessWidget {
     required this.onRange,
     required this.onAll,
     this.allowAll = true,
+    this.compact = false,
   });
 
   static DateTime thisMonth([DateTime? now]) {
@@ -84,11 +89,91 @@ class FinancePeriodBar extends StatelessWidget {
     if (picked != null) onRange(picked);
   }
 
+  /// The compact bar's choices, in a sheet.
+  Future<void> _choose(BuildContext context) async {
+    final c = context.crmColors;
+    Widget option(String key, IconData icon, String label, bool selected, String choice) => ListTile(
+          key: Key(key),
+          leading: Icon(icon, color: selected ? c.primary : c.textSecondary),
+          title: Text(label, style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w500, color: selected ? c.primary : c.textPrimary)),
+          trailing: selected ? Icon(Icons.check_rounded, color: c.primary) : null,
+          onTap: () => Navigator.pop(context, choice),
+        );
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      // over the whole app — not under the phone's bottom bar
+      useRootNavigator: true,
+      builder: (_) => SafeArea(
+        child: Column(key: const Key('periodSheet'), mainAxisSize: MainAxisSize.min, children: [
+          option('periodThis', Icons.today_outlined, 'This month', _isCurrent, 'this'),
+          option('periodLast', Icons.history_rounded, 'Last month', _isLast, 'last'),
+          if (allowAll) option('periodAll', Icons.all_inclusive_rounded, 'All time', period == FinancePeriod.all, 'all'),
+          option('periodPickMonth', Icons.calendar_month_outlined, 'Pick a month…', period == FinancePeriod.month && !_isCurrent && !_isLast, 'month'),
+          option('periodRange', Icons.date_range_outlined, 'Custom range…', period == FinancePeriod.range, 'range'),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'this':
+        onMonth(thisMonth());
+      case 'last':
+        onMonth(DateTime(thisMonth().year, thisMonth().month - 1));
+      case 'all':
+        onAll();
+      case 'month':
+        await _pickMonth(context);
+      case 'range':
+        await _pickRange(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.crmColors;
     final canStep = period == FinancePeriod.month;
     final canGoNext = canStep && !_isCurrent && month.isBefore(thisMonth());
+
+    if (compact) {
+      return Container(
+        key: const Key('periodBarCompact'),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.border)),
+        child: Row(children: [
+          IconButton(
+            key: const Key('periodPrev'),
+            tooltip: 'Previous month',
+            onPressed: () => onMonth(DateTime((canStep ? month : thisMonth()).year, (canStep ? month : thisMonth()).month - 1)),
+            icon: Icon(Icons.chevron_left_rounded, color: c.textPrimary),
+          ),
+          Expanded(
+            child: InkWell(
+              key: const Key('periodLabel'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _choose(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.calendar_month_outlined, size: 17, color: c.primary),
+                  const SizedBox(width: 7),
+                  Flexible(child: Text(_label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.textPrimary))),
+                  Icon(Icons.arrow_drop_down_rounded, color: c.textSecondary),
+                ]),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('periodNext'),
+            tooltip: 'Next month',
+            onPressed: canGoNext ? () => onMonth(DateTime(month.year, month.month + 1)) : null,
+            icon: Icon(Icons.chevron_right_rounded, color: canGoNext ? c.textPrimary : c.border),
+          ),
+        ]),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.all(12),

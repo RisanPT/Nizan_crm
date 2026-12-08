@@ -14,9 +14,13 @@ import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
 import 'package:nizan_crm/features/bookings/controllers/next_work_provider.dart';
 import 'package:nizan_crm/features/bookings/data/next_work_hint.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/next_work_strip.dart';
+import 'package:nizan_crm/features/bookings/controllers/my_works_provider.dart';
+import 'package:nizan_crm/features/bookings/data/my_works.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/my_works_agenda.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../features/accounts/controllers/collection_controller.dart';
 import '../../core/theme/crm_theme.dart';
+import '../../core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import '../../core/models/trial.dart';
 import '../../core/providers/trial_provider.dart';
@@ -29,6 +33,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../services/upload_service.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_widgets.dart';
 
 Future<void> _openMapUrl(String url, BuildContext context) async {
   final uri = Uri.tryParse(url.trim());
@@ -485,14 +490,9 @@ class ArtistWorksScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(authSessionProvider);
-    final employeeId = session?.employeeId ?? '';
-
     final tabController = useTabController(initialLength: 3);
 
     final selectedMonth = useState<DateTime>(DateTime(DateTime.now().year, DateTime.now().month, 1));
-    final upcomingPage = useState<int>(1);
-    final completedPage = useState<int>(1);
 
     // The month picker only scopes the Completed tab now; track the active tab
     // so we can hide it on Upcoming / Trials where it no longer applies.
@@ -505,115 +505,63 @@ class ArtistWorksScreen extends HookConsumerWidget {
 
     final formattedMonth = '${selectedMonth.value.year}-${selectedMonth.value.month.toString().padLeft(2, '0')}';
 
-    useEffect(() {
-      upcomingPage.value = 1;
-      completedPage.value = 1;
-      return null;
-    }, [selectedMonth.value]);
-
-    final upcomingParams = PaginatedBookingsParams(
-      page: upcomingPage.value,
-      limit: 10,
-      employeeId: employeeId,
-      // Upcoming = ALL future works, not just the picked month. Month-scoping
-      // here hid works dated in a later month (the reported bug).
-      month: '',
-      status: 'upcoming',
-    );
-
-    final completedParams = PaginatedBookingsParams(
-      page: completedPage.value,
-      limit: 10,
-      employeeId: employeeId,
-      month: formattedMonth,
-      status: 'completed',
-    );
-
-    final asyncUpcoming = ref.watch(paginatedBookingsProvider(upcomingParams));
-    final asyncCompleted = ref.watch(paginatedBookingsProvider(completedParams));
     final asyncTrials = ref.watch(artistTrialsProvider);
 
+    final crm = context.crmColors;
+    final tabs = TabBar(
+      key: const Key('works_tabs'),
+      controller: tabController,
+      labelColor: crm.primary,
+      unselectedLabelColor: crm.textSecondary,
+      indicatorColor: crm.primary,
+      labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      tabs: const [
+        Tab(text: 'Upcoming'),
+        Tab(text: 'Completed'),
+        Tab(text: 'Trials'),
+      ],
+    );
+    // On a phone the app's own top bar (menu, "My Works", notifications) sits above: here only the tabs — and, on Completed, the
+    // month under them (there is no room beside three tabs). On a wider screen, the screen's own bar with its title.
+    final phone = ResponsiveBuilder.isMobile(context);
+    final monthRow = phone && tabIndex.value == 1;
+    final PreferredSizeWidget bar = phone
+        ? PreferredSize(
+            preferredSize: Size.fromHeight(kTextTabBarHeight + (monthRow ? 48 : 0)),
+            child: Material(
+              color: crm.surface,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                tabs,
+                if (monthRow)
+                  SizedBox(
+                    height: 48,
+                    child: Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(left: 12), child: _buildAppBarMonthChip(context, selectedMonth))),
+                  ),
+              ]),
+            ),
+          )
+        : AppBar(
+            title: const Text('My Works', style: TextStyle(fontWeight: FontWeight.bold)),
+            backgroundColor: crm.surface,
+            elevation: 0,
+            actions: [
+              // Month picker is only relevant to the Completed tab.
+              if (tabIndex.value == 1) _buildAppBarMonthChip(context, selectedMonth),
+              const SizedBox(width: 16),
+            ],
+            bottom: tabs,
+          );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Works', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: context.crmColors.surface,
-        elevation: 0,
-        actions: [
-          // Month picker is only relevant to the Completed tab.
-          if (tabIndex.value == 1) _buildAppBarMonthChip(context, selectedMonth),
-          const SizedBox(width: 16),
-        ],
-        bottom: TabBar(
-          controller: tabController,
-          labelColor: context.crmColors.primary,
-          unselectedLabelColor: context.crmColors.textSecondary,
-          indicatorColor: context.crmColors.primary,
-          tabs: const [
-            Tab(text: 'UPCOMING'),
-            Tab(text: 'COMPLETED'),
-            Tab(text: 'TRIALS'),
-          ],
-        ),
-      ),
+      appBar: bar,
       backgroundColor: context.crmColors.background,
       body: SelectionArea(
         child: TabBarView(
           controller: tabController,
           children: [
-            asyncUpcoming.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorView(
-                error: friendlyErrorMessage(error),
-                onRetry: () => ref.invalidate(paginatedBookingsProvider(upcomingParams)),
-              ),
-              data: (upcomingResponse) {
-                if (upcomingResponse.items.isEmpty) {
-                  return const _EmptyState(
-                    title: 'No Upcoming Works',
-                    message: 'You have no upcoming works assigned yet.',
-                  );
-                }
-                return _BookingCardStack(
-                  bookings: upcomingResponse.items,
-                  summary: upcomingResponse.summary,
-                  isCompletedTab: false,
-                  totalItems: upcomingResponse.totalItems,
-                  page: upcomingResponse.page,
-                  limit: upcomingResponse.limit,
-                  totalPages: upcomingResponse.totalPages,
-                  onPageChanged: (newPage) {
-                    upcomingPage.value = newPage;
-                  },
-                );
-              },
-            ),
-            asyncCompleted.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorView(
-                error: friendlyErrorMessage(error),
-                onRetry: () => ref.invalidate(paginatedBookingsProvider(completedParams)),
-              ),
-              data: (completedResponse) {
-                if (completedResponse.items.isEmpty) {
-                  return const _EmptyState(
-                    title: 'No Completed Works',
-                    message: 'You have no completed works for this month.',
-                  );
-                }
-                return _BookingCardStack(
-                  bookings: completedResponse.items,
-                  summary: completedResponse.summary,
-                  isCompletedTab: true,
-                  totalItems: completedResponse.totalItems,
-                  page: completedResponse.page,
-                  limit: completedResponse.limit,
-                  totalPages: completedResponse.totalPages,
-                  onPageChanged: (newPage) {
-                    completedPage.value = newPage;
-                  },
-                );
-              },
-            ),
+            // Upcoming / Completed: one row per work DAY, in date order (GET /bookings/my-works) — not the newest-entered first.
+            const _MyWorksTab(),
+            _MyWorksTab(completed: true, month: formattedMonth),
             // ── Trials assigned to this artist ──
             asyncTrials.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -997,448 +945,74 @@ class _TrialCollectSheetState extends ConsumerState<_TrialCollectSheet> {
   }
 }
 
-class _BookingCardStack extends HookConsumerWidget {
-  final List<Booking> bookings;
-  final BookingPageSummary summary;
-  final bool isCompletedTab;
-  final int totalItems;
-  final int page;
-  final int limit;
-  final int totalPages;
-  final ValueChanged<int>? onPageChanged;
+/// Upcoming or Completed as a day-by-day agenda ([MyWorksAgenda]): the artist's work days in date order, 30 at a time ("Show more").
+/// Upcoming = today on, soonest first; Completed = [month]'s days that are over or marked completed, newest first.
+class _MyWorksTab extends HookConsumerWidget {
+  final bool completed;
+  final String month;
 
-  const _BookingCardStack({
-    required this.bookings,
-    required this.summary,
-    this.isCompletedTab = false,
-    required this.totalItems,
-    required this.page,
-    required this.limit,
-    required this.totalPages,
-    this.onPageChanged,
-  });
+  const _MyWorksTab({this.completed = false, this.month = ''});
+
+  static const _step = 30;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final crm = context.crmColors;
-    final expandedIndex = useState<int?>(null);
-    final now = DateTime.now();
+    final limit = useState(_step);
+    useEffect(() {
+      limit.value = _step;
+      return null;
+    }, [month]);
+    final expanded = useState<String?>(null);
+    final q = MyWorksQuery(view: completed ? 'completed' : 'upcoming', month: completed ? month : '', limit: limit.value);
+    final async = ref.watch(myWorksProvider(q));
 
-    if (isCompletedTab) {
-      return Column(
-        children: [
-          _SummaryStrip(summary: summary, total: totalItems),
-          Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                if (bookings.isEmpty)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32.0),
-                      child: Text('No completed works found.'),
-                    ),
-                  )
-                else ...[
-                  _SectionLabel(
-                    label: "Completed Works",
-                    icon: Icons.task_alt_rounded,
-                    color: const Color(0xFF22C55E),
-                  ),
-                  8.h,
-                  ...bookings.asMap().entries.map(
-                    (e) => _AnimatedWorkCard(
-                      booking: e.value,
-                      index: e.key,
-                      isExpanded: expandedIndex.value == e.value.id.hashCode,
-                      onTap: () {
-                        expandedIndex.value =
-                            expandedIndex.value == e.value.id.hashCode
-                            ? null
-                            : e.value.id.hashCode;
-                      },
-                      isToday: false,
-                      isPast: true,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (totalPages > 1)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: _PaginationBar(
-                page: page,
-                limit: limit,
-                totalPages: totalPages,
-                totalItems: totalItems,
-                currentItemCount: bookings.length,
-                onPrevious: page > 1 ? () => onPageChanged?.call(page - 1) : null,
-                onNext: page < totalPages ? () => onPageChanged?.call(page + 1) : null,
-              ),
-            ),
-        ],
-      );
+    // "Show more" asks again with a bigger limit: keep showing what is there meanwhile (same tab and month only).
+    final scope = '${q.view}|${q.month}';
+    final last = useRef<(String, MyWorksPage)?>(null);
+    final data = async.value;
+    if (data != null) last.value = (scope, data);
+    final shown = data ?? (last.value?.$1 == scope ? last.value!.$2 : null);
+
+    if (shown == null) {
+      if (async.hasError) {
+        return _ErrorView(error: friendlyErrorMessage(async.error!), onRetry: () => ref.invalidate(myWorksProvider(q)));
+      }
+      return const Center(child: CircularProgressIndicator());
     }
 
-    final todayBookings = bookings
-        .where(
-          (b) =>
-              b.bookingDate.year == now.year &&
-              b.bookingDate.month == now.month &&
-              b.bookingDate.day == now.day,
-        )
-        .toList();
-
-    final upcomingBookings = bookings
-        .where(
-          (b) =>
-              b.bookingDate.isAfter(DateTime(now.year, now.month, now.day)) &&
-              !(b.bookingDate.year == now.year &&
-                  b.bookingDate.month == now.month &&
-                  b.bookingDate.day == now.day),
-        )
-        .toList();
-
-    final pastBookings = bookings
-        .where(
-          (b) =>
-              b.bookingDate.isBefore(DateTime(now.year, now.month, now.day)),
-        )
-        .toList();
-
-    // With several works in a day, each card says which one is next and how far it is.
+    // With several works in a day, each row says which one is next and how far it is (one request for the rows on screen).
     // A failure (or a slow map service) just leaves the strip out — never the list.
-    final hints = ref
-        .watch(nextWorkHintsProvider(nextWorkKey([...todayBookings, ...upcomingBookings].map((b) => b.id))))
-        .value;
-    NextWorkHint? hintFor(Booking b) => hints?.byBooking[b.id];
+    final hints = completed ? null : ref.watch(nextWorkHintsProvider(nextWorkKey(shown.items.map((r) => r.booking.id)))).value;
+    final today = shown.today.isNotEmpty ? shown.today : dayKeyOf(DateTime.now());
 
-    return Column(
-      children: [
-        _SummaryStrip(summary: summary, total: totalItems),
-        Expanded(
-          child: ListView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            children: [
-              if (todayBookings.isEmpty && upcomingBookings.isEmpty && pastBookings.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32.0),
-                    child: Text('No upcoming works found.'),
-                  ),
-                ),
-
-              if (todayBookings.isNotEmpty) ...[
-                _SectionLabel(
-                  label: "Today's Work",
-                  icon: Icons.wb_sunny_rounded,
-                  color: Colors.orange,
-                ),
-                8.h,
-                ...todayBookings.asMap().entries.map(
-                  (e) => _AnimatedWorkCard(
-                    booking: e.value,
-                    index: e.key,
-                    isExpanded: expandedIndex.value == e.value.id.hashCode,
-                    onTap: () {
-                      expandedIndex.value =
-                          expandedIndex.value == e.value.id.hashCode
-                          ? null
-                          : e.value.id.hashCode;
-                    },
-                    isToday: true,
-                    nextHint: hintFor(e.value),
-                    distanceReady: hints?.distanceReady ?? true,
-                  ),
-                ),
-                20.h,
-              ],
-
-              if (upcomingBookings.isNotEmpty) ...[
-                _SectionLabel(
-                  label: 'Upcoming',
-                  icon: Icons.upcoming_rounded,
-                  color: const Color(0xFF3B82F6),
-                ),
-                8.h,
-                ...upcomingBookings.asMap().entries.map(
-                  (e) => _AnimatedWorkCard(
-                    booking: e.value,
-                    index: e.key,
-                    isExpanded: expandedIndex.value == e.value.id.hashCode,
-                    onTap: () {
-                      expandedIndex.value =
-                          expandedIndex.value == e.value.id.hashCode
-                          ? null
-                          : e.value.id.hashCode;
-                    },
-                    isToday: false,
-                    nextHint: hintFor(e.value),
-                    distanceReady: hints?.distanceReady ?? true,
-                  ),
-                ),
-                20.h,
-              ],
-
-              if (pastBookings.isNotEmpty) ...[
-                _SectionLabel(
-                  label: 'Past Works',
-                  icon: Icons.history_rounded,
-                  color: crm.textSecondary,
-                ),
-                8.h,
-                ...pastBookings.asMap().entries.map(
-                  (e) => _AnimatedWorkCard(
-                    booking: e.value,
-                    index: e.key,
-                    isExpanded: expandedIndex.value == e.value.id.hashCode,
-                    onTap: () {
-                      expandedIndex.value =
-                          expandedIndex.value == e.value.id.hashCode
-                          ? null
-                          : e.value.id.hashCode;
-                    },
-                    isToday: false,
-                    isPast: true,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (totalPages > 1)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _PaginationBar(
-              page: page,
-              limit: limit,
-              totalPages: totalPages,
-              totalItems: totalItems,
-              currentItemCount: bookings.length,
-              onPrevious: page > 1 ? () => onPageChanged?.call(page - 1) : null,
-              onNext: page < totalPages ? () => onPageChanged?.call(page + 1) : null,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _PaginationBar extends StatelessWidget {
-  final int page;
-  final int limit;
-  final int totalPages;
-  final int totalItems;
-  final int currentItemCount;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
-
-  const _PaginationBar({
-    required this.page,
-    required this.limit,
-    required this.totalPages,
-    required this.totalItems,
-    required this.currentItemCount,
-    required this.onPrevious,
-    required this.onNext,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: crm.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: crm.border),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              'Page $page of $totalPages ($totalItems total)',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: crm.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                onPressed: onPrevious,
-                icon: const Icon(Icons.chevron_left_rounded),
-                style: IconButton.styleFrom(
-                  backgroundColor: onPrevious != null ? crm.primary.withValues(alpha: 0.1) : Colors.transparent,
-                  foregroundColor: crm.primary,
-                  disabledForegroundColor: crm.textSecondary.withValues(alpha: 0.3),
-                  padding: const EdgeInsets.all(8),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                onPressed: onNext,
-                icon: const Icon(Icons.chevron_right_rounded),
-                style: IconButton.styleFrom(
-                  backgroundColor: onNext != null ? crm.primary.withValues(alpha: 0.1) : Colors.transparent,
-                  foregroundColor: crm.primary,
-                  disabledForegroundColor: crm.textSecondary.withValues(alpha: 0.3),
-                  padding: const EdgeInsets.all(8),
-                ),
-              ),
-            ],
-          ),
-        ],
+    final agenda = MyWorksAgenda(
+      page: shown,
+      completed: completed,
+      loadingMore: data == null && async.isLoading,
+      onShowMore: async.hasError ? () => ref.invalidate(myWorksProvider(q)) : () => limit.value += _step,
+      onRefresh: () => ref.refresh(myWorksProvider(q).future),
+      emptyTitle: completed ? 'No completed works' : 'No works coming up',
+      emptyMessage: completed
+          ? 'Works you finished in this month, and days that are over, show here.'
+          : 'Works assigned to you will show here, soonest first.',
+      rowBuilder: (context, row, {required isNext}) => _AnimatedWorkCard(
+        booking: row.booking,
+        index: 0,
+        isExpanded: expanded.value == row.key,
+        onTap: () => expanded.value = expanded.value == row.key ? null : row.key,
+        isToday: row.day == today,
+        isPast: completed,
+        row: row,
+        isNext: isNext,
+        // that day's place in her day (a multi-day work has one per day); a server without day hints: the work's only day
+        nextHint: hints?.forDay(row.booking.id, row.day) ?? (row.dayCount == 1 ? hints?.byBooking[row.booking.id] : null),
+        distanceReady: hints?.distanceReady ?? true,
       ),
     );
+    if (completed) return agenda;
+    // Upcoming: her emergency leave still running (how her works stand) and "Can't come?" to report one.
+    return Column(children: [const EmergencyLeaveStrip(), Expanded(child: agenda)]);
   }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Summary Strip
-// ─────────────────────────────────────────────────────────────────────────────
-class _SummaryStrip extends StatelessWidget {
-  final BookingPageSummary summary;
-  final int total;
-
-  const _SummaryStrip({required this.summary, required this.total});
-
-  @override
-  Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    return Container(
-      color: crm.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: Row(
-        children: [
-          _StripStat(
-            label: 'Total',
-            value: '$total',
-            color: crm.primary,
-            icon: Icons.assignment_rounded,
-          ),
-          const _Divider(),
-          _StripStat(
-            label: 'Done',
-            value: '${summary.completedCount}',
-            color: const Color(0xFF22C55E),
-            icon: Icons.task_alt_rounded,
-          ),
-          const _Divider(),
-          _StripStat(
-            label: 'Earnings',
-            value: '₹${summary.totalSales.toStringAsFixed(0)}',
-            color: const Color(0xFF8B5CF6),
-            icon: Icons.account_balance_wallet_rounded,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider();
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Container(height: 28, width: 1, color: context.crmColors.border),
-  );
-}
-
-class _StripStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-
-  const _StripStat({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    flex: 3,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 16, color: color),
-        6.w,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: context.crmColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Section Label
-// ─────────────────────────────────────────────────────────────────────────────
-class _SectionLabel extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  const _SectionLabel({
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, size: 14, color: color),
-      ),
-      10.w,
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          color: color,
-          letterSpacing: 0.3,
-        ),
-      ),
-    ],
-  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1456,6 +1030,13 @@ class _AnimatedWorkCard extends ConsumerWidget {
   final NextWorkHint? nextHint;
   final bool distanceReady;
 
+  /// In the My Works agenda: the day of the work this card is (its hours, "Day 2 of 3"). The day heading above carries the date, so
+  /// the card shows the time on the left instead of the initials and has no date row.
+  final MyWorkRow? row;
+
+  /// The first work coming up.
+  final bool isNext;
+
   const _AnimatedWorkCard({
     required this.booking,
     required this.index,
@@ -1465,6 +1046,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
     this.isPast = false,
     this.nextHint,
     this.distanceReady = true,
+    this.row,
+    this.isNext = false,
   });
 
   @override
@@ -1521,7 +1104,10 @@ class _AnimatedWorkCard extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      // Avatar
+                      // The time (agenda) or the initials
+                      if (row != null)
+                        _TimeBlock(row: row!, color: isPast ? crm.textSecondary : statusColor)
+                      else
                       Container(
                         width: 44,
                         height: 44,
@@ -1576,6 +1162,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if (row != null && (isNext || row!.isMultiDay || row!.autoDone)) ...[
+                              6.h,
+                              Wrap(spacing: 6, runSpacing: 4, children: [
+                                if (isNext) const _MiniTag(key: Key('myWorkNextBadge'), text: 'NEXT', color: Color(0xFFEA580C), filled: true),
+                                if (row!.isMultiDay) _MiniTag(key: const Key('myWorkDayOf'), text: 'DAY ${row!.dayIndex} OF ${row!.dayCount}', color: const Color(0xFF2563EB)),
+                                if (row!.autoDone) const _MiniTag(key: Key('myWorkAutoDone'), text: 'TIMER NOT FINISHED', color: Color(0xFFB45309)),
+                              ]),
+                            ],
                             if (booking.pocName.trim().isNotEmpty ||
                                 booking.captureStaffDetails.trim().isNotEmpty ||
                                 (booking.artistTripOtp != null &&
@@ -1872,7 +1466,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          _StatusChip(status: booking.status),
+                          _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
                           12.h,
                           Icon(
                             isExpanded
@@ -1886,8 +1480,9 @@ class _AnimatedWorkCard extends ConsumerWidget {
                     ],
                   ),
 
+                  // ── Date / Time Row (the agenda's day heading carries the date) ──
+                  if (row == null) ...[
                   14.h,
-                  // ── Date / Time Row ──────────────────────
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -1925,13 +1520,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  // ── Next work (only on a day with several works) ──
+                  ],
+                  // ── Next work (only on a day with several works; the hint is the row's own day's) ──
                   if (nextHint != null && nextHint!.isMultiWorkDay) ...[
                     10.h,
                     NextWorkStrip(
                       hint: nextHint!,
                       distanceReady: distanceReady,
-                      dayLabel: isToday ? 'today' : 'on ${_fmt(booking.serviceStart)}',
+                      dayLabel: isToday ? 'today' : 'on ${_fmt(workDayOf(row?.day ?? '') ?? booking.serviceStart)}',
                       onOpenMap: (url) => _openMapUrl(url, context),
                     ),
                   ],
@@ -3354,6 +2950,60 @@ class _AddAddonSheetState extends ConsumerState<_AddAddonSheet> {
 // ─────────────────────────────────────────────────────────────────────────────
 //  Small Reusable Widgets
 // ─────────────────────────────────────────────────────────────────────────────
+/// The agenda row's time: "6:00 AM" big, "to 10:00 AM" under it; "Time not set" when the work has none yet.
+class _TimeBlock extends StatelessWidget {
+  final MyWorkRow row;
+  final Color color;
+  const _TimeBlock({required this.row, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    final start = hhmmLabel(row.start);
+    final end = hhmmLabel(row.end);
+    final parts = start.split(' ');
+    return Container(
+      key: const Key('myWorkTime'),
+      width: 64,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: start.isEmpty
+          ? Text('Time\nnot set', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: crm.textSecondary, height: 1.2))
+          : Column(mainAxisSize: MainAxisSize.min, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: Text(parts.first, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color, height: 1.1))),
+              Text(parts.length > 1 ? parts[1] : '', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: color, letterSpacing: 0.4)),
+              if (end.isNotEmpty && end != start) ...[
+                const SizedBox(height: 3),
+                FittedBox(fit: BoxFit.scaleDown, child: Text('to $end', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: crm.textSecondary))),
+              ],
+            ]),
+    );
+  }
+}
+
+/// A small tag under the client's name ("NEXT", "DAY 2 OF 3", "TIMER NOT FINISHED").
+class _MiniTag extends StatelessWidget {
+  final String text;
+  final Color color;
+  final bool filled;
+  const _MiniTag({super.key, required this.text, required this.color, this.filled = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: filled ? color : color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: color.withValues(alpha: filled ? 1 : 0.3)),
+        ),
+        child: Text(text, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: filled ? Colors.white : color)),
+      );
+}
+
 class _StatusChip extends StatelessWidget {
   final String status;
   const _StatusChip({required this.status});

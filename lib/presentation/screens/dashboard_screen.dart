@@ -10,6 +10,9 @@ import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/core/config/sales_rules.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
+import 'package:nizan_crm/features/bookings/controllers/my_works_provider.dart';
+import 'package:nizan_crm/features/bookings/data/my_works.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/my_works_agenda.dart' show nextWorkText;
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/sales/controllers/lead_controller.dart';
@@ -2104,7 +2107,7 @@ class _TopCitiesList extends StatelessWidget {
     );
   }
 }
-class _ArtistDashboardView extends StatelessWidget {
+class _ArtistDashboardView extends ConsumerWidget {
   const _ArtistDashboardView({
     required this.isDesktop,
     required this.isTablet,
@@ -2120,30 +2123,48 @@ class _ArtistDashboardView extends StatelessWidget {
   final String? employeeName;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
     final theme = Theme.of(context);
 
     // Bookings are already filtered by employeeId from the backend provider
     final myBookings = allBookings;
 
+    // Today / next / upcoming come from My Works' list — every work day from today on, in date and time order (the newest-entered 20
+    // above can miss tomorrow's work). Until it loads (or if it fails), the old reckoning from those 20.
+    final agenda = ref.watch(myWorksProvider(const MyWorksQuery())).value;
     final now = DateTime.now();
-    final todayBookings = myBookings
-        .where(
-          (b) =>
-              b.serviceStart.year == now.year &&
-              b.serviceStart.month == now.month &&
-              b.serviceStart.day == now.day,
-        )
-        .toList();
+    final todayKey = agenda == null || agenda.today.isEmpty ? dayKeyOf(now) : agenda.today;
+    final todayRows = agenda?.items.where((r) => r.day == todayKey).toList() ?? const <MyWorkRow>[];
+    final laterRows = agenda?.items.where((r) => r.day.compareTo(todayKey) > 0).toList() ?? const <MyWorkRow>[];
+    // the next one not yet started — "else" when today's have all begun
+    final nextRow = agenda == null ? null : nextNotStarted(agenda.items, todayKey, myWorksClock());
+
+    final todayBookings = agenda != null
+        ? todayRows.map((r) => r.booking).toList()
+        : myBookings
+            .where(
+              (b) =>
+                  b.serviceStart.year == now.year &&
+                  b.serviceStart.month == now.month &&
+                  b.serviceStart.day == now.day,
+            )
+            .toList();
 
     final upcomingBookings =
         myBookings.where((b) => b.serviceStart.isAfter(now)).toList()
           ..sort((a, b) => a.serviceStart.compareTo(b.serviceStart));
 
-    final totalEarnings = myBookings
-        .where((b) => b.status.toLowerCase() == 'completed')
-        .fold<double>(0, (sum, b) => sum + b.totalPrice);
+    final next = upcomingBookings.isEmpty ? null : upcomingBookings.first;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final nextValue = agenda != null
+        ? nextRow == null
+            ? (todayRows.isEmpty ? 'None booked' : 'Nothing else booked')
+            : '${nextWorkText(MyWorksSummary(nextDay: nextRow.day, nextStart: nextRow.start), todayKey)} · ${nextRow.booking.customerName}'
+        : next == null
+            ? (todayBookings.isEmpty ? 'None booked' : 'Nothing else booked')
+            : '${DateUtils.isSameDay(next.serviceStart, now) ? 'Today' : '${next.serviceStart.day} ${months[next.serviceStart.month - 1]}'} · ${next.customerName}';
+    final upcomingCount = agenda != null ? agenda.summary.total : upcomingBookings.length;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -2190,24 +2211,13 @@ class _ArtistDashboardView extends StatelessWidget {
                           Text(
                             todayBookings.isEmpty
                                 ? 'No works today'
-                                : 'You have ${todayBookings.length} tasks',
+                                : '${todayBookings.length} work${todayBookings.length == 1 ? '' : 's'} today',
                             style: theme.textTheme.headlineSmall?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.notifications_none,
-                        color: Colors.white,
                       ),
                     ),
                   ],
@@ -2217,18 +2227,19 @@ class _ArtistDashboardView extends StatelessWidget {
                 16.h,
                 Row(
                   children: [
-                    _HeaderMiniStat(
-                      label: 'Total Collected',
-                      value: '₹${totalEarnings.toStringAsFixed(0)}',
+                    Expanded(
+                      child: _HeaderMiniStat(
+                        key: const Key('artist_home_next'),
+                        label: 'Next work',
+                        // the next one not yet started — "else" when today's have all begun
+                        value: nextValue,
+                      ),
                     ),
-                    const VerticalDivider(
-                      color: Colors.white24,
-                      indent: 8,
-                      endIndent: 8,
-                    ),
+                    16.w,
                     _HeaderMiniStat(
-                      label: 'Pending',
-                      value: '${upcomingBookings.length} Works',
+                      key: const Key('artist_home_upcoming'),
+                      label: 'Upcoming',
+                      value: '$upcomingCount work${upcomingCount == 1 ? '' : 's'}',
                     ),
                   ],
                 ),
@@ -2243,69 +2254,51 @@ class _ArtistDashboardView extends StatelessWidget {
             ),
           ),
           16.h,
-          SizedBox(
-            height: 160,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              children: [
-                _ModernStatCard(
-                  title: 'Completed',
-                  value:
-                      '${myBookings.where((b) => b.status.toLowerCase() == "completed").length}',
-                  icon: Icons.task_alt_rounded,
-                  color: Colors.green,
-                ),
-                16.w,
-                _ModernStatCard(
-                  title: 'In Progress',
-                  value:
-                      '${myBookings.where((b) => b.status.toLowerCase() == "confirmed").length}',
-                  icon: Icons.sync_rounded,
-                  color: Colors.blue,
-                ),
-                16.w,
-                _ModernStatCard(
-                  title: 'Assigned',
-                  value: '${myBookings.length}',
-                  icon: Icons.assignment_rounded,
-                  color: crm.primary,
-                ),
-                // Client review rating — from the bridal review forms this
-                // artist led. Only shown once we know their employee id.
-                if ((employeeId ?? '').isNotEmpty) ...[
-                  16.w,
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final perf = ref
-                          .watch(artistReviewPerformanceProvider(employeeId!));
-                      return perf.when(
-                        loading: () => const _ModernStatCard(
-                          title: 'Client Rating',
-                          value: '…',
+          LayoutBuilder(
+            builder: (context, c) {
+              // two across on a phone, four on a wide screen — never cut off at the edge
+              final across = c.maxWidth >= 720 ? 4 : 2;
+              final w = (c.maxWidth - 12 * (across - 1)) / across;
+              Widget sized(Widget card) => SizedBox(width: w, child: card);
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  sized(_ModernStatCard(
+                    title: 'Completed',
+                    value: '${myBookings.where((b) => b.status.toLowerCase() == "completed").length}',
+                    icon: Icons.task_alt_rounded,
+                    color: Colors.green,
+                  )),
+                  sized(_ModernStatCard(
+                    title: 'Confirmed',
+                    value: '${myBookings.where((b) => b.status.toLowerCase() == "confirmed").length}',
+                    icon: Icons.event_available_rounded,
+                    color: Colors.blue,
+                  )),
+                  sized(_ModernStatCard(
+                    title: 'Assigned',
+                    value: '${myBookings.length}',
+                    icon: Icons.assignment_rounded,
+                    color: crm.primary,
+                  )),
+                  // Client review rating — from the bridal review forms this artist led (once her employee id is known).
+                  if ((employeeId ?? '').isNotEmpty)
+                    sized(Consumer(
+                      builder: (context, ref, _) {
+                        final perf = ref.watch(artistReviewPerformanceProvider(employeeId!));
+                        final p = perf.value;
+                        return _ModernStatCard(
+                          title: p != null && p.reviewCount > 0 ? 'Rating (${p.reviewCount})' : 'Client rating',
+                          value: perf.isLoading && p == null ? '…' : p != null && p.reviewCount > 0 ? '${p.avgClientRating}★' : '—',
                           icon: Icons.star_rounded,
-                          color: Colors.amber,
-                        ),
-                        error: (_, _) => const _ModernStatCard(
-                          title: 'Client Rating',
-                          value: '—',
-                          icon: Icons.star_rounded,
-                          color: Colors.amber,
-                        ),
-                        data: (p) => _ModernStatCard(
-                          title: p.reviewCount > 0
-                              ? 'Rating (${p.reviewCount})'
-                              : 'Client Rating',
-                          value: p.reviewCount > 0 ? '${p.avgClientRating}★' : '—',
-                          icon: Icons.star_rounded,
-                          color: Colors.amber,
-                        ),
-                      );
-                    },
-                  ),
+                          color: Colors.amber.shade700,
+                        );
+                      },
+                    )),
                 ],
-              ],
-            ),
+              );
+            },
           ),
           32.h,
           Row(
@@ -2326,6 +2319,13 @@ class _ArtistDashboardView extends StatelessWidget {
           12.h,
           if (todayBookings.isEmpty)
             _buildEmptyState(context, 'Relax! No assignments for today.')
+          else if (agenda != null)
+            ...todayRows.map(
+              (r) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ArtistMiniCard(booking: r.booking, row: r),
+              ),
+            )
           else
             ...todayBookings.map(
               (b) => Padding(
@@ -2335,7 +2335,7 @@ class _ArtistDashboardView extends StatelessWidget {
             ),
           32.h,
           // ── Upcoming (next 3) ─────────────────────────────
-          if (upcomingBookings.isNotEmpty) ...[
+          if (agenda != null ? laterRows.isNotEmpty : upcomingBookings.isNotEmpty) ...[
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -2352,6 +2352,14 @@ class _ArtistDashboardView extends StatelessWidget {
               ],
             ),
             12.h,
+            if (agenda != null)
+              ...laterRows.take(3).map(
+                    (r) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ArtistMiniCard(booking: r.booking, row: r, dimmed: true),
+                    ),
+                  )
+            else
             ...upcomingBookings
                 .take(3)
                 .map(
@@ -2403,7 +2411,10 @@ class _ArtistMiniCard extends StatelessWidget {
   final Booking booking;
   final bool dimmed;
 
-  const _ArtistMiniCard({required this.booking, this.dimmed = false});
+  /// From My Works' list: the day of the work this card is (a three-day wedding's second day shows that day, not the first).
+  final MyWorkRow? row;
+
+  const _ArtistMiniCard({required this.booking, this.dimmed = false, this.row});
 
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
@@ -2587,7 +2598,7 @@ class _ArtistMiniCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    _fmtTime(booking.serviceStart),
+                    row != null ? (hhmmLabel(row!.start).isEmpty ? 'Time not set' : hhmmLabel(row!.start)) : _fmtTime(booking.serviceStart),
                     style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 14,
@@ -2608,7 +2619,7 @@ class _ArtistMiniCard extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      _fmt(booking.serviceStart),
+                      _fmt(workDayOf(row?.day ?? '') ?? booking.serviceStart),
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -2642,16 +2653,34 @@ class _ArtistQuickActions extends StatelessWidget {
             ),
             20.h,
             _QuickActionItem(
-              icon: Icons.assignment_outlined,
-              title: 'All My Works',
-              onTap: () => context.go('/works'),
+              icon: Icons.calendar_month_outlined,
+              title: 'My calendar',
+              onTap: () => context.go('/calendar'),
               color: crm.primary,
             ),
             _QuickActionItem(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'My Finance',
-              onTap: () => context.go('/finance'),
+              icon: Icons.beach_access_outlined,
+              title: 'My leave',
+              onTap: () => context.go('/hr/leave'),
+              color: Colors.teal,
+            ),
+            _QuickActionItem(
+              icon: Icons.receipt_long_outlined,
+              title: 'My payslips',
+              onTap: () => context.go('/hr/my-payslips'),
               color: Colors.green,
+            ),
+            _QuickActionItem(
+              icon: Icons.model_training_outlined,
+              title: 'My training',
+              onTap: () => context.go('/hr/my-training'),
+              color: const Color(0xFF7C3AED),
+            ),
+            _QuickActionItem(
+              icon: Icons.apps_rounded,
+              title: 'All HR services',
+              onTap: () => context.go('/hr/home'),
+              color: Colors.indigo,
             ),
           ],
         ),
@@ -2696,7 +2725,7 @@ class _HeaderMiniStat extends StatelessWidget {
   final String label;
   final String value;
 
-  const _HeaderMiniStat({required this.label, required this.value});
+  const _HeaderMiniStat({super.key, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -2715,6 +2744,8 @@ class _HeaderMiniStat extends StatelessWidget {
         4.h,
         Text(
           value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 16,
@@ -2742,65 +2773,30 @@ class _ModernStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
+    // compact: the icon beside the figure, so two fit side by side on a phone
     return Container(
-      width: 170,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            color.withValues(alpha: 0.12),
-            color.withValues(alpha: 0.02),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: crm.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 22),
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+            child: Icon(icon, color: color, size: 20),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: color,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                title,
-                style: TextStyle(
-                  color: crm.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: color)),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: crm.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
           ),
         ],
       ),

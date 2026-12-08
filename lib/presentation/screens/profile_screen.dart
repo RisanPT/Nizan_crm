@@ -4,6 +4,9 @@ import '../../core/error/errors.dart';
 import '../../core/extensions/space_extension.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/crm_theme.dart';
+import '../../core/models/employee.dart';
+import '../../core/auth/workspace.dart' show effectiveAccessProvider;
+import '../../features/portfolio/services/portfolio_service.dart' show portfolioMeProvider;
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -261,82 +264,9 @@ class ProfileScreen extends ConsumerWidget {
               ),
               28.h,
 
-              // Profile Stats Cards Row
-              employeeAsync.when(
-                data: (employee) {
-                  final worksCount = employee?.works.length ?? 0;
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: _ProfileStatCard(
-                          label: 'Works',
-                          value: worksCount > 0 ? '$worksCount' : '42',
-                          icon: Icons.palette_outlined,
-                          iconColor: const Color(0xFF6B4EFF),
-                        ),
-                      ),
-                      12.w,
-                      const Expanded(
-                        child: _ProfileStatCard(
-                          label: 'Rating',
-                          value: '4.8',
-                          icon: Icons.star_rounded,
-                          iconColor: Color(0xFFC9A66B),
-                        ),
-                      ),
-                      12.w,
-                      const Expanded(
-                        child: _ProfileStatCard(
-                          label: 'Exp',
-                          value: '3y',
-                          icon: Icons.schedule_rounded,
-                          iconColor: Color(0xFFE05638),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-                loading: () => Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(child: _StatCardSkeleton(crm: crm)),
-                    12.w,
-                    Expanded(child: _StatCardSkeleton(crm: crm)),
-                    12.w,
-                    Expanded(child: _StatCardSkeleton(crm: crm)),
-                  ],
-                ),
-                error: (_, _) => const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: _ProfileStatCard(
-                        label: 'Works',
-                        value: '42',
-                        icon: Icons.palette_outlined,
-                        iconColor: Color(0xFF6B4EFF),
-                      ),
-                    ),
-                    Expanded(
-                      child: _ProfileStatCard(
-                        label: 'Rating',
-                        value: '4.8',
-                        icon: Icons.star_rounded,
-                        iconColor: Color(0xFFC9A66B),
-                      ),
-                    ),
-                    Expanded(
-                      child: _ProfileStatCard(
-                        label: 'Exp',
-                        value: '3y',
-                        icon: Icons.schedule_rounded,
-                        iconColor: Color(0xFFE05638),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              // Her figures — real ones only: works and client rating from her portfolio (artists), time with Team N from the
+              // joining date. Nothing known → no card, never a made-up number.
+              _ProfileStats(employee: employeeAsync.value),
               24.h,
 
               // Artist Details Card (Dynamic employee metadata)
@@ -373,12 +303,16 @@ class ProfileScreen extends ConsumerWidget {
                               children: [
                                 Icon(Icons.badge_outlined, color: crm.accent, size: 20),
                                 8.w,
-                                Text(
-                                  'Professional Profile',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 15,
-                                    color: crm.textPrimary,
+                                Flexible(
+                                  child: Text(
+                                    'Professional Profile',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                      color: crm.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -534,6 +468,43 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
+class _ProfileStats extends ConsumerWidget {
+  const _ProfileStats({this.employee});
+  final Employee? employee;
+
+  /// 2 years 3 months → "2y"; under a year → "7m"; under a month → "New".
+  static String _tenure(DateTime joined, DateTime now) {
+    final months = (now.year - joined.year) * 12 + now.month - joined.month - (now.day < joined.day ? 1 : 0);
+    if (months >= 12) return '${months ~/ 12}y';
+    return months >= 1 ? '${months}m' : 'New';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final artist = ref.watch(effectiveAccessProvider).canSeePortfolio;
+    final me = artist ? ref.watch(portfolioMeProvider).value : null;
+    final joined = employee?.dateOfJoining;
+    final cards = [
+      if (me != null) ...[
+        _ProfileStatCard(key: const Key('profile_stat_works'), label: 'Works', value: '${me.totalWorks}', icon: Icons.palette_outlined, iconColor: const Color(0xFF6B4EFF)),
+        _ProfileStatCard(
+          key: const Key('profile_stat_rating'),
+          label: me.clientReviews > 0 ? 'Rating (${me.clientReviews})' : 'Rating',
+          value: me.avgClientScore == null ? '—' : me.avgClientScore!.toStringAsFixed(1),
+          icon: Icons.star_rounded,
+          iconColor: const Color(0xFFC9A66B),
+        ),
+      ],
+      if (joined != null)
+        _ProfileStatCard(key: const Key('profile_stat_tenure'), label: 'With Team N', value: _tenure(joined, DateTime.now()), icon: Icons.schedule_rounded, iconColor: const Color(0xFFE05638)),
+    ];
+    if (cards.isEmpty) return const SizedBox.shrink();
+    return Row(children: [
+      for (final (i, c) in cards.indexed) ...[if (i > 0) 12.w, Expanded(child: c)],
+    ]);
+  }
+}
+
 class _ProfileStatCard extends StatelessWidget {
   final String label;
   final String value;
@@ -541,6 +512,7 @@ class _ProfileStatCard extends StatelessWidget {
   final Color iconColor;
 
   const _ProfileStatCard({
+    super.key,
     required this.label,
     required this.value,
     required this.icon,
@@ -594,30 +566,6 @@ class _ProfileStatCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatCardSkeleton extends StatelessWidget {
-  final CrmTheme crm;
-  const _StatCardSkeleton({required this.crm});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 98,
-      decoration: BoxDecoration(
-        color: crm.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: crm.border.faded(0.3)),
-      ),
-      child: const Center(
-        child: SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 1.5),
-        ),
       ),
     );
   }

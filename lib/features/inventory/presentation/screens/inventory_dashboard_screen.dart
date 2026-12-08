@@ -11,6 +11,48 @@ import 'package:nizan_crm/features/inventory/controllers/inventory_controller.da
 import 'package:nizan_crm/features/inventory/data/inventory_product.dart';
 import 'package:nizan_crm/features/inventory/presentation/widgets/inventory_dialogs.dart';
 import 'package:nizan_crm/features/inventory/presentation/widgets/inventory_widgets.dart';
+import 'package:nizan_crm/features/inventory/utils/inventory_kit_report.dart';
+import 'package:nizan_crm/features/inventory/utils/inventory_stock_report.dart';
+
+Widget _quickActionChip(
+  CrmTheme crm,
+  String label,
+  IconData icon,
+  VoidCallback onTap, {
+  Key? key,
+}) {
+  return Padding(
+    key: key,
+    padding: const EdgeInsets.only(right: 8),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: crm.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: crm.primary.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: crm.primary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: crm.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 Widget _quickNav(
     BuildContext context, CrmTheme crm, String label, IconData icon, String route) {
@@ -118,13 +160,56 @@ class InventoryDashboardScreen extends ConsumerWidget {
                       'Studio stock at a glance · ${DateFormat('EEE, d MMM yyyy').format(now)}',
                   actionLabel: isMobile ? 'Add' : 'Add Product',
                   onAction: () => showProductDialog(context, ref),
-                  trailing: IconButton(
-                    tooltip: 'Refresh',
-                    icon: Icon(Icons.refresh_rounded, color: crm.textSecondary),
-                    onPressed: () {
-                      ref.invalidate(inventoryProductsProvider);
-                      ref.invalidate(purchasesProvider);
-                    },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PopupMenuButton<String>(
+                        key: const Key('dashboardReportsMenu'),
+                        tooltip: 'Download reports',
+                        icon: Icon(
+                          Icons.download_rounded,
+                          color: crm.primary,
+                        ),
+                        onSelected: (v) {
+                          if (v == 'stock') {
+                            exportInventoryStockReport(context, ref);
+                          } else if (v == 'kits') {
+                            exportKitAssignedReport(context, ref);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'stock',
+                            child: Row(
+                              children: [
+                                Icon(Icons.inventory_2_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('Stock Report (PDF)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'kits',
+                            child: Row(
+                              children: [
+                                Icon(Icons.work_outline, size: 18),
+                                SizedBox(width: 8),
+                                Text('Kit Assigned Report (PDF)'),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        tooltip: 'Refresh',
+                        icon: Icon(Icons.refresh_rounded, color: crm.textSecondary),
+                        onPressed: () {
+                          ref.invalidate(inventoryProductsProvider);
+                          ref.invalidate(purchasesProvider);
+                          ref.invalidate(kitAssignmentsProvider);
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 14.h,
@@ -146,6 +231,20 @@ class InventoryDashboardScreen extends ConsumerWidget {
                       _quickNav(context, crm, 'Purchases',
                           Icons.add_shopping_cart_outlined,
                           '/inventory/purchases'),
+                      _quickActionChip(
+                        crm,
+                        'Download Stock Report',
+                        Icons.download_rounded,
+                        () => exportInventoryStockReport(context, ref),
+                        key: const Key('dashboardDownloadStockReport'),
+                      ),
+                      _quickActionChip(
+                        crm,
+                        'Download Kit Assigned',
+                        Icons.assignment_turned_in_outlined,
+                        () => exportKitAssignedReport(context, ref),
+                        key: const Key('dashboardDownloadKitAssignedReport'),
+                      ),
                     ],
                   ),
                 ),

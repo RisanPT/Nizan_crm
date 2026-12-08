@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/auth/app_role.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
@@ -16,6 +17,8 @@ import 'package:nizan_crm/features/marketing/presentation/socials/post_credit_se
 import 'package:nizan_crm/features/marketing/services/footage_service.dart';
 import 'package:nizan_crm/features/marketing/services/post_credit_service.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
+import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/head_reviews_screen.dart';
 import 'package:nizan_crm/features/portfolio/presentation/portfolio_screen.dart';
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart';
@@ -77,11 +80,15 @@ class _FakePortfolio extends PortfolioService {
   _FakePortfolio() : super(Dio());
   Map<String, dynamic> meJson = _me();
   final uploads = <(String, String, int)>[];
+  final asked = <String>[];
   final peer = <(String, String, Map<String, dynamic>)>[];
   final head = <(String, String, Map<String, dynamic>)>[];
 
   @override
-  Future<PortfolioMe> me(String month) async => PortfolioMe.fromJson(meJson);
+  Future<PortfolioMe> me(String month) async {
+    asked.add(month);
+    return PortfolioMe.fromJson(meJson);
+  }
   @override
   Future<RawFiles> raw(String bookingId, String day) async => RawFiles.fromJson({
         'day': day,
@@ -106,16 +113,23 @@ class _FakePortfolio extends PortfolioService {
 
   final queries = <OthersQuery>[];
   @override
+  Future<GalleryMedia> itemMedia(String id) async => GalleryMedia.fromJson({'id': id, 'mediaType': 'video', 'fileName': '$id.mp4', 'stream': '/marketing/media/stream/T-$id'});
+
+  @override
   Future<OthersPage> others(OthersQuery q) async {
     queries.add(q);
     return _othersPage();
   }
 
+  /// More colleagues' posts for Other Artists.
+  final extraOthers = <Map<String, dynamic>>[];
+
   OthersPage _othersPage() => OthersPage.fromJson({
         'page': 1,
         'pageSize': 24,
-        'total': 1,
+        'total': 1 + extraOthers.length,
         'posts': [
+          ...extraOthers,
           {'id': 'p9', 'contentType': 'reel', 'mediaType': 'video', 'picture': '', 'permalink': '', 'publishedDay': _day(-3), 'likes': 40, 'views': 900, 'tags': ['party', 'malappuram'], 'artists': [{'id': 'e4', 'name': 'Fida'}], 'myReviews': []},
         ],
       });
@@ -211,11 +225,12 @@ class _FakeClip extends ClipPlayer {
   Widget buildView() => const ColoredBox(key: Key('fake_clip_view'), color: Colors.black);
 }
 
-Future<_FakePortfolio> _pump(WidgetTester tester, Widget child, {Size size = const Size(1440, 1800), Access? access, List<({String name, Uint8List bytes})>? photos, bool clipFails = false}) async {
+Future<_FakePortfolio> _pump(WidgetTester tester, Widget child, {Size size = const Size(1440, 1800), Access? access, List<({String name, Uint8List bytes})>? photos, bool clipFails = false, _FakePortfolio? service}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final fake = _FakePortfolio();
+  SharedPreferences.setMockInitialValues({});
+  final fake = service ?? _FakePortfolio();
   await tester.pumpWidget(ProviderScope(
     overrides: [
       portfolioServiceProvider.overrideWithValue(fake),
@@ -234,50 +249,259 @@ Future<_FakePortfolio> _pump(WidgetTester tester, Widget child, {Size size = con
   return fake;
 }
 
+// a bride's two Dropbox videos (one with its picture made, one still being made) and a work with nothing yet
+_FakePortfolio _twoVideosAndOneToAdd() => _FakePortfolio()
+  ..meJson = _me(works: [
+    {
+      'bookingId': 'b7',
+      'client': 'Ashna',
+      'services': ['Airbrush'],
+      'place': 'Wayanad',
+      'status': 'completed',
+      'days': [
+        {'day': _day(-2), 'folderName': 'x', 'state': 'uploaded', 'photosDue': false, 'files': 3, 'links': 0},
+      ],
+      'team': [],
+      'posts': [
+        {'id': 'v1', 'title': 'Makeup Final Transition', 'contentType': 'video', 'mediaType': 'video', 'picture': 'https://res.cloudinary.com/test/dbx_v1.jpg', 'permalink': 'https://www.dropbox.com/scl/fi/a/IMG_0355.MOV?rlkey=k', 'publishedDay': _day(-2), 'source': 'dropbox', 'fileName': 'IMG_0355.MOV'},
+        {'id': 'v2', 'title': 'Reel', 'contentType': 'video', 'mediaType': 'video', 'picture': '', 'permalink': 'https://www.dropbox.com/scl/fi/b/IMG_0377.MOV?rlkey=k', 'publishedDay': _day(-2), 'source': 'dropbox', 'fileName': 'IMG_0377.MOV'},
+      ],
+    },
+    {
+      'bookingId': 'b8',
+      'client': 'Aarron Zera Sebastian',
+      'services': ['Airbrush'],
+      'place': 'Wayanad',
+      'status': 'completed',
+      'days': [
+        {'day': _day(-1), 'folderName': 'x', 'state': 'waiting', 'photosDue': true, 'files': 0, 'links': 0},
+      ],
+      'team': [],
+      'posts': [],
+    },
+  ]);
+
 void main() {
   group('the portfolio', () {
-    testWidgets('My Works: her header and her works as an Instagram-style feed — the look, the place and day, views and likes', (tester) async {
+    testWidgets('All (the first view): one grid of hers and her colleagues\' — each tile only the views (as on Instagram), and what is due; her profile behind her avatar', (tester) async {
       await _pump(tester, const ArtistPortfolioScreen());
+      // Instagram's Explore: the search, the pills, the grid — nothing above it
+      expect(find.byKey(const Key('portfolio_search')), findsOneWidget);
+      expect(find.text('Search client, location, or artist…'), findsOneWidget);
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_tab_all'))).selected, isTrue);
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_tab_all'))).label, 'All (2)', reason: 'her post and her colleague\'s');
+      expect(find.byKey(const Key('portfolio_name')), findsNothing, reason: 'her profile is behind her avatar');
+      expect(find.byKey(const Key('portfolio_due_banner')), findsNothing);
+      expect(find.byKey(const Key('others_post_p9')), findsOneWidget, reason: 'her colleagues\' work in the same grid');
+      expect(find.descendant(of: find.byKey(const Key('others_post_p9')), matching: find.text('Fida')), findsNothing, reason: 'only the views on a tile, as on Instagram');
+      final tiles = tester.widgetList<FeedTile>(find.byType(FeedTile)).map((t) => t.key).toList();
+      expect(tiles, [const Key('portfolio_post_p1'), const Key('others_post_p9')], reason: 'newest first');
+      final tile = find.byKey(const Key('portfolio_post_p1'));
+      expect(tile, findsOneWidget);
+      expect(find.descendant(of: tile, matching: find.text('Amina K')), findsNothing, reason: 'no name on the tile, as on Instagram (2026-12-04)');
+      expect(tester.getSemantics(tile).label, contains('Amina K'), reason: 'a screen reader still says whose bride it was');
+      expect(find.descendant(of: tile, matching: find.text('5K')), findsOneWidget, reason: 'views');
+      expect(find.descendant(of: tile, matching: find.text('Photos due')), findsOneWidget);
+      expect(find.descendant(of: tile, matching: find.text('1.2K')), findsNothing, reason: 'no likes, as on Instagram\'s grid');
+      expect(find.descendant(of: tile, matching: find.text('Bridal Makeup')), findsNothing, reason: 'the look and the place are in the player and the work');
+      // the screen is in the dark look, its tabs pills
+      expect(tester.widget<Scaffold>(find.byKey(const Key('portfolio_screen'))).backgroundColor, Reel.ground);
+      // her avatar: her name, her handle, her figures — and the way to her reviews
+      await tester.tap(find.byKey(const Key('portfolio_profile')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('portfolio_name')), findsOneWidget);
       expect(find.text('@nihala.makeover'), findsOneWidget);
       expect(find.text('4.8★'), findsOneWidget);
-      expect(find.byKey(const Key('portfolio_due_banner')), findsOneWidget);
-      final tile = find.byKey(const Key('portfolio_work_b1'));
-      expect(tile, findsOneWidget);
-      expect(find.descendant(of: tile, matching: find.text('Bridal Makeup')), findsOneWidget);
-      expect(find.descendant(of: tile, matching: find.textContaining('Kozhikode')), findsOneWidget);
-      expect(find.descendant(of: tile, matching: find.text('1.2K')), findsOneWidget, reason: 'likes');
-      expect(find.descendant(of: tile, matching: find.text('5K')), findsOneWidget, reason: 'views');
-      expect(find.descendant(of: tile, matching: find.text('Photos due')), findsOneWidget);
-      expect(find.descendant(of: tile, matching: find.byIcon(Icons.smart_display_rounded)), findsOneWidget, reason: 'a reel');
+      await tester.tap(find.byKey(const Key('portfolio_profile_reviews')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('portfolio_profile_sheet')), findsNothing);
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_tab_reviews'))).selected, isTrue);
+      expect(find.byKey(const Key('reviews_list')), findsOneWidget);
+      // My Works: hers only
+      await tester.tap(find.byKey(const Key('portfolio_tab_works')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('portfolio_post_p1')), findsOneWidget);
+      expect(find.byKey(const Key('others_post_p9')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the month chip opens the months; the filter shows the works owing photos, or not on Instagram yet', (tester) async {
-      await _pump(tester, const ArtistPortfolioScreen());
-      await tester.tap(find.byKey(const Key('portfolio_month')));
+    testWidgets('the search finds her work by client, place or look, a colleague\'s by artist (never by its client); the bookmark shows what she saved', (tester) async {
+      final fake = _twoVideosAndOneToAdd();
+      await _pump(tester, const ArtistPortfolioScreen(), service: fake);
+      Future<void> search(String text) async {
+        await tester.enterText(find.byKey(const Key('portfolio_search')), text);
+        await tester.pumpAndSettle();
+      }
+
+      List<Key?> shown() => tester.widgetList<FeedTile>(find.byType(FeedTile)).map((t) => t.key).toList();
+      expect(shown(), [const Key('portfolio_post_v1'), const Key('portfolio_post_v2'), const Key('others_post_p9')]);
+      await search('ashna');
+      expect(shown(), [const Key('portfolio_post_v1'), const Key('portfolio_post_v2')], reason: 'her bride');
+      await search('Wayanad');
+      expect(shown(), [const Key('portfolio_post_v1'), const Key('portfolio_post_v2')], reason: 'the place');
+      await search('fida party');
+      expect(shown(), [const Key('others_post_p9')], reason: 'an artist and a look');
+      await search('rahma');
+      expect(shown(), isEmpty);
+      expect(find.byKey(const Key('portfolio_no_match')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('portfolio_search_clear')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('portfolio_months')), findsOneWidget);
-      final prev = DateTime(_today.year, _today.month - 1);
-      final prevKey = '${prev.year}-${prev.month.toString().padLeft(2, '0')}';
-      await tester.tap(find.byKey(Key('portfolio_month_$prevKey')));
+      expect(shown(), hasLength(3));
+
+      // saved: nothing yet; a long press saves one; the player's bookmark saves another
+      await tester.tap(find.byKey(const Key('portfolio_saved')));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byKey(const Key('portfolio_month')), matching: find.textContaining('${prev.year}')), findsOneWidget);
+      expect(find.byKey(const Key('portfolio_no_saved')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('portfolio_saved')));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(const Key('others_post_p9')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('portfolio_post_v2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player_save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player_close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('portfolio_saved')));
+      await tester.pumpAndSettle();
+      expect(shown(), [const Key('portfolio_post_v2'), const Key('others_post_p9')]);
+      expect((await SharedPreferences.getInstance()).getStringList('portfolio.saved'), unorderedEquals(['p9', 'v2']), reason: 'kept on the device');
+    });
+
+    testWidgets('the route\'s ?tab=works opens My Works', (tester) async {
+      await _pump(tester, const ArtistPortfolioScreen(initialTab: 3));
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_tab_works'))).selected, isTrue);
+      expect(find.byKey(const Key('others_post_p9')), findsNothing);
+      expect(find.byKey(const Key('portfolio_filter')), findsOneWidget);
+    });
+
+    testWidgets('My Works: ONE TILE PER finished video / photo / post (a bride\'s two Dropbox videos are two tiles); a work with nothing yet is a row in "Still to add", never a stand-in tile', (tester) async {
+      final fake = _twoVideosAndOneToAdd();
+      await _pump(tester, const ArtistPortfolioScreen(), service: fake);
+      for (final id in ['v1', 'v2']) {
+        final tile = find.byKey(Key('portfolio_post_$id'));
+        expect(tile, findsOneWidget, reason: id);
+        expect(find.descendant(of: tile, matching: find.text('Ashna')), findsNothing, reason: 'no name on the tile, as on Instagram (2026-12-04)');
+        expect(tester.getSemantics(tile).label, contains('Ashna'), reason: 'a screen reader still hears the bride');
+        expect(find.descendant(of: tile, matching: find.byIcon(Icons.favorite_border_rounded)), findsNothing, reason: 'no likes on a Dropbox video');
+      }
+      expect(find.descendant(of: find.byKey(const Key('portfolio_post_v1')), matching: find.byType(Image)), findsOneWidget, reason: 'the video\'s own picture');
+      expect(find.descendant(of: find.byKey(const Key('portfolio_post_v2')), matching: find.byKey(const Key('feed_no_picture'))), findsOneWidget, reason: 'its picture is still being made: a plain tile');
+      expect(find.text('Team N'), findsNothing, reason: 'no stand-in brand card');
+      expect(find.byKey(const Key('portfolio_still_to_add')), findsNothing, reason: 'behind its pill, not under the grid');
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_still_to_add_pill'))).label, 'Still to add (1)');
+      await tester.tap(find.byKey(const Key('portfolio_still_to_add_pill')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('portfolio_work_b7')), findsNothing, reason: 'a work with finished videos is not listed as still to add');
+      final row = find.byKey(const Key('portfolio_work_b8'));
+      expect(find.descendant(of: find.byKey(const Key('portfolio_still_to_add')), matching: row), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Photos due')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.textContaining('Aarron Zera Sebastian')), findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('work_detail')), findsOneWidget, reason: 'the row opens the work, to add her photos');
+    });
+
+    testWidgets('one tap plays a Dropbox video — My Works: with the bride, her month\'s videos in a row, Open the work; Other Artists: no bride, never the file\'s name, Review', (tester) async {
+      final fake = _twoVideosAndOneToAdd()
+        ..extraOthers.add({
+          'id': 'o1', 'contentType': 'video', 'mediaType': 'video', 'picture': '', 'permalink': 'https://www.dropbox.com/scl/fi/o/IMG_1.MOV?rlkey=k', 'publishedDay': _day(-3), 'likes': 0, 'views': 0, 'tags': ['bridal'], //
+          'artists': [{'id': 'e4', 'name': 'Fida'}], 'myReviews': [], 'source': 'dropbox', 'fileName': 'Rahma_bridal.MOV',
+        });
+      await _pump(tester, const ArtistPortfolioScreen(), service: fake);
+      // in All, hers and her colleagues' videos play in one row
+      await tester.tap(find.byKey(const Key('portfolio_post_v2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('player_count'))).data, '2 / 3');
+      await tester.tap(find.byKey(const Key('player_close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('portfolio_tab_works')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('portfolio_post_v2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('video_player')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('player_title'))).data, 'Reel');
+      expect(tester.widget<Text>(find.byKey(const Key('player_byline'))).data, 'Ashna');
+      expect(tester.widget<Text>(find.byKey(const Key('player_count'))).data, '2 / 2');
+      expect(fake.opened, isEmpty, reason: 'it plays inside the app');
+      await tester.tap(find.byKey(const Key('player_details')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('video_player')), findsNothing);
+      expect(find.byKey(const Key('work_detail')), findsOneWidget);
+      // inside the work, its videos play the same way
+      await tester.tap(find.byKey(const Key('work_post_v1')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('player_title'))).data, 'Makeup Final Transition');
+      await tester.tap(find.byKey(const Key('player_close')));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byKey(const Key('work_detail')))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('portfolio_tab_others')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('others_post_o1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('video_player')), findsOneWidget);
+      expect(find.byKey(const Key('player_byline')), findsNothing, reason: 'a colleague\'s bride is not hers to see');
+      expect(tester.widget<Text>(find.byKey(const Key('player_title'))).data, 'Bridal');
+      expect(find.textContaining('Rahma'), findsNothing, reason: 'nor the file\'s name, which may carry it');
+      await tester.tap(find.byKey(const Key('player_details')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('others_post_dialog')), findsOneWidget, reason: 'Review: the review of the one in front');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no month to pick — every work she has done is asked for; the filter shows the works owing photos, or not on Instagram yet', (tester) async {
+      final fake = await _pump(tester, const ArtistPortfolioScreen());
+      expect(find.byKey(const Key('portfolio_month')), findsNothing);
+      expect(fake.asked.toSet(), {'all'});
+      expect(fake.queries.every((q) => q.month.isEmpty), isTrue, reason: 'her colleagues\' too: any time');
+      expect(find.byKey(const Key('portfolio_filter')), findsNothing, reason: 'All has no filter of its own');
+      await tester.tap(find.byKey(const Key('portfolio_tab_works')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('portfolio_filter')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('works_show_unposted')));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('portfolio_work_b1')), findsNothing, reason: 'it is on Instagram');
+      expect(find.byKey(const Key('portfolio_post_p1')), findsNothing, reason: 'it is on Instagram');
       expect(find.text('Nothing to show with this filter.'), findsOneWidget);
       await tester.tap(find.byKey(const Key('works_show_clear')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('portfolio_work_b1')), findsOneWidget);
+      expect(find.byKey(const Key('portfolio_post_p1')), findsOneWidget);
+    });
+
+    testWidgets('every work, newest first (last to first) — a work of months ago too; "Still to add" only the last 60 days', (tester) async {
+      Map<String, dynamic> work(String id, int daysAgo, {bool posted = true}) => {
+            'bookingId': 'b$id',
+            'client': 'Bride $id',
+            'services': ['Bridal Makeup'],
+            'place': 'Kochi',
+            'status': 'completed',
+            'days': [
+              {'day': _day(-daysAgo), 'folderName': 'x', 'state': 'waiting', 'photosDue': false, 'files': 0, 'links': 0},
+            ],
+            'team': [],
+            'posts': [
+              if (posted) {'id': 'v$id', 'title': 'Reel', 'contentType': 'video', 'mediaType': 'video', 'picture': '', 'permalink': '', 'publishedDay': _day(-daysAgo), 'source': 'dropbox'},
+            ],
+          };
+      // the server's order may not be the grid's: the grid sorts by the work's latest day
+      final fake = _FakePortfolio()..meJson = _me(works: [work('old', 200), work('new', 2), work('mid', 45), work('late', 30, posted: false), work('ancient', 400, posted: false)]);
+      await _pump(tester, const ArtistPortfolioScreen(initialTab: 3), service: fake);
+      final tiles = tester.widgetList<FeedTile>(find.byType(FeedTile)).map((t) => t.key).toList();
+      expect(tiles, [const Key('portfolio_post_vnew'), const Key('portfolio_post_vmid'), const Key('portfolio_post_vold')]);
+      expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_still_to_add_pill'))).label, 'Still to add (1)', reason: '30 days ago counts; 400 days ago is history');
+      expect(stillToAdd(PortfolioMe.fromJson(fake.meJson)).map((w) => w.bookingId), ['blate']);
     });
 
     testWidgets('a work: finished posts, raw files with "Add photos" into the work\'s Dropbox, the reviews', (tester) async {
       final fake = await _pump(tester, const ArtistPortfolioScreen());
-      await tester.tap(find.byKey(const Key('portfolio_work_b1')));
+      await tester.tap(find.byKey(const Key('portfolio_post_p1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('work_detail')), findsOneWidget);
       expect(find.byKey(const Key('work_post_p1')), findsOneWidget);
@@ -291,7 +515,7 @@ void main() {
 
     testWidgets('an artist does not review her own work: no "Review your work" on it', (tester) async {
       await _pump(tester, const ArtistPortfolioScreen());
-      await tester.tap(find.byKey(const Key('portfolio_work_b1')));
+      await tester.tap(find.byKey(const Key('portfolio_post_p1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('work_detail')), findsOneWidget);
       expect(find.textContaining('Review your work'), findsNothing);
@@ -303,7 +527,8 @@ void main() {
       await tester.tap(find.byKey(const Key('portfolio_tab_others')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('others_post_p9')), findsOneWidget);
-      expect(find.text('Fida'), findsWidgets);
+      expect(find.descendant(of: find.byKey(const Key('others_post_p9')), matching: find.byKey(const Key('feed_byline'))), findsNothing, reason: 'never a colleague\'s bride');
+      expect(tester.getSemantics(find.byKey(const Key('others_post_p9'))).label, contains('Fida'), reason: 'her artists, read out — not written on the tile');
       // the filter: a look
       await tester.tap(find.byKey(const Key('others_filter')));
       await tester.pumpAndSettle();
@@ -384,65 +609,86 @@ void main() {
   group('raw videos and the colleagues\' filters', () {
     testWidgets('a raw video plays inside the work', (tester) async {
       await _pump(tester, const ArtistPortfolioScreen());
-      await tester.tap(find.byKey(const Key('portfolio_work_b1')));
+      await tester.tap(find.byKey(const Key('portfolio_post_p1')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('raw_clip.mp4')));
       await tester.tap(find.byKey(const Key('raw_clip.mp4')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('raw_video_viewer')), findsOneWidget);
+      expect(find.byKey(const Key('video_player')), findsOneWidget);
       expect(find.byKey(const Key('fake_clip_view')), findsOneWidget);
-      expect(find.byTooltip('Pause'), findsOneWidget, reason: 'it starts playing');
-      await tester.tap(find.byKey(const Key('raw_video_play')));
+      expect(find.byKey(const Key('player_big_play')), findsNothing, reason: 'it starts playing');
+      expect(find.text('Raw footage'), findsOneWidget, reason: 'where it was opened from');
+      await tester.tap(find.byKey(const Key('player_surface')));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Play'), findsOneWidget);
+      expect(find.byKey(const Key('player_big_play')), findsOneWidget, reason: 'a tap pauses it');
     });
 
     testWidgets('a video that cannot play here says why and opens in Dropbox instead', (tester) async {
       final fake = await _pump(tester, const ArtistPortfolioScreen(), clipFails: true);
-      await tester.tap(find.byKey(const Key('portfolio_work_b1')));
+      await tester.tap(find.byKey(const Key('portfolio_post_p1')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('raw_clip.mp4')));
       await tester.tap(find.byKey(const Key('raw_clip.mp4')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('raw_video_failed')), findsOneWidget);
+      expect(find.byKey(const Key('player_failed')), findsOneWidget);
       expect(find.textContaining('format'), findsOneWidget, reason: 'the plain reason, never the raw error');
-      await tester.tap(find.byKey(const Key('raw_video_open_outside')));
+      await tester.tap(find.byKey(const Key('player_failed_open')));
       await tester.pumpAndSettle();
       expect(fake.opened.single.toString(), 'https://dl.dropboxusercontent.com/temp/clip.mp4');
     });
 
-    testWidgets('Other Artists: filter by district and month — only the ones with posts are offered', (tester) async {
+    testWidgets('Other Artists: filter by district (no month) — only the ones with posts are offered', (tester) async {
       final fake = await _pump(tester, const ArtistPortfolioScreen(initialTab: 1));
       await tester.tap(find.byKey(const Key('others_filter')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('others_look_party')), findsOneWidget);
       expect(find.byKey(const Key('others_look_bridal')), findsNothing, reason: 'no bridal posts yet');
-      await tester.tap(find.byKey(const Key('others_district_malappuram')));
+      expect(find.byKey(const Key('others_month_2026-11')), findsNothing, reason: 'no month filter: every work, newest first');
+      await tester.tap(find.byKey(const Key('others_look_party')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('others_month_2026-11')));
+      await tester.tap(find.byKey(const Key('others_district_malappuram')));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       expect(fake.queries.last.district, 'malappuram');
-      expect(fake.queries.last.month, '2026-11');
+      expect(fake.queries.last.look, 'party');
+      expect(fake.queries.last.month, '');
       expect(fake.queries.last.page, 1);
-      expect(find.text('Nov 2026'), findsOneWidget);
       await tester.tap(find.byKey(const Key('others_district_clear')));
       await tester.pumpAndSettle();
       expect(fake.queries.last.district, '');
-      expect(fake.queries.last.month, '2026-11', reason: 'the other filters stay');
+      expect(fake.queries.last.look, 'party', reason: 'the other filters stay');
     });
   });
 
   group('the layout', () {
+    testWidgets('no overflow at 390 px: two video tiles and the "Still to add" list', (tester) async {
+      await _pump(tester, const ArtistPortfolioScreen(), size: const Size(390, 900), service: _twoVideosAndOneToAdd());
+      await tester.ensureVisible(find.byKey(const Key('portfolio_still_to_add_pill')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('portfolio_still_to_add_pill')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('portfolio_work_b8')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
     for (final size in const [Size(390, 900), Size(1024, 1300), Size(1440, 1800)]) {
-      testWidgets('no overflow at ${size.width.toInt()} px: the three tabs and a work', (tester) async {
+      testWidgets('no overflow at ${size.width.toInt()} px: every view, the profile and a work', (tester) async {
         await _pump(tester, const ArtistPortfolioScreen(), size: size);
-        for (final tab in ['portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_works']) {
+        for (final tab in ['portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_all', 'portfolio_tab_works']) {
+          await tester.ensureVisible(find.byKey(Key(tab)));
+          await tester.pumpAndSettle();
           await tester.tap(find.byKey(Key(tab)));
           await tester.pumpAndSettle();
+          expect(tester.widget<ReelPill>(find.byKey(Key(tab))).selected, isTrue, reason: tab);
         }
-        await tester.tap(find.byKey(const Key('portfolio_work_b1')));
+        await tester.tap(find.byKey(const Key('portfolio_profile')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('portfolio_name')), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('portfolio_post_p1')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('work_detail')), findsOneWidget);
         expect(tester.takeException(), isNull);

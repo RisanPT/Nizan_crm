@@ -69,6 +69,10 @@ class FinanceToolbar extends StatefulWidget {
   /// The sort choices (key → label); the default is newest / oldest / highest / lowest amount.
   final Map<String, String> sortLabels;
 
+  /// One row for a phone: the search, then Filters and Sort as icons (a dot when on) — no page size (the list pages itself
+  /// with Next / Previous at its default size).
+  final bool compact;
+
   const FinanceToolbar({
     super.key,
     required this.search,
@@ -81,6 +85,7 @@ class FinanceToolbar extends StatefulWidget {
     required this.limit,
     required this.onLimit,
     this.sortLabels = kListSortLabels,
+    this.compact = false,
   });
 
   @override
@@ -183,6 +188,38 @@ class _FinanceToolbarState extends State<FinanceToolbar> {
       ),
     );
 
+    if (widget.compact) {
+      final c = context.crmColors;
+      final sorted = widget.sort != widget.sortLabels.keys.first;
+      ButtonStyle iconStyle(bool on) => IconButton.styleFrom(
+            backgroundColor: on ? c.primary.withValues(alpha: 0.1) : c.surface,
+            foregroundColor: on ? c.primary : c.textPrimary,
+            side: BorderSide(color: on ? c.primary.withValues(alpha: 0.35) : c.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            fixedSize: const Size(46, 46),
+          );
+      return Row(children: [
+        Expanded(child: search),
+        const SizedBox(width: 8),
+        Badge(
+          isLabelVisible: widget.advancedCount > 0,
+          label: Text('${widget.advancedCount}'),
+          child: IconButton(key: const Key('filtersButton'), tooltip: 'Filters', style: iconStyle(widget.advancedCount > 0), onPressed: widget.onFilters, icon: const Icon(Icons.tune_rounded, size: 20)),
+        ),
+        const SizedBox(width: 6),
+        PopupMenuButton<String>(
+          key: const Key('sortMenu'),
+          tooltip: 'Sort: ${widget.sortLabels[widget.sort] ?? ''}',
+          initialValue: widget.sort,
+          onSelected: widget.onSort,
+          itemBuilder: (_) => [
+            for (final e in widget.sortLabels.entries) CheckedPopupMenuItem(value: e.key, checked: widget.sort == e.key, child: Text(e.value)),
+          ],
+          child: IgnorePointer(child: IconButton(style: iconStyle(sorted), onPressed: () {}, icon: const Icon(Icons.swap_vert_rounded, size: 21))),
+        ),
+      ]);
+    }
+
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -243,7 +280,10 @@ class FinanceStatusChips extends StatelessWidget {
   final Set<String> selected;
   final ValueChanged<Set<String>> onChanged;
 
-  const FinanceStatusChips({super.key, required this.summary, required this.selected, required this.onChanged});
+  /// One row that slides sideways (a phone), in soft pills, instead of wrapping onto a second line.
+  final bool scroll;
+
+  const FinanceStatusChips({super.key, required this.summary, required this.selected, required this.onChanged, this.scroll = false});
 
   @override
   Widget build(BuildContext context) {
@@ -254,6 +294,30 @@ class FinanceStatusChips extends StatelessWidget {
     }
 
     final current = selected.length == 1 ? selected.first : 'all';
+    if (scroll) {
+      final c = context.crmColors;
+      return SingleChildScrollView(
+        key: const Key('statusChipsRow'),
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final (i, s) in const ['all', 'pending', 'verified', 'rejected'].indexed) ...[
+            if (i > 0) const SizedBox(width: 6),
+            ChoiceChip(
+              key: Key('status_$s'),
+              selected: current == s,
+              showCheckmark: false,
+              label: Text(text(s)),
+              labelStyle: TextStyle(fontSize: 13, fontWeight: current == s ? FontWeight.w700 : FontWeight.w500, color: current == s ? Colors.white : c.textPrimary),
+              color: WidgetStatePropertyAll(current == s ? c.primary : c.surface),
+              side: BorderSide(color: current == s ? c.primary : c.border),
+              shape: const StadiumBorder(),
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => onChanged(s == 'all' ? <String>{} : {s}),
+            ),
+          ],
+        ]),
+      );
+    }
     return Wrap(
       spacing: 8,
       runSpacing: 6,

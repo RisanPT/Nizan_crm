@@ -6,8 +6,13 @@ import 'package:intl/intl.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
+import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show galleryPlayItem, playGalleryVideos, showGalleryWork;
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
 import 'package:nizan_crm/features/portfolio/presentation/review_form_sheet.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
+import 'package:nizan_crm/features/portfolio/presentation/rejection_widgets.dart';
+import 'package:nizan_crm/features/portfolio/presentation/tile_preview.dart' show PortfolioAutoplayToggle, portfolioAutoplayProvider, savedWorksProvider;
+import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart';
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
 
@@ -21,81 +26,290 @@ String _shortDay(String day) {
 
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// 'YYYY-MM' → "Nov 2026".
-String _monthLabel(String month) {
-  final d = DateTime.tryParse('$month-01');
-  return d == null ? month : DateFormat('MMM yyyy').format(d);
+/// How far back "Still to add" looks: her works of the last [kStillToAddDays] days with no finished photo or video yet (older ones
+/// are history, not a to-do — the portfolio itself shows every work).
+const kStillToAddDays = 60;
+
+/// Her works still to add: no finished photo or video yet (one kept out as Rejected does not count), worked in the last
+/// [kStillToAddDays] days (by the server's IST today).
+List<PortfolioWork> stillToAdd(PortfolioMe? me) {
+  if (me == null) return const [];
+  final today = DateTime.tryParse(me.today) ?? DateTime.now();
+  final d = today.subtract(const Duration(days: kStillToAddDays));
+  final since = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  return [for (final w in me.works) if (!w.posts.any((p) => !p.rejected) && w.lastDay.compareTo(since) >= 0) w];
 }
 
-/// The artist's portfolio (route /portfolio), laid out like an Instagram profile: My Works (every work she did as a feed — finished on
-/// Instagram, raw in Dropbox, the client's review), Other Artists (colleagues' finished work, never the client) and Reviews (the
-/// clients' and the Artist Head's).
-class ArtistPortfolioScreen extends ConsumerStatefulWidget {
+/// Her works rejected by the Artist Head and not yet accepted again (rejected — to do — first, then the ones she sent again).
+List<PortfolioWork> rejectedWorks(PortfolioMe? me) {
+  final open = [for (final w in me?.works ?? const <PortfolioWork>[]) if (w.rejection?.open ?? false) w];
+  return [...open.where((w) => w.rejection!.rejected), ...open.where((w) => w.rejection!.resubmitted)];
+}
+
+/// What the portfolio shows: everything (all her works and her colleagues', newest first — no month to pick), only hers, only
+/// theirs, or her reviews.
+enum PortfolioView { all, mine, others, reviews }
+
+/// The artist's portfolio (route /portfolio), laid out like Instagram's Explore: a search bar (a client, a place, an artist) with her
+/// saved works and her profile beside it, a row of pills — All · My Works · Other Artists — and one full grid of tall tiles, newest
+/// first, three across. Her own work shows its bride; a colleague's shows only the artists, never the client. Her works still missing their
+/// photos sit behind the amber "Still to add" pill, her reviews behind Reviews, her name and figures behind her avatar.
+class ArtistPortfolioScreen extends StatelessWidget {
   const ArtistPortfolioScreen({super.key, this.initialTab = 0});
+
+  /// 0 = All, 1 = Other Artists, 2 = Reviews, 3 = My Works (the route's ?tab=others|reviews|works).
+  final int initialTab;
+
+  @override
+  Widget build(BuildContext context) => _Portfolio(initialTab: initialTab);
+}
+
+class _Portfolio extends ConsumerStatefulWidget {
+  const _Portfolio({required this.initialTab});
   final int initialTab;
   @override
-  ConsumerState<ArtistPortfolioScreen> createState() => _PortfolioScreenState();
+  ConsumerState<_Portfolio> createState() => _PortfolioState();
 }
 
-class _PortfolioScreenState extends ConsumerState<ArtistPortfolioScreen> with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 3, vsync: this, initialIndex: widget.initialTab.clamp(0, 2))..addListener(_tabMoved);
+class _PortfolioState extends ConsumerState<_Portfolio> {
+  late var _view = switch (widget.initialTab) {
+    1 => PortfolioView.others,
+    2 => PortfolioView.reviews,
+    3 => PortfolioView.mine,
+    _ => PortfolioView.all,
+  };
+  final _search = TextEditingController();
 
-  void _tabMoved() {
-    if (!_tabs.indexIsChanging && mounted) setState(() {});
+  /// Only the works she saved (the bookmark).
+  var _savedOnly = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(_searched);
+  }
+
+  void _searched() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _tabs.removeListener(_tabMoved);
-    _tabs.dispose();
+    _search.removeListener(_searched);
+    _search.dispose();
     super.dispose();
   }
 
+  void _go(PortfolioView v) => setState(() => _view = v);
+
   @override
   Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    final me = ref.watch(portfolioMeProvider);
+    final me = ref.watch(portfolioMeProvider).value;
+    // All's count: her finished works and her colleagues' posts, all of them
+    final theirs = ref.watch(othersProvider(const OthersQuery())).value;
+    final all = me == null || theirs == null ? null : me.works.fold<int>(0, (n, w) => n + w.posts.length) + theirs.total;
     return Scaffold(
       key: const Key('portfolio_screen'),
-      backgroundColor: crm.background,
-      // a readable width on a wide screen
+      backgroundColor: Reel.ground,
+      // Instagram's width on a wide screen
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: NestedScrollView(
-            headerSliverBuilder: (context, _) => [
-              SliverToBoxAdapter(
-                child: me.when(
-                  loading: () => const Padding(padding: EdgeInsets.all(24), child: LinearProgressIndicator(minHeight: 2)),
-                  error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: AppErrorView(error: e, onRetry: () => ref.invalidate(portfolioMeProvider))),
-                  data: (m) => _Header(me: m, onFilter: _tabs.index == 2 ? null : () => showPortfolioFilters(context, tab: _tabs.index)),
+          constraints: const BoxConstraints(maxWidth: 935),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 6, 10),
+              child: Row(children: [
+                Expanded(child: _searchBar()),
+                const SizedBox(width: 2),
+                IconButton(
+                  key: const Key('portfolio_saved'),
+                  tooltip: _savedOnly ? 'Show everything' : 'Saved works',
+                  isSelected: _savedOnly,
+                  color: Reel.soft,
+                  onPressed: () => setState(() => _savedOnly = !_savedOnly),
+                  icon: const Icon(Icons.bookmark_border_rounded),
+                  selectedIcon: const Icon(Icons.bookmark_rounded),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TabBar(
-                    controller: _tabs,
-                    isScrollable: false,
-                    // the three tabs fit a phone (375 px) without cutting "Other Artists"
-                    labelPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width < 420 ? 2 : 16),
-                    labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: MediaQuery.sizeOf(context).width < 420 ? 14 : 15),
-                    unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: MediaQuery.sizeOf(context).width < 420 ? 14 : 15),
-                    indicatorSize: TabBarIndicatorSize.label,
-                    indicatorWeight: 3,
-                    dividerColor: crm.border,
-                    tabs: const [Tab(key: Key('portfolio_tab_works'), text: 'My Works'), Tab(key: Key('portfolio_tab_others'), text: 'Other Artists'), Tab(key: Key('portfolio_tab_reviews'), text: 'Reviews')],
+                Tooltip(
+                  message: 'Your profile',
+                  child: InkWell(
+                    key: const Key('portfolio_profile'),
+                    customBorder: const CircleBorder(),
+                    onTap: () => _showProfile(context),
+                    child: Padding(padding: const EdgeInsets.all(4), child: ReelAvatar(photo: me?.photo ?? '', name: me?.name ?? '', size: 34)),
                   ),
                 ),
-              ),
-            ],
-            body: TabBarView(controller: _tabs, children: const [_MyWorksTab(), _OthersTab(), _ReviewsTab()]),
-          ),
+              ]),
+            ),
+            _pills(context, me, all),
+            Expanded(
+              child: _view == PortfolioView.reviews
+                  ? const _ReviewsTab()
+                  : _Feed(view: _view, search: _search.text, savedOnly: _savedOnly, onMoreOthers: () => _go(PortfolioView.others)),
+            ),
+          ]),
         ),
       ),
     );
   }
+
+  /// Instagram's search: her own works by client, place, service or team; her colleagues' by artist or look (never their client).
+  Widget _searchBar() => Container(
+        height: 40,
+        padding: const EdgeInsets.only(left: 12),
+        decoration: BoxDecoration(color: Reel.pill, borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          const Icon(Icons.search_rounded, size: 20, color: Reel.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: const Key('portfolio_search'),
+              controller: _search,
+              style: const TextStyle(color: Reel.ink, fontSize: 14),
+              cursorColor: context.crmColors.primary,
+              textInputAction: TextInputAction.search,
+              // no box of its own: the pill is the field (the theme's borders would draw one inside it)
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                hintText: 'Search client, location, or artist…',
+                hintStyle: TextStyle(color: Reel.muted, fontSize: 14),
+              ),
+            ),
+          ),
+          if (_search.text.isNotEmpty)
+            IconButton(
+              key: const Key('portfolio_search_clear'),
+              tooltip: 'Clear',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: Reel.soft,
+              onPressed: _search.clear,
+              icon: const Icon(Icons.close_rounded),
+            )
+          else
+            const SizedBox(width: 12),
+        ]),
+      );
+
+  /// The pills under the search: what shows (All · My Works · Other Artists · Reviews) and, for it, the works still to add, the
+  /// filters on and Autoplay. One row — it scrolls sideways on a phone.
+  Widget _pills(BuildContext context, PortfolioMe? me, int? all) {
+    final show = ref.watch(myWorksShowProvider);
+    final q = ref.watch(othersQueryProvider);
+    void setQ(OthersQuery next) => ref.read(othersQueryProvider.notifier).state = next;
+    final artistName = _view != PortfolioView.others || q.artist.isEmpty
+        ? ''
+        : (ref.watch(portfolioArtistsProvider).value ?? const <PortfolioArtist>[]).where((a) => a.id == q.artist).map((a) => a.name).firstOrNull ?? 'One artist';
+    final toAdd = stillToAdd(me).length;
+    final rejected = rejectedWorks(me);
+    final toRedo = rejected.where((w) => w.rejection!.rejected).length;
+    final hers = _view == PortfolioView.all || _view == PortfolioView.mine;
+    Widget view(PortfolioView v, String key, String label) => Semantics(
+          selected: _view == v,
+          child: ReelPill(key: Key(key), label: label, selected: _view == v, onTap: () => _go(v)),
+        );
+    final pills = [
+      view(PortfolioView.all, 'portfolio_tab_all', all == null ? 'All' : 'All ($all)'),
+      view(PortfolioView.mine, 'portfolio_tab_works', 'My Works'),
+      view(PortfolioView.others, 'portfolio_tab_others', 'Other Artists'),
+      if (hers && toAdd > 0)
+        ReelPill(
+          key: const Key('portfolio_still_to_add_pill'),
+          label: 'Still to add ($toAdd)',
+          tone: Reel.amberInk,
+          fill: Reel.amberWash,
+          dot: Reel.amber,
+          tooltip: 'Your works of the last $kStillToAddDays days with no finished photo or video yet',
+          onTap: () => _showStillToAdd(context),
+        ),
+      // rejected by the Artist Head: to redo (red) — or, once she sent them all again, waiting for the check
+      if (hers && rejected.isNotEmpty)
+        ReelPill(
+          key: const Key('portfolio_rejected_pill'),
+          label: toRedo > 0 ? 'Rejected ($toRedo)' : 'Sent again (${rejected.length})',
+          tone: toRedo > 0 ? Reel.redInk : Reel.amberInk,
+          fill: toRedo > 0 ? Reel.redWash : Reel.amberWash,
+          dot: toRedo > 0 ? Reel.red : Reel.amber,
+          tooltip: 'Works the Artist Head rejected — out of the portfolio until they are accepted',
+          onTap: () => _showRejected(context),
+        ),
+      if (_view == PortfolioView.mine) ...[
+        ReelPill(key: const Key('portfolio_filter'), icon: Icons.tune_rounded, label: 'Filter', onTap: () => showPortfolioFilters(context, tab: 0)),
+        if (show != 'all')
+          ReelPill(
+            key: const Key('works_show_clear'),
+            label: show == 'due' ? 'Photos due' : 'Not on Instagram yet',
+            trailing: Icons.close_rounded,
+            onTap: () => ref.read(myWorksShowProvider.notifier).state = 'all',
+          ),
+      ],
+      if (_view == PortfolioView.others) ...[
+        ReelPill(key: const Key('others_filter'), icon: Icons.tune_rounded, label: q.filtered ? 'Filter' : 'All artists · every look', onTap: () => showPortfolioFilters(context, tab: 1)),
+        if (q.artist.isNotEmpty) ReelPill(key: const Key('others_artist_clear'), label: artistName, trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(artist: ''))),
+        if (q.look.isNotEmpty) ReelPill(key: const Key('others_look_clear'), label: _cap(q.look), trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(look: ''))),
+        if (q.district.isNotEmpty) ReelPill(key: const Key('others_district_clear'), label: _cap(q.district), trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(district: ''))),
+      ],
+      view(PortfolioView.reviews, 'portfolio_tab_reviews', 'Reviews'),
+      if (_view != PortfolioView.reviews) const PortfolioAutoplayToggle(),
+    ];
+    return SingleChildScrollView(
+      key: const Key('portfolio_pills'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Row(children: [
+        for (final (i, p) in pills.indexed) ...[if (i > 0) const SizedBox(width: 6), p],
+      ]),
+    );
+  }
+
+  /// Her profile, from her avatar: name, Instagram handle (she can change it), her figures, and the way to her works and reviews.
+  Future<void> _showProfile(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (c) => Consumer(
+          builder: (c, ref, _) => ref.watch(portfolioMeProvider).when(
+                loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+                error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: AppErrorView(error: e, onRetry: () => ref.invalidate(portfolioMeProvider))),
+                data: (m) => SingleChildScrollView(
+                  key: const Key('portfolio_profile_sheet'),
+                  padding: const EdgeInsets.only(bottom: 20),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _Header(me: m),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(spacing: 8, runSpacing: 8, children: [
+                        ReelPill(
+                          key: const Key('portfolio_profile_works'),
+                          icon: Icons.grid_on_rounded,
+                          label: 'My works',
+                          onTap: () {
+                            Navigator.pop(c);
+                            _go(PortfolioView.mine);
+                          },
+                        ),
+                        ReelPill(
+                          key: const Key('portfolio_profile_reviews'),
+                          icon: Icons.star_outline_rounded,
+                          label: 'My reviews',
+                          onTap: () {
+                            Navigator.pop(c);
+                            _go(PortfolioView.reviews);
+                          },
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+        ),
+      );
 }
 
 /// The filters of the tab on show: My Works (all / photos due / not on Instagram yet), Other Artists (the artist, the look).
@@ -122,7 +336,8 @@ Future<void> showPortfolioFilters(BuildContext context, {required int tab}) => s
         }
         final q = ref.watch(othersQueryProvider);
         final artists = ref.watch(portfolioArtistsProvider).value ?? const [];
-        // what has posts (the server's GET /artist-portfolio/filters); until it answers, every look and no district or month
+        // what has posts (the server's GET /artist-portfolio/filters); until it answers, every look and no district — no month: the
+        // portfolio shows every work, newest first
         final facets = ref.watch(portfolioFiltersProvider).value;
         final looks = facets == null || facets.looks.isEmpty ? [for (final l in kLooks) (value: l, posts: 0)] : facets.looks;
         void set(OthersQuery next) => ref.read(othersQueryProvider.notifier).state = next;
@@ -150,14 +365,6 @@ Future<void> showPortfolioFilters(BuildContext context, {required int tab}) => s
                   ChoiceChip(key: Key('others_district_${d.value}'), label: Text('${_cap(d.value)}${count(d.posts)}'), selected: q.district == d.value, onSelected: (_) => set(q.copyWith(district: d.value))),
               ]),
             ],
-            if (facets != null && facets.months.isNotEmpty) ...[
-              title('Month'),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                ChoiceChip(key: const Key('others_month_all'), label: const Text('Any time'), selected: q.month.isEmpty, onSelected: (_) => set(q.copyWith(month: ''))),
-                for (final m in facets.months)
-                  ChoiceChip(key: Key('others_month_${m.value}'), label: Text('${_monthLabel(m.value)}${count(m.posts)}'), selected: q.month == m.value, onSelected: (_) => set(q.copyWith(month: m.value))),
-              ]),
-            ],
             const SizedBox(height: 8),
             Text('Colleagues\' work never shows who the client was.', style: TextStyle(fontSize: 11.5, color: crm.textSecondary)),
           ]),
@@ -166,9 +373,8 @@ Future<void> showPortfolioFilters(BuildContext context, {required int tab}) => s
     );
 
 class _Header extends ConsumerWidget {
-  const _Header({required this.me, this.onFilter});
+  const _Header({required this.me});
   final PortfolioMe me;
-  final VoidCallback? onFilter;
 
   Future<void> _editHandle(BuildContext context, WidgetRef ref) async {
     final ctrl = TextEditingController(text: me.instagram.isEmpty ? '' : '@${me.instagram}');
@@ -214,22 +420,14 @@ class _Header extends ConsumerWidget {
       ('Posts', '${me.totalPosts}'),
       ('Client rating', me.avgClientScore == null ? '—' : '${me.avgClientScore!.toStringAsFixed(1)}★'),
     ];
-    final card = BoxDecoration(color: crm.surface, borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 3))]);
+    final card = BoxDecoration(color: crm.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: crm.border));
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Wrap(spacing: 28, runSpacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 3))]),
-                child: CircleAvatar(
-                  radius: narrow ? 30 : 40,
-                  backgroundColor: crm.surface,
-                  backgroundImage: me.photo.isEmpty ? null : NetworkImage(me.photo),
-                  child: me.photo.isEmpty ? Text(me.name.isEmpty ? '?' : me.name[0].toUpperCase(), style: TextStyle(fontSize: narrow ? 24 : 30, fontWeight: FontWeight.w800, color: crm.primary)) : null,
-                ),
-              ),
+              ReelAvatar(photo: me.photo, name: me.name, size: narrow ? 64 : 84),
               const SizedBox(width: 16),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: narrow ? MediaQuery.sizeOf(context).width - 170 : 320),
@@ -259,251 +457,388 @@ class _Header extends ConsumerWidget {
             ]),
           ]),
         ),
-        if (onFilter != null)
-          Container(
-            decoration: BoxDecoration(color: crm.surface, shape: BoxShape.circle, boxShadow: card.boxShadow),
-            child: IconButton(key: const Key('portfolio_filter'), tooltip: 'Filter', onPressed: onFilter, icon: Icon(Icons.tune_rounded, color: crm.textPrimary)),
-          ),
       ]),
     );
   }
 }
 
-/// A rounded chip-button (the month picker; an active filter with ✕).
-class _Pill extends StatelessWidget {
-  const _Pill({super.key, required this.label, this.icon, this.trailing, this.onTap});
-  final String label;
-  final IconData? icon, trailing;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    return Material(
-      color: crm.surface,
-      shape: const StadiumBorder(),
-      elevation: 0,
-      shadowColor: Colors.black12,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(icon == null ? 14 : 8, 6, 12, 6),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[
-              CircleAvatar(radius: 17, backgroundColor: crm.background, child: Icon(icon, size: 18, color: crm.textPrimary)),
-              const SizedBox(width: 10),
-            ],
-            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
-            if (trailing != null) ...[const SizedBox(width: 6), Icon(trailing, size: 20)],
-          ]),
-        ),
-      ),
-    );
-  }
-}
+// ── The grid ────────────────────────────────────────────────────────────────
 
-// ── My Works ────────────────────────────────────────────────────────────────
-
-class _MyWorksTab extends ConsumerWidget {
-  const _MyWorksTab();
-
-  Future<void> _pickMonth(BuildContext context, WidgetRef ref) async {
-    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
-    final current = ref.read(portfolioMonthProvider);
-    final months = [for (var i = 0; i < 24; i++) DateTime(now.year, now.month - i)];
-    final picked = await showModalBottomSheet<String>(
+/// Her works still to add (the last [kStillToAddDays] days, no finished photo or video yet), in a sheet — it follows them: a work
+/// that gets its photos leaves it.
+Future<void> _showStillToAdd(BuildContext context) => showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (c) => ListView(key: const Key('portfolio_months'), shrinkWrap: true, children: [
-        for (final d in months)
-          Builder(builder: (c) {
-            final key = '${d.year}-${d.month.toString().padLeft(2, '0')}';
-            return ListTile(
-              key: Key('portfolio_month_$key'),
-              title: Text(DateFormat('MMMM yyyy').format(d), style: TextStyle(fontWeight: key == current ? FontWeight.w800 : FontWeight.w500)),
-              trailing: key == current ? Icon(Icons.check_rounded, color: c.crmColors.primary) : null,
-              onTap: () => Navigator.pop(c, key),
-            );
-          }),
-      ]),
+      isScrollControlled: true,
+      builder: (c) => Consumer(builder: (c, ref, _) {
+        final works = stillToAdd(ref.watch(portfolioMeProvider).value);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: works.isEmpty ? Text('Every work of the last $kStillToAddDays days has its photos.', style: TextStyle(color: c.crmColors.textSecondary)) : _StillToAdd(works: works),
+        );
+      }),
     );
-    if (picked != null) ref.read(portfolioMonthProvider.notifier).state = picked;
-  }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final crm = context.crmColors;
-    final month = ref.watch(portfolioMonthProvider);
-    final show = ref.watch(myWorksShowProvider);
-    final me = ref.watch(portfolioMeProvider);
-    final opener = ref.read(portfolioLinkOpenerProvider);
-    return RefreshIndicator(
-      onRefresh: () async => refreshPortfolioScreens(ref),
-      child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 28), children: [
-        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          _Pill(key: const Key('portfolio_month'), icon: Icons.calendar_month_outlined, trailing: Icons.keyboard_arrow_down_rounded, label: DateFormat('MMMM yyyy').format(DateTime.parse('$month-01')), onTap: () => _pickMonth(context, ref)),
-          if (show != 'all')
-            _Pill(key: const Key('works_show_clear'), label: show == 'due' ? 'Photos due' : 'Not on Instagram yet', trailing: Icons.close_rounded, onTap: () => ref.read(myWorksShowProvider.notifier).state = 'all'),
-        ]),
-        const SizedBox(height: 16),
-        ...me.when(
-          loading: () => [const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))],
-          error: (e, _) => [AppErrorView(error: e, onRetry: () => ref.invalidate(portfolioMeProvider))],
-          data: (m) {
-            final due = m.works.where((w) => w.photosDue).toList();
-            final works = m.works.where((w) => show == 'due' ? w.photosDue : show == 'unposted' ? w.posts.isEmpty : true).toList();
-            return [
-              if (due.isNotEmpty && show == 'all')
-                Container(
-                  key: const Key('portfolio_due_banner'),
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: crm.warning.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: crm.warning.withValues(alpha: 0.5))),
-                  child: Row(children: [
-                    Icon(Icons.photo_camera_outlined, color: crm.warning),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text('Photos and videos due for ${due.map((w) => w.client).take(3).join(', ')}${due.length > 3 ? ' and ${due.length - 3} more' : ''} — open the work and add them.', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
-                  ]),
-                ),
-              if (works.isEmpty)
-                Padding(padding: const EdgeInsets.all(32), child: Text(m.works.isEmpty ? 'No works this month.' : 'Nothing to show with this filter.', key: const Key('portfolio_no_works'), textAlign: TextAlign.center, style: TextStyle(color: crm.textSecondary)))
-              else
-                FeedGrid(children: [
-                  for (final w in works)
-                    FeedTile(
-                      key: Key('portfolio_work_${w.bookingId}'),
-                      picture: w.picture,
-                      video: w.posts.any((p) => p.isVideo),
-                      views: w.posts.fold(0, (t, p) => t + p.views),
-                      likes: w.posts.isEmpty ? null : w.posts.fold<int>(0, (t, p) => t + p.likes),
-                      title: w.services.isEmpty ? 'Work' : w.services.first,
-                      subtitle: [if (w.place.isNotEmpty) w.place, _shortDay(w.firstDay)].join('  •  '),
-                      badge: w.photosDue ? 'Photos due' : (w.posts.isEmpty ? 'Not posted yet' : null),
-                      badgeColor: w.photosDue ? crm.warning : Colors.black54,
-                      onTap: () => showWorkDetail(context, w),
-                      menu: [
-                        (label: 'Open the work', icon: Icons.open_in_full_rounded, onTap: () => showWorkDetail(context, w)),
-                        if (w.posts.isNotEmpty && w.posts.first.permalink.isNotEmpty)
-                          (label: 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: () => opener(Uri.parse(w.posts.first.permalink))),
+/// Her rejected works (and the ones she sent again), in a sheet: why, and a tap opens the work to add photos and send it again.
+Future<void> _showRejected(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (c) => Consumer(builder: (c, ref, _) {
+        final works = rejectedWorks(ref.watch(portfolioMeProvider).value);
+        final crm = c.crmColors;
+        return SingleChildScrollView(
+          key: const Key('portfolio_rejected'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: works.isEmpty
+              ? Text('Nothing is rejected. 🎉', style: TextStyle(color: crm.textSecondary))
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Rejected works (${works.length})', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+                  Text('Out of the portfolio until the Artist Head accepts them. Open one, add better photos and send it again.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                  const SizedBox(height: 6),
+                  Material(
+                    color: crm.surface,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: crm.border)),
+                    child: Column(children: [
+                      for (final (i, w) in works.indexed) ...[
+                        if (i > 0) Divider(height: 1, color: crm.border),
+                        ListTile(
+                          key: Key('portfolio_rejected_${w.bookingId}'),
+                          onTap: () => showWorkDetail(c, w),
+                          leading: Icon(Icons.report_gmailerrorred_rounded, color: rejectionColor(c, w.rejection!)),
+                          title: Text(
+                            [if (w.client.isNotEmpty) w.client, w.services.isEmpty ? 'Work' : w.services.first].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(w.rejection!.reasons.map((r) => r.label).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [RejectionChip(rejection: w.rejection!), Icon(Icons.chevron_right_rounded, color: crm.textSecondary)]),
+                        ),
                       ],
-                    ),
+                    ]),
+                  ),
                 ]),
-            ];
-          },
-        ),
-      ]),
+        );
+      }),
     );
-  }
+
+/// One tile of the grid before it is built: the day it sorts by, the words a search looks in, and (a Dropbox video) what the player
+/// plays.
+class _Entry {
+  const _Entry({required this.id, required this.day, required this.words, required this.tile, this.play});
+  final String id, day, words;
+  final PlayItem? play;
+
+  /// The tile; its `play` plays it among the grid's other videos (null: not a video the app can play).
+  final Widget Function(VoidCallback? play) tile;
 }
 
-// ── Other Artists ───────────────────────────────────────────────────────────
+/// Save (the bookmark) in a tile's menu, or take it off the saved works.
+({String label, IconData icon, VoidCallback onTap}) _saveItem(WidgetRef ref, Set<String> saved, String id) => (
+      label: saved.contains(id) ? 'Remove from saved' : 'Save',
+      icon: saved.contains(id) ? Icons.bookmark_remove_outlined : Icons.bookmark_add_outlined,
+      onTap: () => ref.read(savedWorksProvider.notifier).toggle(id),
+    );
 
-class _OthersTab extends ConsumerWidget {
-  const _OthersTab();
+/// The grid: all her works (a tile per finished photo or video, its bride on it) and/or her colleagues' (only the artists),
+/// newest first, narrowed by the search and the bookmark. A video plays at once, then the grid's other videos; anything else opens
+/// the work (hers) or its review (a colleague's).
+class _Feed extends ConsumerWidget {
+  const _Feed({required this.view, required this.search, required this.savedOnly, required this.onMoreOthers});
+  final PortfolioView view;
+  final String search;
+  final bool savedOnly;
+
+  /// All shows the newest page of her colleagues' posts; this goes to Other Artists for the rest.
+  final VoidCallback onMoreOthers;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
-    final q = ref.watch(othersQueryProvider);
-    final page = ref.watch(othersProvider(q));
-    final artists = ref.watch(portfolioArtistsProvider).value ?? const [];
-    void set(OthersQuery next) => ref.read(othersQueryProvider.notifier).state = next;
-    final artistName = artists.where((a) => a.id == q.artist).map((a) => a.name).firstOrNull ?? 'One artist';
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 28), children: [
-      Wrap(spacing: 10, runSpacing: 10, children: [
-        _Pill(key: const Key('others_filter'), icon: Icons.tune_rounded, label: q.filtered ? 'Filter' : 'All artists · every look', onTap: () => showPortfolioFilters(context, tab: 1)),
-        if (q.artist.isNotEmpty) _Pill(key: const Key('others_artist_clear'), label: artistName, trailing: Icons.close_rounded, onTap: () => set(q.copyWith(artist: ''))),
-        if (q.look.isNotEmpty) _Pill(key: const Key('others_look_clear'), label: _cap(q.look), trailing: Icons.close_rounded, onTap: () => set(q.copyWith(look: ''))),
-        if (q.district.isNotEmpty) _Pill(key: const Key('others_district_clear'), label: _cap(q.district), trailing: Icons.close_rounded, onTap: () => set(q.copyWith(district: ''))),
-        if (q.month.isNotEmpty) _Pill(key: const Key('others_month_clear'), label: _monthLabel(q.month), trailing: Icons.close_rounded, onTap: () => set(q.copyWith(month: ''))),
-      ]),
-      const SizedBox(height: 16),
-      page.when(
-        loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-        error: (e, _) => AppErrorView(error: e, onRetry: () => ref.invalidate(othersProvider)),
-        data: (p) => p.posts.isEmpty
-            ? Padding(padding: const EdgeInsets.all(32), child: Text('No posts here yet.', key: const Key('others_empty'), textAlign: TextAlign.center, style: TextStyle(color: crm.textSecondary)))
-            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FeedGrid(children: [for (final post in p.posts) _OthersTile(post: post)]),
-                const SizedBox(height: 14),
-                Row(children: [
-                  if (p.page > 1) TextButton(key: const Key('others_prev'), onPressed: () => set(q.copyWith(page: p.page - 1)), child: const Text('‹ Newer')),
-                  const Spacer(),
-                  Text('${p.total} post${p.total == 1 ? '' : 's'}', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
-                  const Spacer(),
-                  if (p.hasMore) TextButton(key: const Key('others_next'), onPressed: () => set(q.copyWith(page: p.page + 1)), child: const Text('Older ›')),
-                ]),
-              ]),
-      ),
+    // All: her colleagues' newest posts (any time)
+    final q = view == PortfolioView.all ? const OthersQuery() : ref.watch(othersQueryProvider);
+    final me = view == PortfolioView.others ? null : ref.watch(portfolioMeProvider);
+    final others = view == PortfolioView.mine ? null : ref.watch(othersProvider(q));
+    final show = view == PortfolioView.mine ? ref.watch(myWorksShowProvider) : 'all';
+    final saved = ref.watch(savedWorksProvider);
+    final opener = ref.read(portfolioLinkOpenerProvider);
+
+    Widget list(List<Widget> children) => RefreshIndicator(
+          onRefresh: () async => refreshPortfolioScreens(ref),
+          child: ListView(padding: const EdgeInsets.only(bottom: 28), children: children),
+        );
+    for (final (a, retry) in <(AsyncValue<Object>?, VoidCallback)>[(me, () => ref.invalidate(portfolioMeProvider)), (others, () => ref.invalidate(othersProvider))]) {
+      if (a != null && a.hasError && !a.isLoading) return list([Padding(padding: const EdgeInsets.all(16), child: AppErrorView(error: a.error!, onRetry: retry))]);
+    }
+    // as `when` does: a new filter waits for its answer; a refresh keeps what is on show
+    bool waiting(AsyncValue<Object>? a) => a != null && a.isLoading && (a.isReloading || !a.hasValue);
+    if (waiting(me) || waiting(others)) return list([const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))]);
+
+    final entries = <_Entry>[];
+    final m = me?.value;
+    final hers = <String>{};
+    for (final w in m?.works ?? const <PortfolioWork>[]) {
+      // "Not on Instagram yet": no Instagram post (a Dropbox photo or video is not a post)
+      if ((show == 'due' && !w.photosDue) || (show == 'unposted' && w.posts.any((p) => !p.isDropbox))) continue;
+      final team = w.team.isEmpty ? m!.name : w.team.map((t) => t.name).where((n) => n.isNotEmpty).join(', ');
+      for (final (i, p) in w.posts.indexed) {
+        hers.add(p.id);
+        final link = p.permalink.isEmpty ? null : () => opener(Uri.parse(p.permalink));
+        entries.add(_Entry(
+          id: p.id,
+          // its latest day: newest first, as the server sends her works
+          day: w.lastDay.isNotEmpty ? w.lastDay : p.publishedDay,
+          words: [w.client, w.place, ...w.services, p.title, team, ...p.tags].join(' ').toLowerCase(),
+          // one kept out as Rejected (training) opens the work, where it says why — it is not played as finished work
+          play: p.isDropbox && p.isVideo && !p.rejected
+              ? PlayItem(
+                  id: p.id,
+                  title: p.title.isNotEmpty ? p.title : (w.services.isEmpty ? 'Video' : w.services.first),
+                  byline: w.client,
+                  who: team,
+                  tag: p.title.isNotEmpty && w.services.isNotEmpty ? w.services.first : '',
+                  place: w.place,
+                  day: _shortDay(w.firstDay),
+                  picture: p.picture,
+                  onOpenOutside: link == null ? null : () async => link(),
+                  onDetails: () => showWorkDetail(context, w),
+                  detailsLabel: 'Open the work',
+                )
+              : null,
+          tile: (play) => FeedTile(
+            key: Key('portfolio_post_${p.id}'),
+            picture: p.picture,
+            video: p.isVideo,
+            // views are Instagram's: none for a photo or video from Dropbox
+            views: p.isDropbox ? 0 : p.views,
+            byline: w.client, // her own work: whose bride it was
+            badge: p.rejected
+                ? 'Rejected'
+                : i != 0
+                    ? null
+                    : (w.rejection?.rejected ?? false)
+                        ? 'Rejected'
+                        : (w.rejection?.resubmitted ?? false)
+                            ? 'Sent again'
+                            : w.photosDue
+                                ? 'Photos due'
+                                : null,
+            badgeColor: p.rejected || (i == 0 && (w.rejection?.rejected ?? false)) ? Reel.red : null,
+            previewId: p.rejected ? '' : p.previewId,
+            onTap: play ?? () => showWorkDetail(context, w),
+            menu: [
+              (label: 'Open the work', icon: Icons.open_in_full_rounded, onTap: () => showWorkDetail(context, w)),
+              if (link != null) (label: p.isDropbox ? 'Open in Dropbox' : 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: link),
+              _saveItem(ref, saved, p.id),
+            ],
+          ),
+        ));
+      }
+    }
+    final o = others?.value;
+    for (final post in o?.posts ?? const <OthersPost>[]) {
+      if (hers.contains(post.id)) continue; // hers, already in
+      final link = post.permalink.isEmpty ? null : () => opener(Uri.parse(post.permalink));
+      entries.add(_Entry(
+        id: post.id,
+        day: post.publishedDay,
+        // a colleague's work is found by its artists and its look — never by its client
+        words: [...post.artists.map((a) => a.name), ...post.tags, post.title].join(' ').toLowerCase(),
+        play: post.isDropbox && post.isVideo ? galleryPlayItem(post, opener: opener, details: () => _reviewPost(context, ref, post), detailsLabel: 'Review') : null,
+        tile: (play) => FeedTile(
+          key: Key('others_post_${post.id}'),
+          picture: post.picture,
+          video: post.isVideo,
+          views: post.isDropbox ? 0 : post.views,
+          // a colleague's work: her artists, never the bride
+          caption: post.artists.isEmpty ? 'A colleague' : post.artists.map((a) => a.name).join(', '),
+          previewId: post.previewId,
+          onTap: play ?? () => _reviewPost(context, ref, post),
+          menu: [
+            (label: 'Review this work', icon: Icons.rate_review_outlined, onTap: () => _reviewPost(context, ref, post)),
+            if (play != null)
+              (label: 'Play', icon: Icons.play_circle_outline_rounded, onTap: play)
+            else if (post.isDropbox)
+              (label: 'View', icon: Icons.photo_outlined, onTap: () => showGalleryWork(context, post: post)),
+            if (link != null) (label: post.isDropbox ? 'Open in Dropbox' : 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: link),
+            _saveItem(ref, saved, post.id),
+          ],
+        ),
+      ));
+    }
+    if (view != PortfolioView.others) {
+      // newest first (last to first), hers and her colleagues' together; the same day keeps the order they came in
+      final order = {for (final (i, e) in entries.indexed) e: i};
+      entries.sort((a, b) {
+        final byDay = b.day.compareTo(a.day);
+        return byDay != 0 ? byDay : order[a]!.compareTo(order[b]!);
+      });
+    }
+
+    final terms = search.toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final shown = [
+      for (final e in entries)
+        if ((!savedOnly || saved.contains(e.id)) && terms.every(e.words.contains)) e,
+    ];
+    final videos = [for (final e in shown) if (e.play != null) e.play!];
+    final label = switch (view) { PortfolioView.mine => 'My Works', PortfolioView.others => 'Other Artists', _ => 'Portfolio' };
+    void playFrom(String id) => showVideoPlayer(context, label: label, advance: ref.read(portfolioAutoplayProvider), saving: true, index: videos.indexWhere((v) => v.id == id), items: videos);
+
+    String? empty;
+    var emptyKey = 'portfolio_no_works';
+    if (shown.isEmpty) {
+      if (terms.isNotEmpty) {
+        (empty, emptyKey) = ('Nothing here matches “${search.trim()}”.', 'portfolio_no_match');
+      } else if (savedOnly) {
+        (empty, emptyKey) = ('Nothing saved here yet — long-press a work (or right-click it) and choose Save.', 'portfolio_no_saved');
+      } else if (view == PortfolioView.others) {
+        (empty, emptyKey) = ('No posts here yet.', 'others_empty');
+      } else if (show != 'all') {
+        empty = 'Nothing to show with this filter.';
+      } else if (view == PortfolioView.mine && (m?.works.isEmpty ?? true)) {
+        empty = 'No works yet.';
+      } else {
+        empty = view == PortfolioView.mine ? 'No finished photo or video yet — see Still to add.' : 'Nothing here yet.';
+      }
+    }
+    void page(int to) => ref.read(othersQueryProvider.notifier).state = q.copyWith(page: to);
+    return list([
+      if (empty != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
+          child: Text(empty, key: Key(emptyKey), textAlign: TextAlign.center, style: TextStyle(color: crm.textSecondary)),
+        )
+      else
+        FeedGrid(children: [for (final e in shown) e.tile(e.play == null ? null : () => playFrom(e.id))]),
+      if (o != null && view == PortfolioView.all && o.hasMore && !savedOnly)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Center(
+            child: ReelPill(key: const Key('portfolio_more_others'), label: 'More from other artists', trailing: Icons.chevron_right_rounded, onTap: onMoreOthers),
+          ),
+        ),
+      if (o != null && view == PortfolioView.others && !savedOnly)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+          child: Row(children: [
+            if (o.page > 1) TextButton(key: const Key('others_prev'), onPressed: () => page(o.page - 1), child: const Text('‹ Newer')),
+            const Spacer(),
+            Text('${o.total} post${o.total == 1 ? '' : 's'}', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+            const Spacer(),
+            if (o.hasMore) TextButton(key: const Key('others_next'), onPressed: () => page(o.page + 1), child: const Text('Older ›')),
+          ]),
+        ),
     ]);
   }
 }
 
-class _OthersTile extends ConsumerWidget {
-  const _OthersTile({required this.post});
-  final OthersPost post;
-
-  Future<void> _open(BuildContext context, WidgetRef ref) => showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          key: const Key('others_post_dialog'),
-          contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          content: SizedBox(
-            width: 360,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Center(child: SizedBox(width: 220, child: FeedTile(picture: post.picture, video: post.isVideo, views: post.views, likes: post.likes, title: post.artists.map((a) => a.name).join(', '), subtitle: [if (post.tags.isNotEmpty) post.tags.map(_cap).join(' · '), _shortDay(post.publishedDay)].join('  •  ')))),
-                const SizedBox(height: 8),
-                for (final a in post.artists)
-                  ListTile(
-                    key: Key('others_review_${a.id}'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(a.name),
-                    subtitle: Text(post.myReviews.containsKey(a.id) ? 'You gave ${post.myReviews[a.id]}★ — only the Artist Head sees it' : 'Only the Artist Head sees your review'),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        final saved = await showReviewForm(
-                          c,
-                          title: 'Review ${a.name}\'s work',
-                          note: '${a.name} will not see this — only the Artist Head and the Creative Director do.',
-                          onSave: (b) => ref.read(portfolioServiceProvider).savePeerReview(post.id, a.id, b),
-                        );
-                        if (saved) {
-                          refreshPortfolioScreens(ref);
-                          if (c.mounted) Navigator.pop(c);
-                        }
-                      },
-                      child: Text(post.myReviews.containsKey(a.id) ? 'Change' : 'Review this work'),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-          actions: [
-            if (post.permalink.isNotEmpty) TextButton(onPressed: () => ref.read(portfolioLinkOpenerProvider)(Uri.parse(post.permalink)), child: const Text('Open on Instagram')),
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
-          ],
-        ),
-      );
+/// Her works with no finished photo or video yet (the "Photos due" ones among them): one row each — tap to open the work and
+/// add her photos.
+class _StillToAdd extends StatelessWidget {
+  const _StillToAdd({required this.works});
+  final List<PortfolioWork> works;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => FeedTile(
-        key: Key('others_post_${post.id}'),
-        picture: post.picture,
-        video: post.isVideo,
-        views: post.views,
-        likes: post.likes,
-        title: post.artists.isEmpty ? 'A colleague' : post.artists.map((a) => a.name).join(', '),
-        subtitle: [if (post.tags.isNotEmpty) _cap(post.tags.first), _shortDay(post.publishedDay)].join('  •  '),
-        onTap: () => _open(context, ref),
-        menu: [
-          (label: 'Review this work', icon: Icons.rate_review_outlined, onTap: () => _open(context, ref)),
-          if (post.permalink.isNotEmpty) (label: 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: () => ref.read(portfolioLinkOpenerProvider)(Uri.parse(post.permalink))),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    return Padding(
+      padding: EdgeInsets.zero,
+      child: Column(key: const Key('portfolio_still_to_add'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Still to add (${works.length})', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+        Text('No finished photo or video yet — once Marketing posts it or adds it from Dropbox, it joins your grid.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+        const SizedBox(height: 6),
+        Material(
+          color: crm.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: crm.border)),
+          child: Column(children: [
+            for (final (i, w) in works.indexed) ...[
+              if (i > 0) Divider(height: 1, color: crm.border),
+              ListTile(
+                key: Key('portfolio_work_${w.bookingId}'),
+                onTap: () => showWorkDetail(context, w),
+                leading: Icon(Icons.photo_camera_outlined, color: w.photosDue ? crm.warning : crm.textSecondary),
+                title: Text(w.services.isEmpty ? 'Work' : w.services.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text([if (w.client.isNotEmpty) w.client, if (w.place.isNotEmpty) w.place, _shortDay(w.firstDay)].join('  •  '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (w.rejection?.open ?? false) Padding(padding: const EdgeInsets.only(right: 6), child: RejectionChip(rejection: w.rejection!)),
+                  if (w.photosDue)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: crm.warning, borderRadius: BorderRadius.circular(20)),
+                      child: const Text('Photos due', style: TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  Icon(Icons.chevron_right_rounded, color: crm.textSecondary),
+                ]),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
 }
+
+/// A colleague's post, to review: a review per artist of it (only the Artist Head and the Creative Director see them).
+Future<void> _reviewPost(BuildContext context, WidgetRef ref, OthersPost post) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('others_post_dialog'),
+        contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: SizedBox(
+                  width: 220,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: FeedTile(picture: post.picture, video: post.isVideo, views: post.isDropbox ? 0 : post.views, caption: post.artists.map((a) => a.name).join(', '), previewId: post.previewId),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text([if (post.tags.isNotEmpty) post.tags.map(_cap).join(' · '), _shortDay(post.publishedDay)].join('  •  '), style: TextStyle(fontSize: 12.5, color: c.crmColors.textSecondary)),
+              for (final a in post.artists)
+                ListTile(
+                  key: Key('others_review_${a.id}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(a.name),
+                  subtitle: Text(post.myReviews.containsKey(a.id) ? 'You gave ${post.myReviews[a.id]}★ — only the Artist Head sees it' : 'Only the Artist Head sees your review'),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final saved = await showReviewForm(
+                        c,
+                        title: 'Review ${a.name}\'s work',
+                        note: '${a.name} will not see this — only the Artist Head and the Creative Director do.',
+                        onSave: (b) => ref.read(portfolioServiceProvider).savePeerReview(post.id, a.id, b),
+                      );
+                      if (saved) {
+                        refreshPortfolioScreens(ref);
+                        if (c.mounted) Navigator.pop(c);
+                      }
+                    },
+                    child: Text(post.myReviews.containsKey(a.id) ? 'Change' : 'Review this work'),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        actions: [
+          if (post.isDropbox)
+            TextButton(key: const Key('others_view'), onPressed: () => post.isVideo ? playGalleryVideos(c, ref, post: post, posts: [post], label: 'Other Artists') : showGalleryWork(c, post: post), child: Text(post.isVideo ? 'Play' : 'View')),
+          if (post.permalink.isNotEmpty)
+            TextButton(onPressed: () => ref.read(portfolioLinkOpenerProvider)(Uri.parse(post.permalink)), child: Text(post.isDropbox ? 'Open in Dropbox' : 'Open on Instagram')),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
+        ],
+      ),
+    );
 
 // ── Reviews ─────────────────────────────────────────────────────────────────
 

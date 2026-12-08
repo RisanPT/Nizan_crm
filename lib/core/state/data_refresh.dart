@@ -48,6 +48,7 @@ import 'package:nizan_crm/services/vehicle_service.dart' as legacy_vehicles;
 // Sales / bookings / slots / reviews / notifications
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
 import 'package:nizan_crm/features/bookings/controllers/next_work_provider.dart';
+import 'package:nizan_crm/features/bookings/controllers/my_works_provider.dart';
 import 'package:nizan_crm/features/accounts/controllers/food_allowance_controller.dart';
 import 'package:nizan_crm/features/sales/controllers/lead_controller.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/lead_calendar_tab.dart'
@@ -87,6 +88,7 @@ import 'package:nizan_crm/features/finance/controllers/asset_provider.dart';
 import 'package:nizan_crm/features/finance/controllers/sales_report_provider.dart';
 import 'package:nizan_crm/features/finance/services/bank_account_service.dart' as bank;
 import 'package:nizan_crm/features/finance/services/month_end_service.dart';
+import 'package:nizan_crm/features/finance/services/finance_head_service.dart';
 import 'package:nizan_crm/features/finance/services/tax_filing_service.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_service.dart' show ceoInboxProvider;
 
@@ -166,6 +168,7 @@ class DataRefresh {
       singleBookingProvider,
       artistAssignedWorksProvider,
       nextWorkHintsProvider, // the road from one of an artist's works to the next
+      myWorksProvider, // an artist's works by day (My Works, Home's next work)
       bookingCalendarProvider,
       salesReportProvider,
       workProfitPageProvider, // a booking's price / discount / team / date decide its profit
@@ -283,6 +286,7 @@ class DataRefresh {
       collectionsProvider,
       artistCollectionsProvider,
       financeCollectionsPageProvider,
+      collectionMonthCheckProvider,
     ]);
     financeReports();
     bookings(); // payment status / balances shown on bookings & invoices
@@ -366,6 +370,10 @@ class DataRefresh {
         monthEndReviewProvider,
         departmentReportProvider,
         financialAnalystReportProvider,
+        // the Finance Head dashboard (its cards, chart, sales, receivables and departments read the same books)
+        fhSummaryProvider,
+        fhActivityProvider,
+        fhDepartmentsProvider,
       ]);
 
   void chartOfAccounts() {

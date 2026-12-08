@@ -8,6 +8,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/marketing/data/portfolio_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart';
 import 'package:nizan_crm/features/marketing/data/work_review.dart';
+import 'package:nizan_crm/features/marketing/services/contacts_service.dart';
 import 'package:nizan_crm/features/marketing/services/socials_service.dart';
 import 'package:nizan_crm/features/marketing/services/team_service.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
@@ -30,7 +31,7 @@ class MarketingPortfolioService {
 
   static Map<String, dynamic> _range(TeamFilter f) => {'from': f.fromDay, 'to': f.toDay, 'brand': f.brand.wire};
 
-  Future<PlannerData> planner(TeamFilter f, PlannerQuery q) => _get('load the shoot planner', '/shoots', PlannerData.fromJson, query: {..._range(f), if (q.status != 'all') 'status': q.status, if (q.q.trim().isNotEmpty) 'q': q.q.trim(), 'page': q.page});
+  Future<PlannerData> planner(TeamFilter f, PlannerQuery q) => _get('load the shoot planner', '/shoots', PlannerData.fromJson, query: {..._range(f), if (q.status != 'all') 'status': q.status, if (q.q.trim().isNotEmpty) 'q': q.q.trim(), if (q.celebrity) 'celebrity': 1, 'page': q.page});
   Future<ShootDetail> shoot(String id) => _get('open the shoot', '/shoots/$id', ShootDetail.fromJson);
   Future<ProductionCalendar> calendar(TeamFilter f, {String? day}) => _get('load the production calendar', '/calendar', ProductionCalendar.fromJson, query: {..._range(f), 'day': ?day});
   Future<ShootReports> reports(TeamFilter f, ReportQuery q) => _get('load the shoot reports', '/reports', ShootReports.fromJson, query: {..._range(f), if (q.filter != 'all') 'filter': q.filter, if (q.q.trim().isNotEmpty) 'q': q.q.trim(), 'page': q.page});
@@ -157,5 +158,10 @@ void refreshPortfolio(WidgetRef ref) {
   ref.invalidate(bookingContentProvider);
   ref.invalidate(qualityReportProvider);
   ref.invalidate(artistQualityProvider);
+  // a celebrity's or a vendor's shoots and portfolio are read from the shoots
+  ref.invalidate(celebritiesProvider);
+  ref.invalidate(celebrityDetailProvider);
+  ref.invalidate(vendorsProvider);
+  ref.invalidate(vendorDetailProvider);
   refreshSocials(ref);
 }

@@ -25,6 +25,37 @@ class _FleetKmReportScreenState extends ConsumerState<FleetKmReportScreen> {
   var _preset = FleetRangePreset.thisMonth;
   var _range = fleetRangeFor(FleetRangePreset.thisMonth);
 
+  /// The vehicles and drivers with their km and approved bills, and a total line — what the Expenses export writes.
+  void _exportExpenses(KmReport r) {
+    final rows = <_ExpenseLine>[
+      for (final v in r.vehicles)
+        _ExpenseLine('Vehicle', [v.name, v.registrationNumber].where((s) => s.isNotEmpty).join(' '), v.trips, v.km, v.fuelSpend, v.expenses),
+      for (final d in r.drivers) _ExpenseLine('Driver', d.name.isEmpty ? 'Unknown driver' : d.name, d.trips, d.km, null, d.expenses),
+      _ExpenseLine('Total', 'All approved bills', r.trips, r.totalKm, null, r.expenses.total),
+      if (r.expenses.pendingCount > 0)
+        _ExpenseLine('Waiting', '${r.expenses.pendingCount} bill${r.expenses.pendingCount == 1 ? '' : 's'} waiting for approval (not in the total)', 0, 0, null, r.expenses.pendingAmount),
+    ];
+    showDialog(
+      context: context,
+      builder: (_) => ExportReportDialog<_ExpenseLine>(
+        title: 'Fleet Expenses ${fleetDay(_range.from)} - ${fleetDay(_range.to)}',
+        items: rows,
+        getVehicleName: (l) => l.type == 'Vehicle' ? l.name : null,
+        getDriverName: (l) => l.type == 'Driver' ? l.name : null,
+        headers: const ['Type', 'Name', 'Trips', 'Km', 'Fuel (₹)', 'All bills (₹)', '₹ per km'],
+        buildRow: (l) => [
+          l.type,
+          l.name,
+          l.type == 'Waiting' ? '' : '${l.trips}',
+          l.type == 'Waiting' ? '' : l.km.toStringAsFixed(1),
+          l.fuel == null ? '' : l.fuel!.round().toString(),
+          l.expenses.round().toString(),
+          l.km > 0 && l.expenses > 0 ? (l.expenses / l.km).toStringAsFixed(1) : '',
+        ],
+      ),
+    );
+  }
+
   void _export(KmReport r) {
     showDialog(
       context: context,
@@ -66,6 +97,9 @@ class _FleetKmReportScreenState extends ConsumerState<FleetKmReportScreen> {
     final crm = context.crmColors;
     final isMobile = ResponsiveBuilder.isMobile(context);
     final async = ref.watch(kmReportProvider(_range));
+    final report = async.value;
+    final canExport = report != null &&
+        (report.tripList.isNotEmpty || report.expenses.count > 0 || report.expenses.pendingCount > 0);
 
     final body = ListView(
       padding: EdgeInsets.fromLTRB(isMobile ? 16 : 0, 12, isMobile ? 16 : 0, 24),
@@ -98,12 +132,27 @@ class _FleetKmReportScreenState extends ConsumerState<FleetKmReportScreen> {
               label: Text(isMobile ? 'GPS' : 'Check with GPS'),
             ),
             const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: async.value == null || async.value!.tripList.isEmpty
-                  ? null
-                  : () => _export(async.value!),
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: Text(isMobile ? 'Export' : 'Export trips'),
+            PopupMenuButton<String>(
+              key: const Key('km_export'),
+              tooltip: 'Export',
+              enabled: canExport,
+              onSelected: (v) => v == 'trips' ? _export(report!) : _exportExpenses(report!),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  key: const Key('km_export_trips'),
+                  value: 'trips',
+                  enabled: report?.tripList.isNotEmpty ?? false,
+                  child: const Text('Trips'),
+                ),
+                const PopupMenuItem(key: Key('km_export_expenses'), value: 'expenses', child: Text('Expenses by vehicle & driver')),
+              ],
+              child: IgnorePointer(
+                child: FilledButton.tonalIcon(
+                  onPressed: canExport ? () {} : null,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('Export'),
+                ),
+              ),
             ),
           ],
         ),
@@ -161,8 +210,10 @@ class _ReportBody extends StatelessWidget {
                     title: r.drivers[i].name.isEmpty
                         ? 'Unknown driver'
                         : r.drivers[i].name,
-                    subtitle:
-                        '${r.drivers[i].trips} trip${r.drivers[i].trips == 1 ? '' : 's'}',
+                    subtitle: [
+                      '${r.drivers[i].trips} trip${r.drivers[i].trips == 1 ? '' : 's'}',
+                      if (r.drivers[i].expenses > 0) 'bills ${fleetInr(r.drivers[i].expenses)}',
+                    ].join(' · '),
                     km: r.drivers[i].km,
                     maxKm: r.drivers.first.km,
                   ),
@@ -172,7 +223,7 @@ class _ReportBody extends StatelessWidget {
 
     final vehicles = FleetSection(
       title: 'Vehicles by km',
-      subtitle: 'Fuel ₹/km uses fuel expenses in the same dates',
+      subtitle: 'Fuel ₹/km uses the approved fuel bills in the same dates',
       icon: Icons.directions_car_outlined,
       child: r.vehicles.isEmpty
           ? const _Empty('No vehicle trips with km in this range.')
@@ -190,6 +241,8 @@ class _ReportBody extends StatelessWidget {
                         'fuel ${fleetInr(r.vehicles[i].fuelSpend)}',
                       if (r.vehicles[i].costPerKm != null)
                         '₹${r.vehicles[i].costPerKm!.toStringAsFixed(1)}/km',
+                      if (r.vehicles[i].expenses > r.vehicles[i].fuelSpend)
+                        'all bills ${fleetInr(r.vehicles[i].expenses)}',
                     ].join(' · '),
                     km: r.vehicles[i].km,
                     maxKm: r.vehicles.first.km,
@@ -203,12 +256,19 @@ class _ReportBody extends StatelessWidget {
       children: [
         FleetKpiGrid(kpis: [
           FleetKpi('${formatKm(r.totalKm)} km', 'Total driven',
-              'across all trips', Icons.speed_rounded, crm.primary),
+              r.trips > 0 ? 'avg ${formatKm(r.avgKmPerTrip)} km a trip' : 'across all trips', Icons.speed_rounded, crm.primary),
           FleetKpi('${r.trips}', 'Trips with km',
               r.untrackedTrips > 0 ? '+${r.untrackedTrips} without km' : 'all trips tracked',
               Icons.route_rounded, crm.accent),
-          FleetKpi('${formatKm(r.avgKmPerTrip)} km', 'Average per trip', '',
-              Icons.timeline_rounded, crm.success),
+          FleetKpi(
+              fleetInr(r.expenses.total),
+              'Expenses',
+              [
+                if (r.expenses.perKm != null) '₹${r.expenses.perKm!.toStringAsFixed(1)} per km',
+                if (r.expenses.pendingCount > 0) '${fleetInr(r.expenses.pendingAmount)} waiting',
+              ].join(' · ').ifEmpty('approved bills'),
+              Icons.receipt_long_rounded,
+              crm.success),
           FleetKpi(
               top == null ? '—' : top.name,
               'Top driver',
@@ -256,6 +316,8 @@ class _ReportBody extends StatelessWidget {
           const SizedBox(height: 14),
           vehicles,
         ],
+        const SizedBox(height: 14),
+        _ExpensesSection(expenses: r.expenses),
         const SizedBox(height: 14),
         FleetSection(
           title: 'Trip log',
@@ -433,6 +495,102 @@ class _TripRow extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     color: crm.primary)),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// A line of the Expenses export: a vehicle, a driver, the total, or what still waits for approval.
+class _ExpenseLine {
+  final String type;
+  final String name;
+  final int trips;
+  final double km;
+  final double? fuel;
+  final double expenses;
+  const _ExpenseLine(this.type, this.name, this.trips, this.km, this.fuel, this.expenses);
+}
+
+/// What the fleet spent in the report's dates, by kind of bill — approved bills only (as in the books); bills still waiting for
+/// approval are said apart, rejected ones never count.
+class _ExpensesSection extends StatelessWidget {
+  final KmExpenses expenses;
+  const _ExpensesSection({required this.expenses});
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    final e = expenses;
+    return FleetSection(
+      key: const Key('km_expenses'),
+      title: 'Expenses',
+      subtitle: 'Approved bills dated in these days — fuel, service, toll, parking, food, outsource pay',
+      icon: Icons.receipt_long_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 18,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              Text(fleetInr(e.total),
+                  key: const Key('km_expenses_total'),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+              Text('${e.count} bill${e.count == 1 ? '' : 's'}', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+              if (e.perKm != null)
+                Text('₹${e.perKm!.toStringAsFixed(1)} per km driven', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+            ],
+          ),
+          if (e.pendingCount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${fleetInr(e.pendingAmount)} in ${e.pendingCount} bill${e.pendingCount == 1 ? ' is' : 's are'} still waiting for approval — not in the total.',
+              key: const Key('km_expenses_pending'),
+              style: TextStyle(fontSize: 12.5, color: crm.warning),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (e.byCategory.isEmpty)
+            const _Empty('No approved bills in these dates.')
+          else
+            for (final c in e.byCategory)
+              Padding(
+                key: Key('km_expense_${c.category}'),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('${c.label} · ${c.count} bill${c.count == 1 ? '' : 's'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: crm.textPrimary)),
+                        ),
+                        Text('${fleetInr(c.amount)}  ·  ${c.pct.toStringAsFixed(c.pct == c.pct.roundToDouble() ? 0 : 1)}%',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: (c.pct / 100).clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: crm.input,
+                        valueColor: AlwaysStoppedAnimation(crm.success),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
     );

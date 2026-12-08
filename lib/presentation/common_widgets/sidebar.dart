@@ -207,6 +207,15 @@ class Sidebar extends ConsumerWidget {
         isSelected: currentPath == '/hr/my-payslips',
         onTap: () => context.go('/hr/my-payslips'),
       ),
+      // the trainings set for her (2026-12-08) — the training notification opens it too
+      _SidebarItem(
+        key: const Key('sidebar_my_training'),
+        icon: Icons.model_training_outlined,
+        title: 'My Training',
+        isCollapsed: isCollapsed,
+        isSelected: currentPath == '/hr/my-training',
+        onTap: () => context.go('/hr/my-training'),
+      ),
     ];
 
     List<Widget> projectGroup({bool core = true, bool header = true}) => [
@@ -352,6 +361,16 @@ class Sidebar extends ConsumerWidget {
                       onTap: () => context.go('/artist-head/artists'),
                     ),
                   ],
+                  // every artist's finished work (the Creative Director, an Artist Head who is an artist)
+                  if (access.canSeeArtistGallery)
+                    _SidebarItem(
+                      key: const Key('sidebar_artist_gallery'),
+                      icon: Icons.photo_library_outlined,
+                      title: 'Artist Gallery',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/artist-gallery',
+                      onTap: () => context.go('/artist-gallery'),
+                    ),
                   // the head's reviews of the artists' work (the Artist Head, the Creative Director)
                   if (access.canReviewArtists)
                     _SidebarItem(
@@ -577,7 +596,8 @@ class Sidebar extends ConsumerWidget {
                   if (access.canSeeDashboard)
                     _SidebarItem(
                       icon: Icons.dashboard_outlined,
-                      title: 'Sales dashboard',
+                      // Operations, Sales, Marketing, Finance — the company's main dashboard
+                      title: 'Company dashboard',
                       isCollapsed: isCollapsed,
                       isSelected: currentPath == '/',
                       onTap: () => context.go('/'),
@@ -590,27 +610,18 @@ class Sidebar extends ConsumerWidget {
                       isSelected: currentPath == '/marketing/insights',
                       onTap: () => context.go('/marketing/insights'),
                     ),
-                  _SidebarItem(
-                    icon: Icons.reviews_outlined,
-                    title: 'Client reviews',
-                    isCollapsed: isCollapsed,
-                    isSelected: currentPath == '/reviews',
-                    onTap: () => context.go('/reviews'),
-                  ),
-                  _SidebarItem(
-                    icon: Icons.support_agent_outlined,
-                    title: 'CRM team',
-                    isCollapsed: isCollapsed,
-                    isSelected: currentPath.startsWith('/crm') && currentPath != '/crm/weekly',
-                    onTap: () => context.go('/crm/dashboard'),
-                  ),
-                  _SidebarItem(
-                    icon: Icons.summarize_outlined,
-                    title: 'CRM weekly report',
-                    isCollapsed: isCollapsed,
-                    isSelected: currentPath == '/crm/weekly',
-                    onTap: () => context.go('/crm/weekly'),
-                  ),
+                  // every artist's finished work, Instagram-style — to watch (the user, 2026-12-04: "CEO needs show the portfolio")
+                  if (access.canSeeArtistGallery)
+                    _SidebarItem(
+                      key: const Key('sidebar_ceo_artist_gallery'),
+                      icon: Icons.photo_library_outlined,
+                      title: 'Artist gallery',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/artist-gallery',
+                      onTap: () => context.go('/artist-gallery'),
+                    ),
+                  // (no Client reviews, CRM team or CRM weekly report: the user took them out of the leadership login, 2026-12-04;
+                  // the sales dashboard is the Sales tab of Home)
                   8.h,
                   _buildSectionTitle('PEOPLE & STRATEGY', isCollapsed: isCollapsed, theme: theme),
                   4.h,
@@ -737,6 +748,14 @@ class Sidebar extends ConsumerWidget {
                     isCollapsed: isCollapsed,
                     isSelected: currentPath == '/hr/my-payslips',
                     onTap: () => context.go('/hr/my-payslips'),
+                  ),
+                  // My training — the trainings set for every staff member (and the ones they give)
+                  _SidebarItem(
+                    icon: Icons.model_training_outlined,
+                    title: 'My Training',
+                    isCollapsed: isCollapsed,
+                    isSelected: currentPath == '/hr/my-training',
+                    onTap: () => context.go('/hr/my-training'),
                   ),
                   // Approvals — managers, department heads and HR.
                   if (access.isFullAccess ||
@@ -873,12 +892,13 @@ class Sidebar extends ConsumerWidget {
                       _SidebarSection(
                         title: 'Growth & Performance',
                         hasActive: _hrSectionActive(currentPath, const [
-                          '/hr/evaluation', '/hr/department-scoring', '/hr/lms',
+                          '/hr/evaluation', '/hr/department-scoring', '/hr/lms', '/hr/artist-training',
                         ]),
                         children: [
                           if (hrOk('/hr/evaluation')) _HrNavItem(icon: Icons.star_outline, title: '5-Pillar Evaluation', route: '/hr/evaluation', selected: currentPath.startsWith('/hr/evaluation')),
                           if (hrOk('/hr/department-scoring')) _HrNavItem(icon: Icons.leaderboard_outlined, title: 'Department Scoring', route: '/hr/department-scoring', selected: currentPath == '/hr/department-scoring'),
                           if (hrOk('/hr/lms')) _HrNavItem(icon: Icons.school_outlined, title: 'Training & LMS', route: '/hr/lms', selected: currentPath == '/hr/lms'),
+                          if (hrOk('/hr/artist-training')) _HrNavItem(icon: Icons.video_library_outlined, title: 'Artist Training', route: '/hr/artist-training', selected: currentPath == '/hr/artist-training'),
                         ],
                       ),
                       // 6. Workplace & Culture
@@ -954,6 +974,18 @@ class Sidebar extends ConsumerWidget {
                             isCollapsed: false,
                             isSelected: currentPath == '/sales/leads',
                             onTap: () => context.go('/sales/leads'),
+                          ),
+                        ),
+                      if (access.canSeeBookingIntel && !access.canSeeAllocation)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 14),
+                          child: _SidebarItem(
+                            key: const Key('sidebar_sales_booking_intel'),
+                            icon: Icons.insights_outlined,
+                            title: 'Booking Intelligence',
+                            isCollapsed: false,
+                            isSelected: currentPath == '/booking-intel',
+                            onTap: () => context.go('/booking-intel'),
                           ),
                         ),
                       if (access.canSeeSub('sales.monthly'))
@@ -1792,6 +1824,19 @@ class Sidebar extends ConsumerWidget {
                             onTap: () => context.go('/marketing/campaigns'),
                           ),
                         ),
+                      // every artist's finished work: add from Instagram (Meta) or Dropbox links
+                      if (access.canSeeArtistGallery)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 14),
+                          child: _SidebarItem(
+                            key: const Key('sidebar_marketing_artist_gallery'),
+                            icon: Icons.photo_library_outlined,
+                            title: 'Artist Gallery',
+                            isCollapsed: false,
+                            isSelected: currentPath == '/artist-gallery',
+                            onTap: () => context.go('/artist-gallery'),
+                          ),
+                        ),
                       // Content Planning — nested group (click to expand →
                       // Dashboard + Calendar).
                       Padding(
@@ -2303,8 +2348,8 @@ class Sidebar extends ConsumerWidget {
           icon: Icons.receipt_long_outlined,
           title: 'Booking',
           isCollapsed: isCollapsed,
-          // the allocation board lives under /booking too: it has its own item
-          isSelected: currentPath.startsWith('/booking') && !currentPath.startsWith('/booking/allocation'),
+          // the allocation board and emergency cover live under /booking too: they have their own items
+          isSelected: currentPath.startsWith('/booking') && !currentPath.startsWith('/booking/allocation') && currentPath != '/booking/cover',
           onTap: () => context.go('/booking/requests'),
         ),
       if (access.canSeeCalendar)
@@ -2325,6 +2370,26 @@ class Sidebar extends ConsumerWidget {
           isCollapsed: isCollapsed,
           isSelected: currentPath.startsWith('/booking/allocation'),
           onTap: () => context.go('/booking/allocation'),
+        ),
+      // works whose artist is on leave (emergency or approved): find another artist
+      if (access.canSeeAllocation)
+        _SidebarItem(
+          key: const Key('sidebar_emergency_cover'),
+          icon: Icons.person_off_outlined,
+          title: 'Emergency Cover',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/booking/cover',
+          onTap: () => context.go('/booking/cover'),
+        ),
+      // booking intelligence: day levels, dead slots, leads for open dates
+      if (access.canSeeBookingIntel)
+        _SidebarItem(
+          key: const Key('sidebar_booking_intel'),
+          icon: Icons.insights_outlined,
+          title: 'Booking Intelligence',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/booking-intel',
+          onTap: () => context.go('/booking-intel'),
         ),
       if (access.canSeeTrials) ...[
         _SidebarItem(
@@ -2432,6 +2497,16 @@ class Sidebar extends ConsumerWidget {
           onTap: () => context.go('/artist-head/artists'),
         ),
       ],
+      // every artist's finished work (the Artist Head, management)
+      if (access.canSeeArtistGallery && !access.isCeo)
+        _SidebarItem(
+          key: const Key('sidebar_crm_artist_gallery'),
+          icon: Icons.photo_library_outlined,
+          title: 'Artist Gallery',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/artist-gallery',
+          onTap: () => context.go('/artist-gallery'),
+        ),
       // the head's reviews of the artists' work: the Artist Head, the Creative Director and management
       if (access.canReviewArtists && !access.isCeo)
         _SidebarItem(

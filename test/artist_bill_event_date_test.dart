@@ -10,6 +10,7 @@ import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
 import 'package:nizan_crm/features/accounts/data/artist_collection.dart';
 import 'package:nizan_crm/features/accounts/data/artist_expense.dart';
@@ -72,6 +73,8 @@ Future<void> _pump(WidgetTester tester, Size size) async {
       allTrialsProvider.overrideWith((ref) async => []),
       employeesProvider.overrideWith((ref) async => []),
       // The screen reads server-paged lists (one page per FinanceQuery).
+      // Accounts' Month check tab (not under test here): an empty month.
+      collectionMonthCheckProvider.overrideWith((ref, q) async => CollectionCheck(from: q.from, to: q.to, today: q.to, totals: const CheckTotals())),
       financeCollectionsPageProvider.overrideWith((ref, q) async => FinancePage<ArtistCollection>(
           items: const [], page: 1, limit: q.limit, totalItems: 0, totalPages: 1, summary: FinanceSummary.fromJson({}))),
       financeExpensesPageProvider.overrideWith((ref, q) async {
@@ -114,7 +117,7 @@ void main() {
 
   testWidgets('expense form asks for the event date when no bookings exist', (tester) async {
     await _pump(tester, const Size(390, 1400));
-    await tester.tap(find.text('EXPENSE').first);
+    await tester.tap(find.text('Expense').first);
     await tester.pumpAndSettle();
     expect(find.text('Event date *'), findsOneWidget);
     expect(find.text('Bill date'), findsOneWidget);

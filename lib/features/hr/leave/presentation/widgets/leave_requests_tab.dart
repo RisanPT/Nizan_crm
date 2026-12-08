@@ -8,6 +8,7 @@ import 'package:nizan_crm/core/error/app_error_view.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/hr/leave/data/leave_models.dart';
 import 'package:nizan_crm/features/hr/leave/presentation/widgets/leave_common.dart';
+import 'package:nizan_crm/features/hr/leave/presentation/widgets/leave_pay_review.dart';
 import 'package:nizan_crm/features/hr/leave/service/leave_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 
@@ -89,6 +90,8 @@ class _LeaveRequestsTabState extends ConsumerState<LeaveRequestsTab> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
+              // emergency leaves (approved at once) whose pay HR still settles
+              const PayReviewStrip(),
               // Status segments with counts
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -237,7 +240,8 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
           child: const Text('Approve'),
         ),
       ],
-      if (r.status == 'approved' && !widget.own)
+      // (the loss-of-pay part HR split off an emergency leave goes with it — cancel the emergency leave itself)
+      if (r.status == 'approved' && !widget.own && !r.splitPart)
         _btn('Cancel leave', crm.destructive, () => _run(() => cancelLeaveRequest(context, ref, r, desk: true))),
       // Timebox update failed, or a decision was never sent.
       if (r.fromTimebox &&
@@ -248,7 +252,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
     ];
 
     final decided = r.status != 'pending' && r.decidedAt != null
-        ? '${leaveStatusLabel(r.status)} ${leaveFmtShort(r.decidedAt)}${r.decisionNote.isNotEmpty ? ' — ${r.decisionNote}' : ''}'
+        ? '${leaveStatusLabel(r.status)} ${leaveFmtShort(r.decidedAt)}${leaveNoteOf(r).isNotEmpty ? ' — ${leaveNoteOf(r)}' : ''}'
         : '';
 
     return Container(

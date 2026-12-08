@@ -67,11 +67,23 @@ class ClientReviewView {
 
 /// One of her posts (the finished work).
 class MyPost {
-  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = ''});
+  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = '', this.source = 'instagram', this.fileName = '', this.rejected = false, this.rejection});
+
+  /// Kept OUT of the gallery as Rejected — for training: only she (and the heads) see it, with why ([rejection]).
+  final bool rejected;
+  final ItemRejection? rejection;
   final String id, title, contentType, mediaType, picture, permalink, publishedDay, creditSource;
   final int likes, views, reach;
   final List<String> tags;
+
+  /// 'instagram' (a Team N post) or 'dropbox' (a photo / video the Creative Director or admin added from Dropbox).
+  final String source;
+  final String fileName;
   bool get isVideo => mediaType == 'video' || contentType == 'reel' || contentType == 'video';
+  bool get isDropbox => source == 'dropbox';
+
+  /// A Dropbox video plays a muted preview on its tile (an Instagram post has no file the app can play).
+  String get previewId => isDropbox && isVideo ? id : '';
   factory MyPost.fromJson(Map<String, dynamic> j) => MyPost(
         id: _s(j['id']),
         title: _s(j['title']),
@@ -85,7 +97,107 @@ class MyPost {
         reach: _i(j['reach']),
         tags: _ls(j['tags']),
         creditSource: _s(j['creditSource']),
+        source: _s(j['source']).isEmpty ? 'instagram' : _s(j['source']),
+        fileName: _s(j['fileName']),
+        rejected: _b(j['rejected']),
+        rejection: ItemRejection.maybe(j['rejection']),
       );
+}
+
+/// Why ONE photo / video is kept out of the gallery (backend utils/portfolioRejection.js ITEM_REJECTION_REASONS) — the server's order.
+const kItemRejectionReasons = <(String, String)>[
+  ('look_finish', 'The look is not finished to our standard'),
+  ('quality', 'Blurry, dark or badly lit'),
+  ('angles', 'Bad framing or angles'),
+  ('editing', 'Editing (colour, cuts, music)'),
+  ('wrong_file', 'Wrong or mixed-up file'),
+  ('other', 'Something else'),
+];
+
+/// A photo / video rejected for the gallery and kept for training: why, and who said so.
+class ItemRejection {
+  const ItemRejection({this.reasons = const [], this.note = '', this.byName = '', this.at});
+  final List<({String key, String label})> reasons;
+  final String note, byName;
+  final DateTime? at;
+  String get reasonsText => reasons.map((r) => r.label).join(' · ');
+  static ItemRejection? maybe(dynamic j) => j is Map ? ItemRejection.fromJson(Map<String, dynamic>.from(j)) : null;
+  factory ItemRejection.fromJson(Map<String, dynamic> j) => ItemRejection(
+        reasons: [for (final r in _l(j['reasons'])) (key: _s(r['key']), label: _s(r['label']))],
+        note: _s(j['note']),
+        byName: _s(j['byName']),
+        at: DateTime.tryParse(_s(j['at']))?.toLocal(),
+      );
+}
+
+/// What the one adding (or judging) a photo / video decided: Approved (into the gallery) or Rejected with the reasons — for training.
+class ItemOutcome {
+  const ItemOutcome({this.rejected = false, this.reasons = const [], this.note = ''});
+  final bool rejected;
+  final List<String> reasons;
+  final String note;
+  static const approved = ItemOutcome();
+  Map<String, dynamic> get body => rejected ? {'outcome': 'rejected', 'reasons': reasons, if (note.trim().isNotEmpty) 'note': note.trim()} : {'outcome': 'approved'};
+
+  /// Why it cannot be sent yet (the server says the same) — null when it can.
+  String? get problem {
+    if (!rejected) return null;
+    if (reasons.isEmpty) return 'Pick at least one reason, so she knows what to change.';
+    if (reasons.contains('other') && note.trim().length < 3) return 'Say what is wrong ("Something else" needs a note).';
+    return null;
+  }
+}
+
+/// Why the Artist Head rejects a work (backend utils/portfolioRejection.js REJECTION_REASONS) — in the order the server keeps them.
+const kRejectionReasons = <(String, String)>[
+  ('photos_unclear', 'Photos blurry, dark or badly lit'),
+  ('photos_missing', 'Not enough photos or angles'),
+  ('look_finish', 'The look is not finished to our standard'),
+  ('wrong_files', 'Wrong or mixed-up files'),
+  ('other', 'Something else'),
+];
+
+/// One step of a rejection's story: rejected, sent again, accepted.
+class RejectionStep {
+  const RejectionStep({this.at, required this.action, this.label = '', this.byName = '', this.reasons = const [], this.note = ''});
+  final DateTime? at;
+  final String action, label, byName, note;
+  final List<String> reasons;
+  factory RejectionStep.fromJson(Map<String, dynamic> j) => RejectionStep(
+        at: DateTime.tryParse(_s(j['at']))?.toLocal(),
+        action: _s(j['action']),
+        label: _s(j['label']),
+        byName: _s(j['byName']),
+        reasons: _ls(j['reasons']),
+        note: _s(j['note']),
+      );
+}
+
+/// An artist's work rejected for the portfolio (backend utils/portfolioRejection.js rejectionView): rejected (waiting for her), sent
+/// again (waiting for the head), or accepted. While it is open her finished work of it is out of the portfolio for everyone else.
+class WorkRejection {
+  const WorkRejection({required this.state, this.label = '', this.reasons = const [], this.note = '', this.byName = '', this.at, this.round = 1, this.resubmittedAt, this.resubmitNote = '', this.history = const []});
+  final String state, label, note, byName, resubmitNote;
+  final List<({String key, String label})> reasons;
+  final DateTime? at, resubmittedAt;
+  final int round;
+  final List<RejectionStep> history;
+  bool get rejected => state == 'rejected';
+  bool get resubmitted => state == 'resubmitted';
+  bool get open => rejected || resubmitted;
+  factory WorkRejection.fromJson(Map<String, dynamic> j) => WorkRejection(
+        state: _s(j['state']),
+        label: _s(j['label']),
+        reasons: [for (final r in _l(j['reasons'])) (key: _s(r['key']), label: _s(r['label']))],
+        note: _s(j['note']),
+        byName: _s(j['byName']),
+        at: DateTime.tryParse(_s(j['at']))?.toLocal(),
+        round: _i(j['round']) < 1 ? 1 : _i(j['round']),
+        resubmittedAt: DateTime.tryParse(_s(j['resubmittedAt']))?.toLocal(),
+        resubmitNote: _s(j['resubmitNote']),
+        history: [for (final h in _l(j['history'])) RejectionStep.fromJson(h)],
+      );
+  static WorkRejection? maybe(dynamic v) => v is Map ? WorkRejection.fromJson(_m(v)) : null;
 }
 
 /// A work day's raw files, as they stand.
@@ -109,7 +221,7 @@ class WorkDayRaw {
 
 /// One of her works.
 class PortfolioWork {
-  const PortfolioWork({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.status = '', this.days = const [], this.team = const [], this.posts = const [], this.clientReview, this.headReview});
+  const PortfolioWork({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.status = '', this.days = const [], this.team = const [], this.posts = const [], this.clientReview, this.headReview, this.rejection});
   final String bookingId, client, place, status;
   final List<String> services;
   final List<WorkDayRaw> days;
@@ -117,10 +229,12 @@ class PortfolioWork {
   final List<MyPost> posts;
   final ClientReviewView? clientReview;
   final WorkReviewEntry? headReview;
+
+  /// Rejected for the portfolio and not yet accepted again (null = not).
+  final WorkRejection? rejection;
   String get firstDay => days.isEmpty ? '' : days.last.day;
   String get lastDay => days.isEmpty ? '' : days.first.day;
   bool get photosDue => days.any((d) => d.photosDue);
-  String get picture => posts.map((p) => p.picture).firstWhere((p) => p.isNotEmpty, orElse: () => '');
   factory PortfolioWork.fromJson(Map<String, dynamic> j) => PortfolioWork(
         bookingId: _s(j['bookingId']),
         client: _s(j['client']),
@@ -132,6 +246,7 @@ class PortfolioWork {
         posts: [for (final p in _l(j['posts'])) MyPost.fromJson(p)],
         clientReview: j['clientReview'] is Map ? ClientReviewView.fromJson(_m(j['clientReview'])) : null,
         headReview: j['headReview'] is Map ? WorkReviewEntry.fromJson(_m(j['headReview'])) : null,
+        rejection: WorkRejection.maybe(j['rejection']),
       );
 }
 
@@ -164,8 +279,23 @@ class PortfolioMe {
 
 /// A colleague's post (never the client).
 class OthersPost {
-  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}});
+  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection});
   final String id, contentType, mediaType, picture, permalink, publishedDay;
+
+  /// A photo / video kept out of the gallery for training (the Training list): why.
+  final ItemRejection? rejection;
+
+  /// Rejected for the portfolio (only the reviewers above the artists are sent these — marked; everyone else never sees them).
+  final bool rejected;
+
+  /// The Artist Gallery's own view only (never an artist's Other Artists): the work it shows, its bride, and a Dropbox work's own name
+  /// ("Full film", "Reel") and event day.
+  final String bookingId, title, workDay, client;
+
+  /// 'instagram' or 'dropbox' (see [MyPost.source]).
+  final String source;
+  final String fileName;
+  bool get isDropbox => source == 'dropbox';
   final int likes, views;
   final List<String> tags;
   final List<({String id, String name})> artists;
@@ -173,6 +303,9 @@ class OthersPost {
   /// artist id → the stars the viewer gave her on this post
   final Map<String, int> myReviews;
   bool get isVideo => mediaType == 'video' || contentType == 'reel' || contentType == 'video';
+
+  /// A Dropbox video plays a muted preview on its tile (an Instagram post has no file the app can play).
+  String get previewId => isDropbox && isVideo ? id : '';
   factory OthersPost.fromJson(Map<String, dynamic> j) => OthersPost(
         id: _s(j['id']),
         contentType: _s(j['contentType']),
@@ -185,6 +318,14 @@ class OthersPost {
         tags: _ls(j['tags']),
         artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']))],
         myReviews: {for (final r in _l(j['myReviews'])) _s(r['artistId']): _i(r['overall'])},
+        source: _s(j['source']).isEmpty ? 'instagram' : _s(j['source']),
+        fileName: _s(j['fileName']),
+        bookingId: _s(j['bookingId']),
+        title: _s(j['title']),
+        workDay: _s(j['workDay']),
+        client: _s(j['client']),
+        rejected: _b(j['rejected']),
+        rejection: ItemRejection.maybe(j['rejection']),
       );
 }
 
@@ -271,11 +412,14 @@ class ArtistReviews {
 
 /// One work waiting for the Artist Head's review.
 class HeadQueueItem {
-  const HeadQueueItem({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.days = const [], this.artists = const [], this.rawOwed = const [], this.posts = 0});
+  const HeadQueueItem({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.days = const [], this.artists = const [], this.rawOwed = const [], this.posts = 0, this.resubmitted = 0, this.rejected = 0});
   final String bookingId, client, place;
   final List<String> services, days, rawOwed;
-  final List<({String id, String name, String role, WorkReviewEntry? head})> artists;
+  final List<({String id, String name, String role, WorkReviewEntry? head, WorkRejection? rejection})> artists;
   final int posts;
+
+  /// Artists who sent their rejected work again (to check), and who are rejected and not back yet.
+  final int resubmitted, rejected;
   factory HeadQueueItem.fromJson(Map<String, dynamic> j) => HeadQueueItem(
         bookingId: _s(j['bookingId']),
         client: _s(j['client']),
@@ -284,6 +428,8 @@ class HeadQueueItem {
         days: _ls(j['days']),
         rawOwed: _ls(j['rawOwed']),
         posts: _i(j['posts']),
+        resubmitted: _i(j['resubmitted']),
+        rejected: _i(j['rejected']),
         artists: [
           for (final a in _l(j['artists']))
             (
@@ -291,7 +437,211 @@ class HeadQueueItem {
               name: _s(a['name']),
               role: _s(a['role']),
               head: a['headReview'] is Map ? WorkReviewEntry.fromJson(_m(a['headReview'])) : null,
+              rejection: WorkRejection.maybe(a['rejection']),
             ),
         ],
       );
+}
+
+// ── the Artist Gallery's two ways in (backend controllers/artistGalleryController.js) ──
+
+/// One of Team N's Instagram posts in the Meta picker, with whose work it is credited to now.
+class IgPickPost {
+  const IgPickPost({required this.id, this.picture = '', this.mediaType = '', this.permalink = '', this.publishedDay = '', this.caption = '', this.creditSource = '', this.bookingId, this.work = '', this.artists = const []});
+  final String id, picture, mediaType, permalink, publishedDay, caption, creditSource, work;
+  final String? bookingId;
+  final List<({String id, String name})> artists;
+  bool get credited => artists.isNotEmpty;
+  bool get isVideo => mediaType == 'video';
+  factory IgPickPost.fromJson(Map<String, dynamic> j) => IgPickPost(
+        id: _s(j['id']),
+        picture: _s(j['picture']),
+        mediaType: _s(j['mediaType']),
+        permalink: _s(j['permalink']),
+        publishedDay: _s(j['publishedDay']),
+        caption: _s(j['caption']),
+        creditSource: _s(j['creditSource']),
+        bookingId: _sN(j['bookingId']),
+        work: _s(j['work']),
+        artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']))],
+      );
+}
+
+class IgPickPage {
+  const IgPickPage({this.page = 1, this.pageSize = 24, this.total = 0, this.posts = const []});
+  final int page, pageSize, total;
+  final List<IgPickPost> posts;
+  bool get hasMore => page * pageSize < total;
+  factory IgPickPage.fromJson(Map<String, dynamic> j) => IgPickPage(page: _i(j['page']), pageSize: _i(j['pageSize']), total: _i(j['total']), posts: [for (final p in _l(j['posts'])) IgPickPost.fromJson(p)]);
+}
+
+/// What adding Dropbox links did: the works added, and each link left out with why.
+class DropboxAddResult {
+  const DropboxAddResult({this.work = '', this.day = '', this.artists = const [], this.added = const [], this.skipped = const []});
+  final String work;
+
+  /// The event day it was added for ('' = the whole booking) and who got it (that day's artists).
+  final String day;
+  final List<String> artists;
+  final List<({String id, String fileName, String mediaType, String title, bool rejected})> added;
+  final List<({String link, String reason})> skipped;
+  factory DropboxAddResult.fromJson(Map<String, dynamic> j) => DropboxAddResult(
+        work: _s(j['work']),
+        day: _s(j['day']),
+        artists: _ls(j['artists']),
+        added: [for (final a in _l(j['added'])) (id: _s(a['id']), fileName: _s(a['fileName']), mediaType: _s(a['mediaType']), title: _s(a['title']), rejected: _b(a['rejected']))],
+        skipped: [for (final x in _l(j['skipped'])) (link: _s(x['link']), reason: _s(x['reason']))],
+      );
+}
+
+/// A row of the gallery's WORK FINDER (backend GET /artist-portfolio/manage/works): one event DAY of a booking — a bride with two
+/// events (engagement + wedding) has two rows, each with that day's packages and artists — and what the gallery holds for it already.
+class GalleryWork {
+  const GalleryWork({
+    required this.bookingId,
+    required this.day,
+    this.bookingNumber = '',
+    this.client = '',
+    this.packages = const [],
+    this.district = '',
+    this.dayIndex = 1,
+    this.dayCount = 1,
+    this.otherDays = const [],
+    this.artists = const [],
+    this.videos = 0,
+    this.photos = 0,
+    this.instagram = 0,
+    this.files = const [],
+  });
+  final String bookingId, day, bookingNumber, client, district;
+  final List<String> packages, otherDays;
+  final int dayIndex, dayCount, videos, photos, instagram;
+  final List<({String id, String name, String role})> artists;
+
+  /// The Dropbox photos / videos already added for this day (the first 12): their names, so a second video is not added twice.
+  final List<({String id, String fileName, String title, String mediaType})> files;
+
+  /// Nobody is on this day yet: nothing can be added to it (add the artists to the booking first).
+  bool get hasArtists => artists.any((a) => a.id.isNotEmpty);
+  bool get inGallery => videos + photos + instagram > 0;
+  String get key => '$bookingId|$day';
+  String get label => [if (client.isNotEmpty) client, if (bookingNumber.isNotEmpty) '#$bookingNumber'].join(' · ');
+
+  factory GalleryWork.fromJson(Map<String, dynamic> j) {
+    final g = j['gallery'] is Map ? Map<String, dynamic>.from(j['gallery'] as Map) : const <String, dynamic>{};
+    return GalleryWork(
+      bookingId: _s(j['bookingId']),
+      day: _s(j['day']),
+      bookingNumber: _s(j['bookingNumber']),
+      client: _s(j['client']),
+      packages: _ls(j['packages']),
+      district: _s(j['district']),
+      dayIndex: _i(j['dayIndex']) == 0 ? 1 : _i(j['dayIndex']),
+      dayCount: _i(j['dayCount']) == 0 ? 1 : _i(j['dayCount']),
+      otherDays: _ls(j['otherDays']),
+      artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']), role: _s(a['role']))],
+      videos: _i(g['videos']),
+      photos: _i(g['photos']),
+      instagram: _i(g['instagram']),
+      files: [for (final f in _l(g['files'])) (id: _s(f['id']), fileName: _s(f['fileName']), title: _s(f['title']), mediaType: _s(f['mediaType']))],
+    );
+  }
+}
+
+class GalleryWorkPage {
+  const GalleryWorkPage({this.page = 1, this.pageSize = 30, this.total = 0, this.from = '', this.to = '', this.capped = false, this.works = const []});
+  final int page, pageSize, total;
+
+  /// The days the server read (the last 45 days when nothing was asked).
+  final String from, to;
+
+  /// More bookings matched than the finder reads — narrow the search.
+  final bool capped;
+  final List<GalleryWork> works;
+  bool get hasMore => page * pageSize < total;
+  factory GalleryWorkPage.fromJson(Map<String, dynamic> j) => GalleryWorkPage(
+        page: _i(j['page']) == 0 ? 1 : _i(j['page']),
+        pageSize: _i(j['pageSize']) == 0 ? 30 : _i(j['pageSize']),
+        total: _i(j['total']),
+        from: _s(j['from']),
+        to: _s(j['to']),
+        capped: j['capped'] == true,
+        works: [for (final w in _l(j['works'])) GalleryWork.fromJson(w)],
+      );
+}
+
+/// What the work finder asks for: the bride's name / phone / booking number, an artist, the days, only works with nothing yet.
+class GalleryWorkQuery {
+  const GalleryWorkQuery({this.q = '', this.artist = '', this.from = '', this.to = '', this.empty = false, this.page = 1});
+  final String q, artist, from, to;
+  final bool empty;
+  final int page;
+  Map<String, dynamic> get query => {
+        if (q.trim().isNotEmpty) 'q': q.trim(),
+        if (artist.isNotEmpty) 'artist': artist,
+        if (from.isNotEmpty) 'from': from,
+        if (to.isNotEmpty) 'to': to,
+        if (empty) 'empty': '1',
+        'page': page,
+      };
+  @override
+  bool operator ==(Object other) => other is GalleryWorkQuery && other.q == q && other.artist == artist && other.from == from && other.to == to && other.empty == empty && other.page == page;
+  @override
+  int get hashCode => Object.hash(q, artist, from, to, empty, page);
+}
+
+/// Where the app shows / plays a Dropbox work: [stream] (the server's relay, a path under the API) and [direct] (Dropbox itself, first).
+class GalleryMedia {
+  const GalleryMedia({required this.id, this.mediaType = '', this.fileName = '', this.picture = '', this.link = '', this.stream = '', this.directUrl = ''});
+  final String id, mediaType, fileName, picture, link, stream, directUrl;
+  bool get isVideo => mediaType == 'video';
+  factory GalleryMedia.fromJson(Map<String, dynamic> j) => GalleryMedia(
+        id: _s(j['id']),
+        mediaType: _s(j['mediaType']),
+        fileName: _s(j['fileName']),
+        picture: _s(j['picture']),
+        link: _s(j['link']),
+        stream: _s(j['stream']),
+        directUrl: _s(_m(j['direct'])['url']),
+      );
+}
+
+/// The Training list (backend GET /artist-portfolio/training): every photo / video kept out of the gallery as Rejected, newest first —
+/// the heads' only.
+class TrainingPage {
+  const TrainingPage({this.page = 1, this.pageSize = 24, this.total = 0, this.reasons = const [], this.items = const []});
+  final int page, pageSize, total;
+
+  /// Each reason with how many carry it (whatever reason is picked).
+  final List<({String key, String label, int count})> reasons;
+  final List<OthersPost> items;
+  bool get hasMore => page * pageSize < total;
+  factory TrainingPage.fromJson(Map<String, dynamic> j) => TrainingPage(
+        page: _i(j['page']),
+        pageSize: _i(j['pageSize']),
+        total: _i(j['total']),
+        reasons: [for (final r in _l(j['reasons'])) (key: _s(r['key']), label: _s(r['label']), count: _i(r['count']))],
+        // an item as the gallery's own view has it: the bride, the artists, the day — and why it is out
+        items: [for (final x in _l(j['items'])) OthersPost.fromJson({...x, 'source': 'dropbox', 'permalink': x['link'], 'rejected': true})],
+      );
+}
+
+class TrainingQuery {
+  const TrainingQuery({this.reason = '', this.type = '', this.artist = '', this.page = 1});
+  final String reason, type, artist;
+  final int page;
+  Map<String, dynamic> get query => {if (reason.isNotEmpty) 'reason': reason, if (type.isNotEmpty) 'type': type, if (artist.isNotEmpty) 'artist': artist, 'page': page};
+  TrainingQuery copyWith({String? reason, String? type, String? artist, int? page}) => TrainingQuery(reason: reason ?? this.reason, type: type ?? this.type, artist: artist ?? this.artist, page: page ?? this.page);
+  @override
+  bool operator ==(Object other) => other is TrainingQuery && other.reason == reason && other.type == type && other.artist == artist && other.page == page;
+  @override
+  int get hashCode => Object.hash(reason, type, artist, page);
+}
+
+/// A file going into Dropbox in pieces (backend utils/portfolioUpload.js uploadView): where the next piece starts and how big they are.
+class UploadTicket {
+  const UploadTicket({required this.id, required this.size, this.offset = 0, this.chunkBytes = 4 * 1024 * 1024});
+  final String id;
+  final int size, offset, chunkBytes;
+  factory UploadTicket.fromJson(Map<String, dynamic> j) => UploadTicket(id: _s(j['id']), size: _i(j['size']), offset: _i(j['offset']), chunkBytes: _i(j['chunkBytes']) > 0 ? _i(j['chunkBytes']) : 4 * 1024 * 1024);
 }

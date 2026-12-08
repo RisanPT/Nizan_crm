@@ -12,6 +12,7 @@ import 'package:nizan_crm/features/accounts/controllers/account_report_provider.
 import 'package:nizan_crm/features/accounts/presentation/widgets/report_access_picker.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 
 String _mimeFor(String fileType) {
   switch (fileType) {
@@ -42,25 +43,11 @@ class _StaffReportsScreenState extends ConsumerState<StaffReportsScreen> {
   DateTimeRange? _selectedDateRange;
 
   Future<void> _selectDateRange() async {
-    final crm = context.crmColors;
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await showBrandedDateRangePicker(
+      context,
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365)),
       initialDateRange: _selectedDateRange,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: crm.primary,
-              onPrimary: Colors.white,
-              surface: crm.surface,
-              onSurface: crm.textPrimary,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
     if (picked != null) {
       setState(() {

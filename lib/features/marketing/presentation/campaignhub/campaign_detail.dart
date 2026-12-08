@@ -6,6 +6,7 @@ import 'package:nizan_crm/features/marketing/data/campaign_hub_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/ad_editor.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/campaign_editor.dart';
+import 'package:nizan_crm/features/marketing/presentation/campaignhub/campaign_targeting.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/day_editor.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_forms.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_widgets.dart';
@@ -156,6 +157,7 @@ class _CampaignDetailViewState extends ConsumerState<CampaignDetailView> {
                 ]);
               }),
             ),
+            _section('Targets · $range', CampaignTargetsView(targets: c.targets, report: d.targeting)),
             _section('Budget', _budget(d.budget, c)),
             _section(
               'Daily figures',

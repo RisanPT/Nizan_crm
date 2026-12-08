@@ -246,4 +246,84 @@ void main() {
       },
     );
   });
+
+  // 2026-12-03: on a phone it still covered the right edge of cards and buttons
+  group('on a phone it keeps off the page', () {
+    Rect visible(WidgetTester t) => _rect(t, find.descendant(of: _tab, matching: find.byType(Container)).first);
+
+    Future<void> pumpList(WidgetTester t) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.physicalSize = _phone;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => HelpAssistantOverlay(
+            child: Scaffold(
+              body: Column(children: [
+                // a row that slides sideways (pills) — not a page scroll
+                SizedBox(height: 40, child: ListView(key: const Key('sideways'), scrollDirection: Axis.horizontal, children: [for (var i = 0; i < 30; i++) SizedBox(width: 60, child: Text('pill $i'))])),
+                Expanded(
+                  child: ListView(key: const Key('page'), children: [
+                    for (var i = 0; i < 60; i++) ListTile(key: Key('row$i'), title: Text('row $i')),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+      await t.pumpWidget(ProviderScope(overrides: [authSessionProvider.overrideWithValue(null)], child: MaterialApp.router(routerConfig: router)));
+      await t.pump(_tick);
+    }
+
+    testWidgets('slimmer (20 wide), and at first just above the bottom bar', (t) async {
+      await pumpList(t);
+      final r = visible(t);
+      expect(r.width, 20);
+      expect(r.right, _phone.width);
+      expect(r.top, _phone.height - 64 - 104, reason: 'the lowest place it may take');
+    });
+
+    testWidgets('while the page scrolls it slides off (a sliver stays, taps reach the page); it comes back once the scrolling stops', (t) async {
+      await pumpList(t);
+      final before = visible(t);
+      final gesture = await t.startGesture(const Offset(200, 500));
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, -30));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await t.pump(const Duration(milliseconds: 300));
+      final tucked = visible(t);
+      expect(_phone.width - tucked.left, closeTo(5, 0.5), reason: 'only a sliver on the edge');
+      expect(t.widget<IgnorePointer>(find.ancestor(of: find.byKey(const Key('helpTabSlide')), matching: find.byType(IgnorePointer)).first).ignoring, isTrue);
+      await gesture.up();
+      await t.pump(const Duration(milliseconds: 600));
+      expect(_phone.width - visible(t).left, closeTo(5, 0.5), reason: 'still out of the way just after');
+      await t.pump(const Duration(milliseconds: 1300));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(visible(t).left, before.left, reason: 'back on the edge');
+      expect(t.widget<IgnorePointer>(find.ancestor(of: find.byKey(const Key('helpTabSlide')), matching: find.byType(IgnorePointer)).first).ignoring, isFalse);
+    });
+
+    testWidgets('a row sliding sideways does not move it', (t) async {
+      await pumpList(t);
+      final before = visible(t);
+      await t.drag(find.byKey(const Key('sideways')), const Offset(-200, 0));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(visible(t).left, before.left);
+    });
+
+    testWidgets('on a wide screen scrolling leaves it where it is', (t) async {
+      await pumpList(t);
+      t.view.physicalSize = _desktop;
+      await t.pump(_tick);
+      final before = visible(t);
+      await t.drag(find.byKey(const Key('page')), const Offset(0, -200));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(visible(t).left, before.left);
+      expect(visible(t).width, 26);
+    });
+  });
 }

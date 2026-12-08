@@ -143,10 +143,10 @@ class _ReviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MktCard(
         title: 'Content awaiting review',
-        subtitle: '${queue.content} posts in Socials · ${queue.assets} assets in the Creative Portfolio',
+        subtitle: '${queue.content} posts in Socials · ${queue.assets} assets in Portfolio Management',
         icon: Icons.rate_review_outlined,
         child: queue.items.isEmpty
-            ? const MktEmpty('Nothing is waiting for review in Socials or the Creative Portfolio.', icon: Icons.task_alt_rounded, height: 100)
+            ? const MktEmpty('Nothing is waiting for review in Socials or Portfolio Management.', icon: Icons.task_alt_rounded, height: 100)
             : Column(key: const Key('co_ap_review_list'), children: [
                 for (final r in queue.items)
                   Padding(
@@ -167,7 +167,7 @@ class _ReviewCard extends StatelessWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(12.5, weight: FontWeight.w700)),
-                          Text([r.type == 'asset' ? 'Creative Portfolio' : 'Socials', r.label, if (r.brand == 'kerala') 'Kerala', if (r.day != null) coordDay(r.day, pattern: 'd MMM')].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
+                          Text([r.type == 'asset' ? 'Portfolio Management' : 'Socials', r.label, if (r.brand == 'kerala') 'Kerala', if (r.day != null) coordDay(r.day, pattern: 'd MMM')].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
                         ]),
                       ),
                       const SizedBox(width: 6),

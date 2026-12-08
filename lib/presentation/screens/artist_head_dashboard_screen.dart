@@ -14,6 +14,7 @@ import 'package:nizan_crm/features/accounts/controllers/salary_controller.dart';
 import 'package:nizan_crm/features/reviews/services/review_service.dart';
 import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/core/models/employee.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_widgets.dart';
 
 /// Artist Head dashboard — org-wide overview (KPIs, lead/utilization charts,
 /// bookings, top artists). Data from existing providers; region scoping + the
@@ -202,6 +203,7 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
               ],
             ),
             18.gap,
+            const CoverBanner(bottom: 18),
             if (loadError != null) ...[
               AppErrorView(
                 error: loadError,

@@ -46,7 +46,17 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
   static const _kTabH = 64.0;
   static const _kHitW = 44.0; // a finger-sized target around the slim tab
   static const _kDefaultPlace = 0.7;
-  double _place = _kDefaultPlace;
+  // On a phone (2026-12-03, "it covers the buttons on the right"): slimmer, and at first just above the bottom bar, where pages
+  // keep the least; while the page scrolls it slides off the edge (a sliver stays) and comes back once the scrolling stops.
+  static const _kPhoneTabW = 20.0;
+  static const _kPhoneHitW = 32.0;
+  static const _kPhoneDefaultPlace = 1.0;
+  static const _kTuckedSliver = 5.0;
+  static const _kUntuckAfter = Duration(milliseconds: 1200);
+  /// null until a place is stored or the tab is dragged: then the default for the screen's width.
+  double? _place;
+  bool _tucked = false;
+  Timer? _untuckTimer;
 
   Future<void> _restorePlace() async {
     try {
@@ -59,7 +69,8 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
 
   Future<void> _savePlace() async {
     try {
-      await (await SharedPreferences.getInstance()).setDouble(_kPrefKey, _place);
+      final place = _place;
+      if (place != null) await (await SharedPreferences.getInstance()).setDouble(_kPrefKey, place);
     } catch (_) {
       // not remembered this time; nothing else depends on it
     }
@@ -85,30 +96,64 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
   void dispose() {
     _showTimer?.cancel();
     _hideTimer?.cancel();
+    _untuckTimer?.cancel();
     _pulse.dispose();
     super.dispose();
+  }
+
+  /// On a phone, the page scrolling (up or down — not a row sliding sideways) tucks the tab off the edge; it comes back a moment
+  /// after the scrolling stops.
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical || MediaQuery.sizeOf(context).width >= _kWide) return false;
+    if (n is ScrollEndNotification) {
+      _untuckTimer?.cancel();
+      _untuckTimer = Timer(_kUntuckAfter, () {
+        if (mounted) setState(() => _tucked = false);
+      });
+    } else if (n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0) {
+      _untuckTimer?.cancel();
+      if (!_tucked || _showNudge) {
+        setState(() {
+          _tucked = true;
+          _showNudge = false;
+        });
+      }
+    }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < _kWide;
     final cs = Theme.of(context).colorScheme;
+    final tabW = narrow ? _kPhoneTabW : _kTabW;
+    final hitW = narrow ? _kPhoneHitW : _kHitW;
+    final place = _place ?? (narrow ? _kPhoneDefaultPlace : _kDefaultPlace);
+    final tucked = narrow && _tucked;
     return Stack(
       children: [
-        widget.child,
+        NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
         Positioned.fill(
           child: LayoutBuilder(
             builder: (context, box) {
               // Room to move: below the top bar, above the mobile bottom navigation bar.
               const minTop = 72.0;
               final maxTop = math.max(minTop, box.maxHeight - _kTabH - (narrow ? 104 : 24));
-              final top = minTop + _place * (maxTop - minTop);
+              final top = minTop + place * (maxTop - minTop);
               return Stack(
                 children: [
                   Positioned(
                     right: 0,
                     top: top,
-                    child: Row(
+                    // tucked: only a sliver of it shows, and taps go to the page beneath
+                    child: IgnorePointer(
+                      ignoring: tucked,
+                      child: AnimatedSlide(
+                        key: const Key('helpTabSlide'),
+                        offset: Offset(tucked ? (tabW - _kTuckedSliver) / hitW : 0, 0),
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         AnimatedSwitcher(
@@ -167,11 +212,11 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
                               // slide it along the edge to move it off whatever it is next to
                               onVerticalDragUpdate: (d) {
                                 if (maxTop <= minTop) return;
-                                setState(() => _place = (_place + d.delta.dy / (maxTop - minTop)).clamp(0.0, 1.0));
+                                setState(() => _place = (place + d.delta.dy / (maxTop - minTop)).clamp(0.0, 1.0));
                               },
                               onVerticalDragEnd: (_) => _savePlace(),
                               child: SizedBox(
-                                width: _kHitW,
+                                width: hitW,
                                 height: _kTabH,
                                 child: Align(
                                   alignment: Alignment.centerRight,
@@ -181,7 +226,7 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
                                       // a soft glow that draws the eye without taking more room
                                       final glow = 0.5 - 0.5 * math.cos(2 * math.pi * _pulse.value);
                                       return Container(
-                                        width: _kTabW,
+                                        width: tabW,
                                         height: _kTabH,
                                         decoration: BoxDecoration(
                                           gradient: _brandGradient(cs),
@@ -193,7 +238,7 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
                                         child: child,
                                       );
                                     },
-                                    child: const Center(child: _NMark(size: 16, onDark: true)),
+                                    child: Center(child: _NMark(size: narrow ? 13 : 16, onDark: true)),
                                   ),
                                 ),
                               ),
@@ -201,6 +246,8 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
                           ),
                         ),
                       ],
+                    ),
+                      ),
                     ),
                   ),
                 ],

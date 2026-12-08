@@ -343,10 +343,11 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
+                  isExpanded: true, // a long name ellipsizes instead of overflowing the field
                   hint: const Text('Choose employee'),
                   items: employees
                       .where((e) => e.status == 'active')
-                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})')))
+                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})', overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setDlg(() => selectedEmpId = v),
                 ),
@@ -1178,10 +1179,11 @@ class _OrientationTabState extends ConsumerState<_OrientationTab> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
+                  isExpanded: true, // a long name ellipsizes instead of overflowing the field
                   hint: const Text('Choose employee to enroll'),
                   items: employees
                       .where((e) => e.status == 'active')
-                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})')))
+                      .map((e) => DropdownMenuItem(value: e.id, child: Text('${e.name} (${e.role ?? 'Staff'})', overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setDlg(() => selectedEmpId = v),
                 ),

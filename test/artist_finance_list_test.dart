@@ -16,6 +16,7 @@ import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
 import 'package:nizan_crm/features/accounts/data/artist_collection.dart';
 import 'package:nizan_crm/features/accounts/data/artist_expense.dart';
@@ -173,6 +174,8 @@ Employee _employee(String id, String name) => Employee.fromJson({'_id': id, 'nam
 Widget _app(_Server server, {String role = 'accounts', String employeeId = '', List<Override> extra = const []}) => ProviderScope(
       overrides: [
         ...extra,
+        // Accounts' Month check tab (not under test here): an empty month.
+        collectionMonthCheckProvider.overrideWith((ref, q) async => CollectionCheck(from: q.from, to: q.to, today: q.to, totals: const CheckTotals())),
         financeCollectionsPageProvider.overrideWith((ref, q) => server.collections(q)),
         financeExpensesPageProvider.overrideWith((ref, q) => server.expenses(q)),
         employeesProvider.overrideWith((ref) async => [_employee('e1', 'Anu'), _employee('e2', 'Fathima')]),
@@ -198,7 +201,7 @@ Future<void> _open(WidgetTester t, _Server server, {String role = 'accounts', St
 }
 
 Future<void> _openExpenses(WidgetTester t) async {
-  await t.tap(find.text('EXPENSES'));
+  await t.tap(find.text('Expenses'));
   await t.pumpAndSettle();
 }
 
@@ -230,9 +233,9 @@ void main() {
 
     testWidgets('the cards come from the server totals: verified only, and no invented trend', (t) async {
       await _open(t, _Server());
-      expect(find.text('TOTAL COLLECTED'), findsOneWidget);
+      expect(find.text('Total collected'), findsOneWidget);
       // verified = 40000; the rejected 99999 and the pending 5000 are not "collected"
-      expect(find.text('₹ 40000'), findsOneWidget);
+      expect(find.text('₹40,000'), findsOneWidget);
       expect(find.textContaining('35 verified'), findsOneWidget);
       expect(find.textContaining('+12%'), findsNothing);
       // pending = 5 collections + 4 expenses
@@ -353,7 +356,7 @@ void main() {
       expect(server.expQueries.last.page, 2);
       expect(find.textContaining('Showing 21–30 of 30'), findsOneWidget);
 
-      await t.tap(find.text('COLLECTIONS'));
+      await t.tap(find.text('Collections'));
       await t.pumpAndSettle();
       expect(find.textContaining('Showing 21–40 of 45'), findsOneWidget, reason: 'collections is still on its own page 2');
     });
@@ -431,7 +434,7 @@ void main() {
 
       await _openExpenses(t);
       expect(server.expQueries.last.statuses, isEmpty);
-      await t.tap(find.text('COLLECTIONS'));
+      await t.tap(find.text('Collections'));
       await t.pumpAndSettle();
       expect(server.collQueries.last.statuses, {'pending'}, reason: 'still set when you come back');
 
@@ -591,9 +594,9 @@ void main() {
       await _open(t, server);
       await _openExpenses(t);
       expect(find.text('Bridal Work'), findsOneWidget);
-      expect(find.text('₹ 8000'), findsOneWidget);
+      expect(find.text('₹8,000'), findsOneWidget);
       expect(find.text('Model Shoot'), findsOneWidget);
-      expect(find.text('₹ 3000'), findsOneWidget);
+      expect(find.text('₹3,000'), findsOneWidget);
     });
   });
 
@@ -685,14 +688,20 @@ void main() {
   });
 
   group('phone', () {
-    testWidgets('both tabs lay out at 360px with no overflow; search, filters, sort and page size stack up', (t) async {
+    testWidgets('both tabs lay out at 360px with no overflow; search, filters and sort on one row (no page size on a phone)', (t) async {
       final server = _Server();
       await _open(t, server, w: 360);
       expect(t.takeException(), isNull);
       expect(find.byKey(const Key('filtersButton')), findsOneWidget);
       expect(find.byKey(const Key('searchField')), findsOneWidget);
       expect(find.byKey(const Key('sortMenu')), findsOneWidget);
-      expect(find.byKey(const Key('pageSizeMenu')), findsOneWidget);
+      expect(find.byKey(const Key('pageSizeMenu')), findsNothing);
+      expect(t.getCenter(find.byKey(const Key('filtersButton'))).dy, closeTo(t.getCenter(find.byKey(const Key('searchField'))).dy, 2), reason: 'one row');
+      expect(find.byKey(const Key('statusChipsRow')), findsOneWidget, reason: 'the status pills on one sliding row');
+      expect(find.byKey(const Key('periodBarCompact')), findsOneWidget);
+      expect(find.text('This month'), findsNothing, reason: 'the period choices are in a sheet, not a second line of chips');
+      expect(find.text('Total collected'), findsOneWidget);
+      expect(find.byKey(const Key('reportButton')), findsOneWidget);
 
       // swipe to Expenses (the tab label can sit under the PDF button at this width)
       await t.drag(find.byType(TabBarView), const Offset(-300, 0));
@@ -700,6 +709,48 @@ void main() {
       expect(t.takeException(), isNull);
       expect(find.text('Bridal Work'), findsOneWidget);
       expect(server.expQueries, isNotEmpty);
+    });
+
+    testWidgets('the cards read like words: "Cash", not CASH; a "Verified" badge, the same word as the pill; amounts grouped', (t) async {
+      final server = _Server();
+      await _open(t, server, w: 390);
+      expect(find.textContaining('Cash • Bridal'), findsWidgets);
+      expect(find.textContaining('UPI • Bridal'), findsWidgets);
+      expect(find.textContaining('CASH'), findsNothing);
+      expect(find.text('VERIFIED'), findsNothing);
+      expect(find.text('APPROVED'), findsNothing);
+      // the badge on each card plus the status pill
+      expect(find.text('Verified').evaluate().length, greaterThan(1));
+      expect(find.text('₹1,001'), findsOneWidget, reason: 'Indian grouping, like the summary card');
+    });
+  });
+
+  group('the phone period bar', () {
+    testWidgets('one line: the month opens a sheet — Last month, All time and back to This month', (t) async {
+      final server = _Server();
+      await _open(t, server, w: 390);
+      await t.tap(find.byKey(const Key('periodLabel')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('periodSheet')), findsOneWidget);
+      await t.tap(find.byKey(const Key('periodLast')));
+      await t.pumpAndSettle();
+      final lastMonth = FinanceQuery.monthBounds(DateTime(now.year, now.month - 1));
+      expect((server.collQueries.last.from, server.collQueries.last.to), (lastMonth.$1, lastMonth.$2));
+      expect(find.text(DateFormat('MMMM yyyy').format(DateTime(now.year, now.month - 1))), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('periodLabel')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('periodAll')));
+      await t.pumpAndSettle();
+      expect((server.collQueries.last.from, server.collQueries.last.to), (null, null));
+      expect(find.text('All time'), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('periodLabel')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('periodThis')));
+      await t.pumpAndSettle();
+      expect(find.text(DateFormat('MMMM yyyy').format(now)), findsOneWidget);
+      expect(t.takeException(), isNull);
     });
   });
 
@@ -754,8 +805,8 @@ void main() {
       await _open(t, server, w: 390);
       await _openExpenses(t);
       expect(find.byKey(const Key('entryCardLogged')), findsOneWidget, reason: 'only the reduced one, not the other');
-      expect(find.text('₹ 1400'), findsOneWidget);
-      expect(find.text('Approved amount · logged ₹ 1517'), findsOneWidget);
+      expect(find.text('₹1,400'), findsOneWidget);
+      expect(find.text('Approved amount · logged ₹1,517'), findsOneWidget);
       expect(find.byKey(const Key('entryCardReducedNote')), findsOneWidget);
       expect(find.text('over the meal limit'), findsOneWidget);
     });

@@ -4,13 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/artist_quality_tab.dart';
+import 'package:nizan_crm/features/marketing/presentation/portfolio/celebrities_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/footage_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/portfolio_gallery_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/production_calendar_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_editor.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_planner_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_reports_tab.dart';
+import 'package:nizan_crm/features/marketing/presentation/portfolio/vendors_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/team/team_filter_bar.dart';
+import 'package:nizan_crm/features/marketing/services/portfolio_service.dart' show selectedShootProvider;
 
 /// The screens of the Creative Portfolio, in the order the marketing team's document draws them (the keys are `?tab=` and the
 /// sidebar's sub-items).
@@ -23,6 +26,10 @@ const kPortfolioTabs = [
   ('footage', 'Footage', Icons.video_library_outlined),
   // the clients' reviews of each artist's works — whose work needs a look, and in what
   ('quality', 'Artist Quality', Icons.star_half_rounded),
+  // the celebrities the team shoots with — profile, manager, fee, shoots, portfolio, every contact
+  ('celebrities', 'Celebrities', Icons.star_outline_rounded),
+  // the photographers, jewellery, costume, stylists… hired for shoots, and the amounts agreed
+  ('vendors', 'Vendors', Icons.storefront_outlined),
 ];
 
 /// Marketing → Creative Portfolio. Plan a shoot once; the calendar, the reports and the gallery read it. A shoot's progress moves when
@@ -66,6 +73,21 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     });
   }
 
+  // a link that names a shoot (`?shoot=<id>`, e.g. the Finance Head's decision on its cost) opens it in the planner
+  String? _shootParam;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (GoRouter.maybeOf(context) == null) return;
+    final shoot = GoRouterState.of(context).uri.queryParameters['shoot'];
+    if (shoot == null || shoot.isEmpty || shoot == _shootParam) return;
+    _shootParam = shoot;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(selectedShootProvider.notifier).state = shoot;
+    });
+  }
+
   @override
   void didUpdateWidget(covariant PortfolioScreen old) {
     super.didUpdateWidget(old);
@@ -87,7 +109,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             MktHeader(
               icon: Icons.palette_outlined,
-              title: 'Creative Portfolio',
+              title: 'Portfolio Management',
               subtitle: 'Plan, produce, track and manage all your creative shoots in one place',
               actions: [
                 ...teamFilterActions(context, ref, showMember: false),
@@ -99,7 +121,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           ]),
         ),
         const SizedBox(height: 10),
-        Expanded(child: TabBarView(controller: _tabs, children: const [ShootPlannerTab(), ProductionCalendarTab(), ShootReportsTab(), PortfolioGalleryTab(), FootageTab(), ArtistQualityTab()])),
+        Expanded(child: TabBarView(controller: _tabs, children: const [ShootPlannerTab(), ProductionCalendarTab(), ShootReportsTab(), PortfolioGalleryTab(), FootageTab(), ArtistQualityTab(), CelebritiesTab(), VendorsTab()])),
       ]),
     );
   }

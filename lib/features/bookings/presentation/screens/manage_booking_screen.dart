@@ -441,9 +441,15 @@ class ManageBookingScreen extends HookConsumerWidget {
           final perDateMap = (selectedBookingItemIndex < 0 && loadEntryDateKey != null)
               ? (booking.dateMaps[loadEntryDateKey] ?? '')
               : '';
+          // A package of a MULTI-package booking with no map of its own shows an empty field (the hint says "same venue as the
+          // booking"): copying the booking's map in would save it onto this package and pin a second venue at the first one
+          // (audit B2). A single-package booking keeps showing the booking's map (it is the same venue).
+          final ownMapOnly = selectedItem != null && booking.bookingItems.length > 1;
           mapUrlCtrl.text = (selectedItem != null &&
                   selectedItem.mapUrl.isNotEmpty)
               ? selectedItem.mapUrl
+              : ownMapOnly
+              ? ''
               : (perDateMap.isNotEmpty ? perDateMap : booking.mapUrl);
           // LEGACY-DATA GUARD. Per-package fields (travel, room, staff
           // instructions, remarks, outfit, map) are read from the selected
@@ -1903,6 +1909,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${pick.teamName} put on this package — Save to keep it.')));
                     },
                   ),
+                  // a salesperson chose the artist at booking time; changing it now is CRM's (the server refuses it too)
+                  artistsLocked: !Access.of(ref.watch(authSessionProvider)).canEditBookingArtists,
                 ),
                 24.h,
 
@@ -2485,7 +2493,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ctx,
                     'MAP URL / COORDINATES',
                     mapUrlCtrl,
-                    hint: 'Google Maps Link',
+                    hint: booking != null && booking.bookingItems.length > 1 && booking.mapUrl.trim().isNotEmpty
+                        ? 'Empty = same venue as the booking'
+                        : 'Google Maps Link',
                     onChanged: (_) => mapLinkEdits.value++,
                     suffixIcon: mapUrlCtrl.text.trim().isNotEmpty
                         ? IconButton(
@@ -2644,7 +2654,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                       height: 1.4,
                     ),
                   ),
-                  if (previousArtistWork.booking.mapUrl.trim().isNotEmpty && mapUrlCtrl.text.trim().isNotEmpty) ...[
+                  // this package's own map, else (a package of a multi-package booking with none) the booking's venue
+                  if (previousArtistWork.booking.mapUrl.trim().isNotEmpty && (mapUrlCtrl.text.trim().isNotEmpty || (booking?.mapUrl.trim().isNotEmpty ?? false))) ...[
                     8.h,
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -2658,7 +2669,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                       label: const Text('Open Route in Maps to Calculate Distance'),
                       onPressed: () async {
                         final origin = previousArtistWork.booking.mapUrl.trim();
-                        final destination = mapUrlCtrl.text.trim();
+                        final destination = mapUrlCtrl.text.trim().isNotEmpty ? mapUrlCtrl.text.trim() : (booking?.mapUrl.trim() ?? '');
                         final url = 'https://www.google.com/maps/dir/?api=1&origin=${Uri.encodeComponent(origin)}&destination=${Uri.encodeComponent(destination)}';
                         final uri = Uri.tryParse(url);
                         if (uri != null && await canLaunchUrl(uri)) {
@@ -3147,6 +3158,7 @@ class ManageBookingScreen extends HookConsumerWidget {
     ValueNotifier<String> assignmentType,
     ValueNotifier<String> selectedPocId, {
     Widget? suggestButton,
+    bool artistsLocked = false,
   }) {
     return _SectionCard(
       title: 'Artist Assignment Flow',
@@ -3195,6 +3207,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                       crmColors,
                       assignments,
                       associateIdsOf(asyncEmployees.value ?? const <Employee>[]),
+                      artistsLocked,
                     ),
                   ),
                 // ── POC Selector ──────────────────────────────────────────
@@ -3263,6 +3276,22 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ],
                   ),
                   24.h,
+                  if (artistsLocked) ...[
+                    Container(
+                      key: const Key('mb_artists_locked'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: crmColors.primary.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: crmColors.primary.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        'The artist is chosen at booking time. To change who works this booking, ask CRM (or the Artist Head). You can still add a driver here.',
+                        style: TextStyle(fontSize: 12, color: crmColors.textPrimary),
+                      ),
+                    ),
+                    16.h,
+                  ],
                   _buildAssignForm(
                     context,
                     crmColors,
@@ -3273,6 +3302,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                     assignArtistId,
                     assignRoleCtrl,
                     assignmentType,
+                    artistsLocked: artistsLocked,
                   ),
                   16.h,
                   _buildTextArea(
@@ -3428,6 +3458,7 @@ class ManageBookingScreen extends HookConsumerWidget {
     CrmTheme crmColors,
     ValueNotifier<List<BookingAssignment>> assignments, [
     Set<String> associateIds = const {},
+    bool artistsLocked = false,
   ]) {
     final roleTypeValue = lead.roleType.toLowerCase();
     final isLead = roleTypeValue == 'lead';
@@ -3511,6 +3542,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                   ),
                 ],
               ),
+              if (!artistsLocked || isDriver)
               TextButton(
                 onPressed: () {
                   assignments.value = assignments.value
@@ -3543,11 +3575,13 @@ class ManageBookingScreen extends HookConsumerWidget {
     List<Vehicle> availableVehicles,
     ValueNotifier<String?> selectedArtistId,
     TextEditingController roleCtrl,
-    ValueNotifier<String> assignmentType,
-  ) {
+    ValueNotifier<String> assignmentType, {
+    bool artistsLocked = false,
+  }) {
     final hasLead = assignments.value.any((a) => a.roleType == 'lead');
 
-    final currentType = assignmentType.value;
+    // artists locked (a salesperson after booking time): only a driver can be added here
+    final currentType = artistsLocked ? 'driver' : assignmentType.value;
     final isTypeLead = currentType == 'lead';
     final isTypeDriver = currentType == 'driver';
     // an ASSOCIATE is an outside artist paid per work (no login): they are picked, or added on the spot, under their own chip
@@ -3608,7 +3642,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                 ),
               ),
               Row(
-                children: [
+                children: artistsLocked
+                    ? [Text('DRIVER', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.green.shade700))]
+                    : [
                   _typeChip(
                     'LEAD',
                     'lead',
@@ -3651,6 +3687,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ? 'No active artists available to assign as lead.'
                     : isTypeAssociate
                     ? 'No associates yet — add the first one below.'
+                    : isTypeDriver
+                    ? 'No active drivers available to add.'
                     : 'No active assistants available to add.',
                 style: TextStyle(color: crmColors.textSecondary, fontSize: 12),
               ),

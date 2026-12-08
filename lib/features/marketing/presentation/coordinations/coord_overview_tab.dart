@@ -242,7 +242,7 @@ class _ApprovalsPendingCard extends ConsumerWidget {
           key: Key('co_review_${r.id}'),
           title: r.title,
           subtitle: [r.label, if (r.brand == 'kerala') 'Kerala'].where((x) => x.isNotEmpty).join(' · '),
-          footer: r.type == 'asset' ? 'Creative Portfolio' : 'Socials',
+          footer: r.type == 'asset' ? 'Portfolio Management' : 'Socials',
           thumbUrl: r.thumbUrl,
           chip: MktChip(r.type == 'asset' ? 'Asset in review' : 'Post in review', color: Mkt.primaryLight),
           buttonKey: Key('co_review_go_${r.id}'),

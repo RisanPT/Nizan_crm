@@ -4,6 +4,8 @@
 //  • A booking is a lead linked to a LIVE booking (one per lead); booking value ("revenue") is after discount with GST backed out.
 //  • Lead quality: Hot / Warm / Nurture / Cold, and "Not rated" (a lead with no priority) only when some lead has none.
 
+import 'package:nizan_crm/features/marketing/data/campaign_targeting_models.dart';
+
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 int? _inn(dynamic v) => (v as num?)?.toInt();
 double _d(dynamic v) => (v as num?)?.toDouble() ?? 0;
@@ -26,7 +28,7 @@ const kHubObjectives = [
   ('conversions', 'Conversions'),
   ('other', 'Other'),
 ];
-const kHubPlatforms = [('meta', 'Meta'), ('instagram', 'Instagram'), ('facebook', 'Facebook'), ('google', 'Google'), ('youtube', 'YouTube'), ('whatsapp', 'WhatsApp'), ('other', 'Other')];
+const kHubPlatforms = [('meta', 'Meta'), ('instagram', 'Instagram'), ('facebook', 'Facebook'), ('google', 'Google'), ('youtube', 'YouTube'), ('whatsapp', 'WhatsApp'), ('offline', 'Offline'), ('events', 'Events'), ('other', 'Other')];
 const kAdFormats = [('image', 'Image'), ('video', 'Video'), ('reel', 'Reel'), ('carousel', 'Carousel'), ('story', 'Story'), ('other', 'Other')];
 const kAdStatuses = [('active', 'Active'), ('paused', 'Paused'), ('ended', 'Ended')];
 const kAdVerdicts = [('top', 'Top performing'), ('under', 'Underperforming'), ('needs_attention', 'Needs attention'), ('ok', 'Average'), ('early', 'Too early')];
@@ -219,8 +221,11 @@ class HubMeta {
 
 /// A campaign's settings (what the form edits).
 class HubCampaign {
-  const HubCampaign({required this.id, required this.title, this.brand = 'main', this.platform = '', this.channel = '', this.objective = '', this.status = 'active', this.startDate, this.endDate, this.budget = 0, this.dailyBudget = 0, this.metaCampaignId = '', this.metaStatus = '', this.audienceNote = '', this.notes = ''});
+  const HubCampaign({required this.id, required this.title, this.brand = 'main', this.platform = '', this.channel = '', this.objective = '', this.status = 'active', this.startDate, this.endDate, this.budget = 0, this.dailyBudget = 0, this.metaCampaignId = '', this.metaStatus = '', this.audienceNote = '', this.notes = '', this.targets = const CampaignTargets()});
   final String id, title, brand, platform, channel, objective, status, metaCampaignId, audienceNote, notes;
+
+  /// What it aims at: districts, pincodes, cultures, a festival / season (campaign_targeting_models.dart).
+  final CampaignTargets targets;
 
   /// The status Meta shows for it, in words ("Paused", "Ended") — '' when the live sync has not read it (the status is the team's own).
   final String metaStatus;
@@ -242,6 +247,7 @@ class HubCampaign {
         metaStatus: _s(j['metaStatus']),
         audienceNote: _s(j['audienceNote']),
         notes: _s(j['notes']),
+        targets: CampaignTargets.fromJson(_m(j['targets'])),
       );
 }
 
@@ -559,7 +565,7 @@ class WorkSummary {
 }
 
 class HubCampaignDetail {
-  const HubCampaignDetail({required this.campaign, this.row, this.kpis = const HubKpis(), this.trend = const [], this.days = const [], this.budget, this.ads = const [], this.work = const WorkSummary()});
+  const HubCampaignDetail({required this.campaign, this.row, this.kpis = const HubKpis(), this.trend = const [], this.days = const [], this.budget, this.ads = const [], this.work = const WorkSummary(), this.targeting});
   final HubCampaign campaign;
   final HubCampaignRow? row;
   final HubKpis kpis;
@@ -568,6 +574,9 @@ class HubCampaignDetail {
   final HubBudgetRow? budget;
   final List<HubAdRow> ads;
   final WorkSummary work;
+
+  /// Did it reach what it aims at, over the range — null when it aims at no place or culture.
+  final TargetingReport? targeting;
   factory HubCampaignDetail.fromJson(Map<String, dynamic> j) => HubCampaignDetail(
         campaign: HubCampaign.fromJson(_m(j['campaign'])),
         row: j['row'] == null ? null : HubCampaignRow.fromJson(_m(j['row'])),
@@ -577,6 +586,7 @@ class HubCampaignDetail {
         budget: j['budget'] == null ? null : HubBudgetRow.fromJson(_m(j['budget'])),
         ads: _l(j['ads']).map(HubAdRow.fromJson).toList(),
         work: WorkSummary.fromJson(_m(j['work'])),
+        targeting: TargetingReport.fromJson(j['targeting']),
       );
 }
 
@@ -776,9 +786,21 @@ class HubCampaignOption {
 }
 
 class HubSetup {
-  const HubSetup({this.campaigns = const []});
+  const HubSetup({this.campaigns = const [], this.seasons = kTargetSeasons, this.cultures = kTargetCultures});
   final List<HubCampaignOption> campaigns;
-  factory HubSetup.fromJson(Map<String, dynamic> j) => HubSetup(campaigns: _l(j['campaigns']).map(HubCampaignOption.fromJson).toList());
+
+  /// The targeting pickers: festivals / seasons (key, label) and cultures.
+  final List<(String, String)> seasons;
+  final List<String> cultures;
+  factory HubSetup.fromJson(Map<String, dynamic> j) {
+    final seasons = [for (final s in _l(j['seasons'])) (_s(s['key']), _s(s['label']))].where((s) => s.$1.isNotEmpty).toList();
+    final cultures = _ls(j['cultures']).where((c) => c.isNotEmpty).toList();
+    return HubSetup(
+      campaigns: _l(j['campaigns']).map(HubCampaignOption.fromJson).toList(),
+      seasons: seasons.isEmpty ? kTargetSeasons : seasons,
+      cultures: cultures.isEmpty ? kTargetCultures : cultures,
+    );
+  }
 }
 
 // ── the import's answer ───────────────────────────────────────────────────────────────────────────────────────────────────────

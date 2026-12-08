@@ -14,6 +14,7 @@ class InventoryProduct {
   final String notes;
   final DateTime? createdAt; // when the product was added (server timestamp)
   final DateTime? updatedAt;
+  final DateTime? lastOutOfStockAt;
 
   const InventoryProduct({
     required this.id,
@@ -31,6 +32,7 @@ class InventoryProduct {
     this.notes = '',
     this.createdAt,
     this.updatedAt,
+    this.lastOutOfStockAt,
   });
 
   bool get isOut => quantity == 0;
@@ -59,6 +61,7 @@ class InventoryProduct {
       notes: json['notes'] as String? ?? '',
       createdAt: _parseDate(json['createdAt'])?.toLocal(),
       updatedAt: _parseDate(json['updatedAt'])?.toLocal(),
+      lastOutOfStockAt: _parseDate(json['lastOutOfStockAt'])?.toLocal(),
     );
   }
 

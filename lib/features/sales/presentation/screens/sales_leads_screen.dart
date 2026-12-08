@@ -35,6 +35,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/features/booking_intel/presentation/widgets/level_style.dart' show DateLevelChip, leadDayQuery;
 
 // ─────────────────────────────────────────────────────────
 //  Smart-paste parser
@@ -2851,6 +2852,9 @@ class _LeadCardState extends State<_LeadCard> {
                     label: 'Event Date',
                     value: _fmtDate(lead.eventDate ?? lead.enquiryDate),
                   ),
+                  // how full her date is in her region (booking intelligence) — open leads with a real date only
+                  if (leadDayQuery(lead) case final q?)
+                    Padding(padding: const EdgeInsets.only(top: 4, left: 20), child: DateLevelChip(query: q)),
 
                   if (lead.bookedDate != null || lead.followUpDate != null) ...[
                     const SizedBox(height: 6),

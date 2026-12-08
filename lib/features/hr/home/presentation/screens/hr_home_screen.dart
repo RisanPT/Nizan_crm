@@ -241,6 +241,7 @@ class _MeScope extends ConsumerWidget {
         _tileGridView(context, crm, _allowedTiles(access, const [
           _Tile(Icons.event_busy_outlined, 'My leave', 'Balance and history', '/hr/leave'),
           _Tile(Icons.receipt_long, 'My payslips', 'Download salary slips', '/hr/my-payslips'),
+          _Tile(Icons.model_training_outlined, 'My training', 'What, when and why', '/hr/my-training'),
           _Tile(Icons.timer_outlined, 'My timesheet', 'Log & submit hours', '/hr/timesheet'),
           _Tile(Icons.event_available_outlined, 'Regularize', 'Fix an attendance day', '/hr/regularization'),
           _Tile(Icons.receipt_long_outlined, 'Claim expense', 'Reimbursements', '/hr/reimbursements'),
@@ -341,6 +342,7 @@ class _OrgScope extends ConsumerWidget {
         section('Growth', const [
           _Tile(Icons.star_outline, '5-Pillar evaluation', 'Scorecards', '/hr/evaluation'),
           _Tile(Icons.school_outlined, 'Learning', 'Course catalogue', '/hr/lms'),
+          _Tile(Icons.video_library_outlined, 'Artist training', 'Rejected work', '/hr/artist-training'),
         ]),
         section('Workplace', const [
           _Tile(Icons.campaign_outlined, 'Engagement', 'Post to the feed', '/hr/engagement'),

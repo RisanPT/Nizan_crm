@@ -111,11 +111,14 @@ const kAssetFacets = ['media', 'kind', 'stage', 'portfolio', 'page', 'owner', 'a
 /// [kwAny]; [notKeywords] are left out. [sort] 'auto' = Best match while words are searched, else the newest first.
 @immutable
 class AssetSearch {
-  const AssetSearch({this.q = '', this.facets = const {}, this.keywords = const [], this.notKeywords = const [], this.kwAny = false, this.finalOnly = false, this.usable = false, this.untagged = false, this.from, this.to, this.sort = 'auto', this.brand = 'all'});
+  const AssetSearch({this.q = '', this.facets = const {}, this.keywords = const [], this.notKeywords = const [], this.kwAny = false, this.finalOnly = false, this.usable = false, this.untagged = false, this.celebrity = false, this.from, this.to, this.sort = 'auto', this.brand = 'all'});
   final String q;
   final Map<String, Set<String>> facets;
   final List<String> keywords, notKeywords;
   final bool kwAny, finalOnly, usable, untagged;
+
+  /// Items of celebrity shoots only (Portfolio Management → Celebrities).
+  final bool celebrity;
   final String? from, to;
   final String sort, brand;
 
@@ -124,9 +127,9 @@ class AssetSearch {
   String get effectiveSort => sort == 'auto' ? (hasWords ? 'relevance' : 'newest') : (sort == 'relevance' && !hasWords ? 'newest' : sort);
 
   /// The filters on (the words searched, the sort and the brand are not filters) — for the "Filters (3)" button.
-  int get filterCount => facets.values.fold(0, (n, s) => n + s.length) + keywords.length + notKeywords.length + (finalOnly ? 1 : 0) + (usable ? 1 : 0) + (untagged ? 1 : 0) + (from != null ? 1 : 0);
+  int get filterCount => facets.values.fold(0, (n, s) => n + s.length) + keywords.length + notKeywords.length + (finalOnly ? 1 : 0) + (usable ? 1 : 0) + (untagged ? 1 : 0) + (celebrity ? 1 : 0) + (from != null ? 1 : 0);
 
-  AssetSearch copyWith({String? q, Map<String, Set<String>>? facets, List<String>? keywords, List<String>? notKeywords, bool? kwAny, bool? finalOnly, bool? usable, bool? untagged, Object? from = _keep, Object? to = _keep, String? sort, String? brand}) => AssetSearch(
+  AssetSearch copyWith({String? q, Map<String, Set<String>>? facets, List<String>? keywords, List<String>? notKeywords, bool? kwAny, bool? finalOnly, bool? usable, bool? untagged, bool? celebrity, Object? from = _keep, Object? to = _keep, String? sort, String? brand}) => AssetSearch(
         q: q ?? this.q,
         facets: facets ?? this.facets,
         keywords: keywords ?? this.keywords,
@@ -135,6 +138,7 @@ class AssetSearch {
         finalOnly: finalOnly ?? this.finalOnly,
         usable: usable ?? this.usable,
         untagged: untagged ?? this.untagged,
+        celebrity: celebrity ?? this.celebrity,
         from: identical(from, _keep) ? this.from : from as String?,
         to: identical(to, _keep) ? this.to : to as String?,
         sort: sort ?? this.sort,
@@ -168,6 +172,7 @@ class AssetSearch {
         if (finalOnly) 'final': 1,
         if (usable) 'usable': 1,
         if (untagged) 'untagged': 1,
+        if (celebrity) 'celebrity': 1,
         if (from != null && to != null) ...{'from': from, 'to': to},
         if (brand != 'all') 'brand': brand,
         'sort': effectiveSort,
@@ -186,13 +191,14 @@ class AssetSearch {
       other.finalOnly == finalOnly &&
       other.usable == usable &&
       other.untagged == untagged &&
+      other.celebrity == celebrity &&
       other.from == from &&
       other.to == to &&
       other.sort == sort &&
       other.brand == brand;
 
   @override
-  int get hashCode => Object.hash(q, Object.hashAllUnordered(facets.entries.map((e) => Object.hash(e.key, Object.hashAllUnordered(e.value)))), Object.hashAll(keywords), Object.hashAll(notKeywords), kwAny, finalOnly, usable, untagged, from, to, sort, brand);
+  int get hashCode => Object.hash(q, Object.hashAllUnordered(facets.entries.map((e) => Object.hash(e.key, Object.hashAllUnordered(e.value)))), Object.hashAll(keywords), Object.hashAll(notKeywords), kwAny, finalOnly, usable, untagged, celebrity, from, to, sort, brand);
 }
 
 const Object _keep = Object();
@@ -201,12 +207,15 @@ const Object _keep = Object();
 /// number they would show (counted with every filter but their own), the keywords, how many have none, and what the search box was
 /// read as.
 class AssetPage {
-  const AssetPage({this.items = const [], this.total = 0, this.pageNo = 1, this.pages = 1, this.sort = 'newest', this.counts = const AssetCounts(), this.facets = const {}, this.keywords = const [], this.untagged = 0, this.terms = const [], this.exclude = const [], this.hashKeywords = const [], this.hashNotKeywords = const [], this.canManage = false, this.artistNames = const {}});
+  const AssetPage({this.items = const [], this.total = 0, this.pageNo = 1, this.pages = 1, this.sort = 'newest', this.counts = const AssetCounts(), this.facets = const {}, this.keywords = const [], this.untagged = 0, this.celebrity = 0, this.terms = const [], this.exclude = const [], this.hashKeywords = const [], this.hashNotKeywords = const [], this.canManage = false, this.artistNames = const {}});
   final List<Asset> items;
 
   /// This login may approve, reject and mark final outputs (a Marketing Manager).
   final bool canManage;
   final int total, pageNo, pages, untagged;
+
+  /// How many items of celebrity shoots match the other filters (the "Celebrity work only" count).
+  final int celebrity;
   final String sort;
   final AssetCounts counts;
   final Map<String, Map<String, int>> facets;
@@ -245,6 +254,7 @@ class AssetPage {
       // a server without the keyword list sends the map only
       keywords: kw.isNotEmpty ? kw : counts('tags').entries.map((e) => KeywordCount(e.key, e.value)).toList(),
       untagged: _i(f['untagged']),
+      celebrity: _i(f['celebrity']),
       terms: _strs(search['terms']),
       exclude: _strs(search['exclude']),
       hashKeywords: _strs(search['keywords']),

@@ -26,18 +26,69 @@ abstract class ClipPlayer extends ChangeNotifier {
   /// Repeat when it ends (the grid previews). A player that cannot loop just stops at the end.
   Future<void> setLooping(bool loop) async {}
 
+  /// Waiting for more of the file (show a spinner). A player that cannot tell says false.
+  bool get isBuffering => false;
+
+  /// The browser would not start it WITH sound (a play that did not come straight from a tap — Safari / iPhone), so it plays muted
+  /// instead: the viewer offers "Tap for sound" (a tap may turn the sound on).
+  bool get soundBlocked => false;
+
   /// The picture.
   Widget buildView();
+}
+
+/// A `play()` the browser turned down — it would not start a video with sound that a tap did not start, or a pause cut the play
+/// short — not a broken file. (The browsers' own words: Chrome "…didn't interact with the document first", Safari / Firefox "…is not
+/// allowed by the user agent…", "…interrupted by a call to pause()", Safari "The operation was aborted.")
+bool isPlayRefusal(String? message) {
+  final t = (message ?? '').toLowerCase();
+  return isSoundRefusal(message) || t.contains('interrupted') || t.contains('operation was aborted');
+}
+
+/// The browser's autoplay rule: no video with sound unless a tap started it (a muted one may play).
+bool isSoundRefusal(String? message) {
+  final t = (message ?? '').toLowerCase();
+  return t.contains('not allowed') || t.contains("didn't interact") || t.contains('user denied') || t.contains('user gesture') || t.contains('notallowederror');
 }
 
 /// The real thing: `video_player` streaming a network file.
 class VideoPlayerClip extends ClipPlayer {
   VideoPlayerClip(Uri uri) : _c = VideoPlayerController.networkUrl(uri) {
-    _c.addListener(notifyListeners);
+    _c.addListener(_changed);
   }
 
   final VideoPlayerController _c;
   bool _muted = false;
+  bool _soundBlocked = false;
+  bool _disposed = false;
+
+  /// The last state it had while it was open and fine.
+  VideoPlayerValue? _good;
+
+  /// video_player (web) marks the whole player FAILED when the browser turns a play() down — after that every play, seek and volume
+  /// is ignored and the video is stuck. The file is fine, so that is undone here: back to how it was, paused; and when it was turned
+  /// down for its sound, it plays muted instead ([soundBlocked]).
+  void _changed() {
+    final v = _c.value;
+    if (v.isInitialized && !v.hasError) {
+      _good = v;
+    } else if (v.hasError && _good != null && isPlayRefusal(v.errorDescription)) {
+      final good = _good!;
+      final retryMuted = isSoundRefusal(v.errorDescription) && !_muted;
+      scheduleMicrotask(() async {
+        if (_disposed) return;
+        _c.value = good.copyWith(isPlaying: false);
+        if (retryMuted) {
+          _soundBlocked = true;
+          await setMuted(true);
+          if (!_disposed) await _c.play();
+        }
+        if (!_disposed) notifyListeners();
+      });
+      return; // not a failure: the viewer never sees it
+    }
+    notifyListeners();
+  }
 
   @override
   Future<void> initialize() async {
@@ -66,8 +117,13 @@ class VideoPlayerClip extends ClipPlayer {
   @override
   Future<void> pause() => _c.pause();
   @override
+  bool get isBuffering => _c.value.isBuffering;
+  @override
+  bool get soundBlocked => _soundBlocked;
+  @override
   Future<void> setMuted(bool muted) async {
     _muted = muted;
+    if (!muted) _soundBlocked = false;
     await _c.setVolume(muted ? 0 : 1);
     notifyListeners();
   }
@@ -81,7 +137,8 @@ class VideoPlayerClip extends ClipPlayer {
 
   @override
   void dispose() {
-    _c.removeListener(notifyListeners);
+    _disposed = true;
+    _c.removeListener(_changed);
     _c.dispose();
     super.dispose();
   }

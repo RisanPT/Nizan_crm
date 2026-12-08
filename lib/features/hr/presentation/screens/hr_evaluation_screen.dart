@@ -9,6 +9,7 @@ import 'package:nizan_crm/core/models/employee.dart';
 import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/features/hr/data/evaluation_models.dart';
 import 'package:nizan_crm/features/hr/service/evaluation_service.dart';
+import 'package:nizan_crm/features/hr/presentation/widgets/emergency_leave_hint.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/hr/shared/hr_feature_flags.dart';
@@ -806,6 +807,8 @@ class _HrEvaluationScreenState extends ConsumerState<HrEvaluationScreen> with Si
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // her emergency leave that month (a fact for Commitment / Responsibility)
+                  EmergencyLeaveHint(employeeId: e.id, year: p.year, month: p.month),
                   for (final k in kPillars) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,

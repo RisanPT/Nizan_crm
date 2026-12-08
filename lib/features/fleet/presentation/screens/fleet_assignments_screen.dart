@@ -20,6 +20,7 @@ import 'package:nizan_crm/features/fleet/presentation/widgets/fleet_availability
 import 'package:nizan_crm/features/fleet/presentation/widgets/fleet_board.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_widgets.dart' show FleetRecheckBanner;
 
 enum AssignmentFilter { all, unassigned, assigned }
 
@@ -300,6 +301,8 @@ class _FleetAssignmentsScreenState
               ),
               20.h,
             ],
+            // an artist on a work with a driver / vehicle is on leave, or was changed — re-check the pickup
+            if (!isMobile) const FleetRecheckBanner(bottom: 16),
 
             // Responsive Search & Filters
             if (isMobile) ...[
@@ -314,6 +317,7 @@ class _FleetAssignmentsScreenState
                 ),
               ),
               14.h,
+              const FleetRecheckBanner(),
 
               // ── Search + filter menu + month toggle ──────────────────────
               Row(

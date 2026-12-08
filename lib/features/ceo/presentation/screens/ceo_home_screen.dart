@@ -11,6 +11,7 @@ import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/features/accounts/data/work_profit.dart';
 import 'package:nizan_crm/features/ceo/data/ceo_inbox.dart';
 import 'package:nizan_crm/features/ceo/presentation/screens/ceo_books_dashboard.dart';
+import 'package:nizan_crm/features/ceo/presentation/screens/ceo_sales_screen.dart';
 import 'package:nizan_crm/features/ceo/presentation/widgets/ceo_cards.dart';
 import 'package:nizan_crm/features/ceo/presentation/widgets/leadership_sections.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_service.dart';
@@ -30,14 +31,15 @@ import 'package:nizan_crm/features/marketing/services/marketing_insights_service
 /// a second look, the company's pulse in four numbers, and the money, sales, people and strategy sections. Every figure comes from
 /// an endpoint that already exists (or the small /ceo and /decisions ones); each section loads and fails on its own, so one broken
 /// source never blanks the page. Laptop: the decisions and figures on the left, what is stuck and what was decided on the right.
-/// The leadership home: the Zoho-style books Dashboard (ceo_books_dashboard.dart), under a single "Dashboard" tab as Zoho shows it.
+/// The leadership home: two tabs — the Zoho-style books Dashboard (ceo_books_dashboard.dart) and Sales, the sales dashboard
+/// (ceo_sales_screen.dart: Overview | Reports), one screen as the user asked on 2026-12-04.
 /// (The user had the Overview, Announcements and Help tabs taken off, 2026-11-27; the Overview below is kept for when it comes back.)
 class CeoHomeScreen extends StatelessWidget {
   const CeoHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 1,
+        length: 2,
         child: Column(children: [
           Material(
             color: Colors.white,
@@ -51,11 +53,19 @@ class CeoHomeScreen extends StatelessWidget {
                 indicatorColor: Color(0xFF2486E8),
                 indicatorWeight: 3,
                 labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                tabs: [Tab(height: 54, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.speed_rounded, size: 21), SizedBox(width: 8), Text('Dashboard')]))],
+                tabs: [
+                  Tab(height: 54, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.speed_rounded, size: 21), SizedBox(width: 8), Text('Dashboard')])),
+                  Tab(
+                    key: Key('ceo_home_sales_tab'),
+                    height: 54,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.query_stats_rounded, size: 21), SizedBox(width: 8), Text('Sales')]),
+                  ),
+                ],
               ),
             ),
           ),
-          const Expanded(child: CeoBooksDashboard()),
+          // no swiping between the two: the charts are dragged for their tooltips
+          const Expanded(child: TabBarView(physics: NeverScrollableScrollPhysics(), children: [CeoBooksDashboard(), CeoSalesScreen()])),
         ]),
       );
 }

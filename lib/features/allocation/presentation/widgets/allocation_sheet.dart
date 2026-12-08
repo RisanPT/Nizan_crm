@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/allocation/data/allocation_models.dart';
+import 'package:nizan_crm/features/allocation/presentation/widgets/alloc_candidate_tile.dart';
 import 'package:nizan_crm/features/allocation/presentation/widgets/artist_conflict_dialog.dart';
 import 'package:nizan_crm/features/allocation/services/allocation_service.dart';
 
@@ -28,6 +29,8 @@ class AllocationPick {
 
 /// The sheet for [bookingId]: confirm mode. [beforeConfirm] runs first (Booking Requests: the status change); false stops. [secondaryLabel]
 /// + [onSecondary]: the other way out ("Confirm without artist", "Later"). → true allocated, false the secondary way, null closed.
+/// [atBooking]: the booking was just made and a team chosen on its Artist step was taken meanwhile — its maker (a salesperson too)
+/// chooses again through the at-booking routes; a clash can be forced only by someone who may (CRM).
 Future<bool?> showAllocationSheet(
   BuildContext context, {
   required String bookingId,
@@ -36,8 +39,9 @@ Future<bool?> showAllocationSheet(
   String? secondaryLabel,
   Future<bool> Function()? beforeConfirm,
   Future<void> Function()? onSecondary,
+  bool atBooking = false,
 }) {
-  final body = AllocationSheet(bookingId: bookingId, source: source, primaryLabel: primaryLabel, secondaryLabel: secondaryLabel, beforeConfirm: beforeConfirm, onSecondary: onSecondary);
+  final body = AllocationSheet(bookingId: bookingId, source: source, primaryLabel: primaryLabel, secondaryLabel: secondaryLabel, beforeConfirm: beforeConfirm, onSecondary: onSecondary, atBooking: atBooking);
   return _present<bool>(context, body);
 }
 
@@ -53,10 +57,10 @@ Future<T?> _present<T>(BuildContext context, Widget body) {
 }
 
 class AllocationSheet extends ConsumerStatefulWidget {
-  const AllocationSheet({super.key, required this.bookingId, this.unitKey, this.pickMode = false, this.source = 'requests', this.primaryLabel = 'Allocate', this.secondaryLabel, this.beforeConfirm, this.onSecondary});
+  const AllocationSheet({super.key, required this.bookingId, this.unitKey, this.pickMode = false, this.source = 'requests', this.primaryLabel = 'Allocate', this.secondaryLabel, this.beforeConfirm, this.onSecondary, this.atBooking = false});
   final String bookingId;
   final String? unitKey;
-  final bool pickMode;
+  final bool pickMode, atBooking;
   final String source, primaryLabel;
   final String? secondaryLabel;
   final Future<bool> Function()? beforeConfirm;
@@ -85,7 +89,13 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
     }
   }
 
-  List<AllocUnit> _units(BookingAllocation a) => widget.unitKey == null ? a.units : a.units.where((u) => u.unitKey == widget.unitKey).toList();
+  List<AllocUnit> _units(BookingAllocation a) {
+    if (widget.unitKey != null) return a.units.where((u) => u.unitKey == widget.unitKey).toList();
+    // choosing again right after the save: only the packages still without a team (the ones whose team was just taken) — never the
+    // ones already given at booking (audit C8)
+    if (widget.atBooking) return a.units.where((u) => u.currentLead.isEmpty && u.approval != 'pending').toList();
+    return a.units;
+  }
 
   Future<void> _secondary() async {
     setState(() => _busy = true);
@@ -138,7 +148,10 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
             if (!_cand(u)!.recommended) 'overrideReason': _reason[u.unitKey],
           },
       ];
-      final res = await ref.read(allocationServiceProvider).confirm(bookingId: widget.bookingId, updatedAt: widget.beforeConfirm == null ? a.updatedAt : null, picks: picks, source: widget.source, confirmConflicts: confirmConflicts);
+      final service = ref.read(allocationServiceProvider);
+      final res = widget.atBooking
+          ? await service.pickAtBooking(bookingId: widget.bookingId, updatedAt: a.updatedAt, picks: picks, confirmConflicts: confirmConflicts)
+          : await service.confirm(bookingId: widget.bookingId, updatedAt: widget.beforeConfirm == null ? a.updatedAt : null, picks: picks, source: widget.source, confirmConflicts: confirmConflicts);
       refreshAllocation(ref);
       if (!mounted) return;
       final results = (res['results'] as List? ?? const []).cast<Map>();
@@ -147,7 +160,7 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
       Navigator.pop(context, true);
     } on AllocationRefusal catch (r) {
       if (!mounted) return;
-      if (r.isConflict && !confirmConflicts) {
+      if (r.isConflict && !confirmConflicts && a.canForce) {
         setState(() => _busy = false);
         if (await showArtistConflictDialog(context, r) && mounted) await _confirm(a, confirmConflicts: true);
         return;
@@ -158,7 +171,7 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
         _seeded = false;
         _selected.clear();
       });
-      ref.invalidate(bookingAllocationProvider(widget.bookingId));
+      ref.invalidate(widget.atBooking ? pickOptionsProvider(widget.bookingId) : bookingAllocationProvider(widget.bookingId));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyErrorMessage(e));
     } finally {
@@ -169,7 +182,7 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
-    final async = ref.watch(bookingAllocationProvider(widget.bookingId));
+    final async = ref.watch(widget.atBooking ? pickOptionsProvider(widget.bookingId) : bookingAllocationProvider(widget.bookingId));
     return Material(
       key: const Key('alloc_sheet'),
       color: crm.surface,
@@ -243,14 +256,6 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
         ]),
       );
 
-  String _dayLine(AllocUnitDay d) => '${_day(d.day)} · ${fmtHHMM(d.start)}–${fmtHHMM(d.end)}${d.placeLabel.isEmpty ? '' : ' · ${d.placeLabel}'}';
-  String _day(String iso) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final p = iso.split('-');
-    if (p.length != 3) return iso;
-    return '${int.tryParse(p[2]) ?? p[2]} ${months[(int.tryParse(p[1]) ?? 1) - 1]}';
-  }
-
   Widget _unit(CrmTheme crm, AllocUnit u) {
     final shown = _showAll.contains(u.unitKey) ? u.candidates : u.candidates.where((c) => !c.blocked).take(4).toList();
     final hidden = u.candidates.length - shown.length;
@@ -262,13 +267,13 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
       decoration: BoxDecoration(color: crm.background, borderRadius: BorderRadius.circular(14), border: Border.all(color: crm.border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(u.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: crm.textPrimary)),
-        for (final d in u.days) Text(_dayLine(d), style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+        for (final d in u.days) Text(allocDayLine(d), style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
         if (u.currentLead.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('Now: ${u.currentLead}${u.slotKey.isEmpty ? '' : ' (slot ${u.slotKey})'}', style: TextStyle(fontSize: 12, color: crm.textSecondary, fontWeight: FontWeight.w600))),
-        if (u.days.any((d) => !d.timeSet)) _note(crm, Icons.schedule_rounded, 'Start time not set — the ERP assumed one. Add the time for a sharper suggestion.', key: Key('alloc_time_not_set_${u.unitKey}')),
-        if (u.days.any((d) => d.precision == 'unknown')) _note(crm, Icons.location_off_outlined, 'The venue can\'t be placed (no map pin or pincode) — "same area" can\'t be checked.', key: Key('alloc_no_place_${u.unitKey}')),
+        if (u.days.any((d) => !d.timeSet)) AllocNote(icon: Icons.schedule_rounded, text: 'Start time not set — the ERP assumed one. Add the time for a sharper suggestion.', key: Key('alloc_time_not_set_${u.unitKey}')),
+        if (u.days.any((d) => d.precision == 'unknown')) AllocNote(icon: Icons.location_off_outlined, text: 'The venue can\'t be placed (no map pin or pincode) — "same area" can\'t be checked.', key: Key('alloc_no_place_${u.unitKey}')),
         const SizedBox(height: 8),
-        if (u.candidates.every((c) => c.blocked)) _note(crm, Icons.block_rounded, 'No team is free for this work — every slot is taken or clashes.', key: Key('alloc_none_${u.unitKey}')),
-        for (final c in shown) _candidate(crm, u, c),
+        if (u.candidates.every((c) => c.blocked)) AllocNote(icon: Icons.block_rounded, text: 'No team is free for this work — every slot is taken or clashes.', key: Key('alloc_none_${u.unitKey}')),
+        for (final c in shown) AllocCandidateTile(unitKey: u.unitKey, candidate: c, selected: _selected[u.unitKey] == c.teamId, onTap: c.blocked || _busy ? null : () => setState(() => _selected[u.unitKey] = c.teamId)),
         if (hidden > 0 || _showAll.contains(u.unitKey))
           TextButton(
             key: Key('alloc_show_all_${u.unitKey}'),
@@ -299,68 +304,6 @@ class _AllocationSheetState extends ConsumerState<AllocationSheet> {
           ]),
         ],
       ]),
-    );
-  }
-
-  Widget _note(CrmTheme crm, IconData icon, String text, {Key? key}) => Padding(
-        key: key,
-        padding: const EdgeInsets.only(top: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 15, color: crm.warning),
-          const SizedBox(width: 6),
-          Expanded(child: Text(text, style: TextStyle(fontSize: 12.5, color: crm.textPrimary))),
-        ]),
-      );
-
-  ({String label, Color color}) _tier(CrmTheme crm, String tier) => switch (tier) {
-        'continue' => (label: 'Same route', color: crm.success),
-        'new_route' => (label: 'New route', color: crm.primary),
-        'far' => (label: 'Far', color: crm.warning),
-        'extra' => (label: 'EXTRA slot', color: crm.warning),
-        _ => (label: 'Not free', color: crm.textSecondary),
-      };
-
-  Widget _candidate(CrmTheme crm, AllocUnit u, AllocCandidate c) {
-    final selected = _selected[u.unitKey] == c.teamId;
-    final t = _tier(crm, c.tier);
-    final slot = c.slots.isEmpty ? null : c.slots.first;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: selected ? crm.primary.withValues(alpha: 0.07) : crm.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: Key('alloc_cand_${u.unitKey}_${c.teamId}'),
-          borderRadius: BorderRadius.circular(12),
-          onTap: c.blocked || _busy ? null : () => setState(() => _selected[u.unitKey] = c.teamId),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(6, 8, 12, 8),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: selected ? crm.primary : crm.border, width: selected ? 1.6 : 1)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, color: c.blocked ? crm.border : selected ? crm.primary : crm.textSecondary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text(c.teamName, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: c.blocked ? crm.textSecondary : crm.textPrimary)),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: t.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-                      child: Text(t.label, key: Key('alloc_tier_${c.teamId}'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: t.color)),
-                    ),
-                    if (c.recommended) Text('Suggested', key: Key('alloc_suggested_${c.teamId}'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: crm.primary)),
-                    if (slot != null && slot.of != null && !c.blocked) Text('${slot.half == 'morning' ? 'Morning' : 'Evening'} ${slot.used ?? 0}/${slot.of}', style: TextStyle(fontSize: 11.5, color: crm.textSecondary)),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(c.reason, key: Key('alloc_reason_text_${c.teamId}'), style: TextStyle(fontSize: 12.5, color: c.blocked ? crm.textSecondary : crm.textPrimary)),
-                  for (final d in c.details) Text(d, style: TextStyle(fontSize: 11.5, color: crm.textSecondary)),
-                  for (final w in c.warnings) Text(w, style: TextStyle(fontSize: 11.5, color: crm.warning)),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
     );
   }
 }

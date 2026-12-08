@@ -14,6 +14,13 @@ import 'package:nizan_crm/features/finance/services/bank_account_service.dart';
 import 'package:nizan_crm/features/finance/services/month_end_service.dart';
 import 'package:nizan_crm/features/finance/services/tax_filing_service.dart';
 import 'package:nizan_crm/features/finance/data/bank_account.dart';
+import 'package:nizan_crm/features/finance/data/finance_head.dart';
+import 'package:nizan_crm/features/finance/presentation/widgets/finance_head_widgets.dart';
+import 'package:nizan_crm/features/finance/services/finance_head_service.dart';
+import 'package:nizan_crm/features/it/data/project.dart' show PendingProjectCost;
+import 'package:nizan_crm/features/it/services/it_service.dart' show pendingProjectCostsProvider;
+import 'package:nizan_crm/features/marketing/data/shoot_cost_models.dart' show PendingShootCost;
+import 'package:nizan_crm/features/marketing/services/shoot_cost_service.dart' show pendingShootCostsProvider;
 
 String _money(num v) =>
     NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(v);
@@ -32,13 +39,15 @@ String _pct(num v) => '${v.toStringAsFixed(1)}%';
 const _amber = Color(0xFFB45309);
 const _orange = Color(0xFFC2410C);
 
-/// Finance Head → Dashboard. One screen for the head of finance: the month's
-/// revenue and profit against target, liquidity, money owed in and out, what
-/// is waiting for approval, statutory deadlines, and shortcuts into every
-/// finance report. Built on the Month-End Review numbers, so it always agrees
-/// with that report.
+/// Finance Head → Dashboard, laid out after the user's mockup (2026-12-07): the month's Bank Balance, Cash in Hand, Total Revenue
+/// and Total Expenses against last month; Revenue vs Expenses across the financial year; Sales Overview and Receivables by day,
+/// week or month; Department-wise Expenses. Under them, the cards this screen had before (what needs attention, payments due, bank
+/// balances, money owed, budget, GST & TDS, decisions, shortcuts — on the Month-End Review's numbers).
 class FinanceHeadDashboardScreen extends ConsumerStatefulWidget {
-  const FinanceHeadDashboardScreen({super.key});
+  const FinanceHeadDashboardScreen({super.key, this.now});
+
+  /// "Today" (tests set it).
+  final DateTime? now;
 
   @override
   ConsumerState<FinanceHeadDashboardScreen> createState() =>
@@ -47,39 +56,32 @@ class FinanceHeadDashboardScreen extends ConsumerStatefulWidget {
 
 class _FinanceHeadDashboardScreenState
     extends ConsumerState<FinanceHeadDashboardScreen> {
-  late int _month = DateTime.now().month;
-  late int _year = DateTime.now().year;
+  DateTime get _now => widget.now ?? DateTime.now();
+  late int _month = _now.month;
+  late int _year = _now.year;
 
   Period get _key => (month: _month, year: _year);
+  String get _monthKey => fhMonth(_year, _month);
+  bool get _isThisMonth => _year == _now.year && _month == _now.month;
 
-  void _shift(int delta) {
-    setState(() {
-      var m = _month + delta;
-      var y = _year;
-      if (m < 1) {
-        m = 12;
-        y--;
-      }
-      if (m > 12) {
-        m = 1;
-        y++;
-      }
-      _month = m;
-      _year = y;
-    });
-  }
+  /// The day the month is read at: today while it runs, else its last day.
+  DateTime get _anchor => _isThisMonth ? DateTime(_now.year, _now.month, _now.day) : DateTime(_year, _month + 1, 0);
 
   Future<void> _pickMonth() async {
     final picked = await showMonthYearPicker(context, month: _month, year: _year);
-    if (picked != null) {
-      setState(() {
-        _month = picked.month;
-        _year = picked.year;
-      });
-    }
+    if (picked == null || !mounted) return;
+    // a month still to come has no figures: this month instead
+    final ahead = picked.year > _now.year || (picked.year == _now.year && picked.month > _now.month);
+    setState(() {
+      _month = ahead ? _now.month : picked.month;
+      _year = ahead ? _now.year : picked.year;
+    });
   }
 
   void _refresh() {
+    ref.invalidate(fhSummaryProvider);
+    ref.invalidate(fhActivityProvider);
+    ref.invalidate(fhDepartmentsProvider);
     ref.invalidate(monthEndReviewProvider(_key));
     ref.invalidate(taxFilingBoardProvider(_key));
     ref.invalidate(bankAccountsProvider);
@@ -87,6 +89,8 @@ class _FinanceHeadDashboardScreenState
     ref.invalidate(adminExpenseStatsProvider);
     ref.invalidate(collectionsProvider);
     ref.invalidate(expensesProvider);
+    ref.invalidate(pendingProjectCostsProvider);
+    ref.invalidate(pendingShootCostsProvider);
   }
 
   @override
@@ -100,22 +104,30 @@ class _FinanceHeadDashboardScreenState
         onRefresh: () async => _refresh(),
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth >= 1000;
-          final pad = c.maxWidth < 600 ? 16.0 : 24.0;
+          final pad = c.maxWidth < 600 ? 14.0 : 24.0;
           return ListView(
+            key: const Key('fh_list'),
             padding: EdgeInsets.fromLTRB(pad, 20, pad, 40),
             children: [
               _header(crm),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
+              _top(wide),
+              const SizedBox(height: 16),
+              _activity(wide),
+              const SizedBox(height: 16),
+              FhDepartmentCard(month: DateTime(_year, _month), anchor: _anchor, now: widget.now),
+              const SizedBox(height: 28),
+              // the cards this screen had before the mockup
               review.when(
                 loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 60),
+                  padding: EdgeInsets.symmetric(vertical: 40),
                   child: Center(child: CircularProgressIndicator()),
                 ),
                 error: (e, _) => AppErrorView(
                   error: e,
                   onRetry: () => ref.invalidate(monthEndReviewProvider(_key)),
                 ),
-                data: (r) => _body(r, wide, c.maxWidth),
+                data: (r) => _below(r, wide, c.maxWidth),
               ),
             ],
           );
@@ -137,32 +149,36 @@ class _FinanceHeadDashboardScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Finance Head Dashboard',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: crm.primary)),
             const SizedBox(height: 2),
-            Text('Company finances at a glance',
-                style: TextStyle(fontSize: 13, color: crm.textSecondary)),
+            Text('Financial performance at a glance',
+                style: TextStyle(fontSize: 14.5, color: crm.textSecondary)),
           ],
         ),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Previous month',
-              onPressed: () => _shift(-1),
-              icon: const Icon(Icons.chevron_left_rounded),
-            ),
-            OutlinedButton.icon(
+            OutlinedButton(
+              key: const Key('fh_month'),
               onPressed: _pickMonth,
-              icon: const Icon(Icons.calendar_month_outlined, size: 18),
-              label: Text(label),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: crm.textPrimary,
+                backgroundColor: crm.surface,
+                side: BorderSide(color: crm.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.calendar_month_outlined, size: 18, color: crm.primary),
+                const SizedBox(width: 10),
+                Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(width: 8),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+              ]),
             ),
+            const SizedBox(width: 6),
             IconButton(
-              tooltip: 'Next month',
-              onPressed: () => _shift(1),
-              icon: const Icon(Icons.chevron_right_rounded),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
+              key: const Key('fh_refresh'),
               tooltip: 'Refresh',
               onPressed: _refresh,
               icon: const Icon(Icons.refresh_rounded),
@@ -173,8 +189,84 @@ class _FinanceHeadDashboardScreenState
     );
   }
 
-  Widget _body(MonthEndReview r, bool wide, double width) {
+  // ── The 4 cards and Revenue vs Expenses ──────────────────────────────────
+  Widget _top(bool wide) {
     final crm = context.crmColors;
+    final async = ref.watch(fhSummaryProvider(_monthKey));
+    return switch (async) {
+      AsyncValue(:final value?) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LayoutBuilder(builder: (context, c) {
+              // 4 across as in the mockup on a laptop beside the sidebar (~1,090 px); a narrow card stacks its icon
+              final cols = c.maxWidth >= 900 ? 4 : 2;
+              final w = (c.maxWidth - 14 * (cols - 1)) / cols;
+              final missing = value.accountsMissing;
+              final cards = [
+                FhKpiCard(
+                  key: const Key('fh_card_bank'),
+                  icon: Icons.account_balance_rounded,
+                  tint: fhRed,
+                  label: 'Bank Balance',
+                  figure: value.bank,
+                  note: missing > 0 ? '$missing account${missing == 1 ? '' : 's'} had no balance then' : null,
+                  onTap: () => context.go('/company-finance/bank-balance'),
+                ),
+                FhKpiCard(
+                  key: const Key('fh_card_cash'),
+                  icon: Icons.savings_rounded,
+                  tint: fhGreen,
+                  label: 'Cash in Hand',
+                  figure: value.cash,
+                  onTap: () => context.go('/company-finance/bank-balance'),
+                ),
+                FhKpiCard(
+                  key: const Key('fh_card_revenue'),
+                  icon: Icons.trending_up_rounded,
+                  tint: crm.primary,
+                  label: 'Total Revenue',
+                  figure: value.revenue,
+                  onTap: () => context.go('/company-finance/profit-loss'),
+                ),
+                FhKpiCard(
+                  key: const Key('fh_card_expenses'),
+                  icon: Icons.account_balance_wallet_rounded,
+                  tint: fhOrange,
+                  label: 'Total Expenses',
+                  figure: value.expenses,
+                  upIsGood: false,
+                  onTap: () => context.go('/company-finance/expenses-by-category'),
+                ),
+              ];
+              return Wrap(spacing: 14, runSpacing: 14, children: [for (final k in cards) SizedBox(width: w, child: k)]);
+            }),
+            const SizedBox(height: 16),
+            FhRevenueExpenseCard(summary: value, wide: wide),
+          ],
+        ),
+      AsyncValue(:final error?) => AppErrorView(error: error, onRetry: () => ref.invalidate(fhSummaryProvider(_monthKey))),
+      _ => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 60),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+    };
+  }
+
+  // ── Sales Overview | Receivables ──────────────────────────────────────────
+  Widget _activity(bool wide) {
+    final sales = FhActivityCard(key: const Key('fh_sales'), month: _monthKey, receivables: false);
+    final recv = FhActivityCard(key: const Key('fh_receivables'), month: _monthKey, receivables: true);
+    if (!wide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sales, const SizedBox(height: 16), recv]);
+    // (no IntrinsicHeight: the tiles and lines measure themselves with LayoutBuilders)
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: sales),
+      const SizedBox(width: 16),
+      Expanded(child: recv),
+    ]);
+  }
+
+  // ── The cards from before, under the mockup ───────────────────────────────
+  Widget _below(MonthEndReview r, bool wide, double width) {
     Widget pair(Widget a, Widget b) => wide
         ? IntrinsicHeight(
             child: Row(
@@ -184,47 +276,9 @@ class _FinanceHeadDashboardScreenState
           )
         : Column(children: [a, const SizedBox(height: 16), b]);
 
-    final revenueSub = r.revenueTargetPct != null
-        ? '${_pct(r.revenueTargetPct!)} of ${_compact(r.revenueTarget!)} target'
-        : '${r.revenueGrowthPct >= 0 ? '▲' : '▼'} ${_pct(r.revenueGrowthPct.abs())} vs last month';
-    final profitSub = r.profitTargetPct != null
-        ? '${_pct(r.profitTargetPct!)} of target · margin ${_pct(r.netMarginPct)}'
-        : 'Net margin ${_pct(r.netMarginPct)}';
-
-    final kpis = [
-      _Kpi('Revenue', _compact(r.revenue), revenueSub, Icons.trending_up_rounded,
-          r.revenueGrowthPct >= 0 ? crm.success : crm.destructive,
-          route: '/company-finance/profit-loss'),
-      _Kpi('Net profit', _compact(r.netProfit), profitSub, Icons.account_balance_wallet_outlined,
-          r.netProfit >= 0 ? crm.success : crm.destructive,
-          route: '/company-finance/profit-loss'),
-      // the same accounts and balances as Bank balances below (and the Bank & Cash Balance screen)
-      _Kpi('Cash & bank', _compact(r.totalLiquid),
-          'Bank ${_compact(r.bankBalance)} · Cash ${_compact(r.cashBalance)}${r.cashMissing > 0 ? ' · ${r.cashMissing} account${r.cashMissing == 1 ? '' : 's'} had no balance then' : ''}',
-          Icons.savings_outlined, crm.primary,
-          route: '/company-finance/bank-balance'),
-      _Kpi('To collect', _compact(r.arOutstanding), 'Overdue ${_compact(r.arOverdue)}',
-          Icons.call_received_rounded, r.arOverdue > 0 ? _amber : crm.success,
-          route: '/company-finance/aging'),
-      _Kpi('To pay', _compact(r.apOutstanding), 'Overdue ${_compact(r.apOverdue)}',
-          Icons.call_made_rounded, r.apOverdue > 0 ? _orange : crm.success,
-          route: '/accounts/bills'),
-      // no burn = the month earned more than it spent: the runway is not running down
-      _Kpi(
-          'Cash runway',
-          r.cashRunwayMonths != null ? '${r.cashRunwayMonths!.toStringAsFixed(1)} mo' : (r.burnRate <= 0 ? 'No burn' : '—'),
-          r.burnRate > 0 ? 'Burn ${_compact(r.burnRate)} / month' : 'Earning more than spending this month',
-          Icons.hourglass_bottom_rounded,
-          (r.cashRunwayMonths ?? 99) < 3 ? crm.destructive : crm.primary,
-          route: '/company-finance/cash-flow'),
-    ];
-    final cols = width >= 1200 ? 6 : width >= 760 ? 3 : 2;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _KpiGrid(kpis: kpis, columns: cols),
-        const SizedBox(height: 16),
         _attention(),
         const SizedBox(height: 16),
         pair(_upcoming(r), _banks()),
@@ -246,6 +300,9 @@ class _FinanceHeadDashboardScreenState
     final adminStats = ref.watch(adminExpenseStatsProvider).value;
     final tax = ref.watch(taxFilingBoardProvider(_key)).value;
     final decisions = ref.watch(openDecisionsProvider).value ?? const <CeoDecision>[];
+    // project budgets and marketing shoot costs waiting for the Finance Head (both on Project budgets)
+    final projectCosts = ref.watch(pendingProjectCostsProvider).value ?? const <PendingProjectCost>[];
+    final shootCosts = ref.watch(pendingShootCostsProvider).value ?? const <PendingShootCost>[];
 
     final pendingCol = collections.where((x) => x.status == 'pending').toList();
     final pendingExp = expenses.where((x) => x.status == 'pending').toList();
@@ -265,13 +322,18 @@ class _FinanceHeadDashboardScreenState
           '/company-finance/tax-filings', urgent: true),
       _Todo('Open CEO decisions', decisions.length, 'Awaiting action',
           Icons.flag_outlined, '/company-finance/decisions'),
+      _Todo('Budgets to approve', projectCosts.length + shootCosts.length,
+          '${_money(projectCosts.fold<double>(0, (s, x) => s + x.budget) + shootCosts.fold<double>(0, (s, x) => s + x.asked))}'
+              ' · ${projectCosts.length} project${projectCosts.length == 1 ? '' : 's'}, ${shootCosts.length} shoot${shootCosts.length == 1 ? '' : 's'}',
+          Icons.request_quote_outlined, '/project-budgets'),
     ];
 
     return _Card(
       title: 'Needs your attention',
       icon: Icons.notifications_active_outlined,
       child: LayoutBuilder(builder: (context, c) {
-        final perRow = c.maxWidth >= 1000 ? 5 : c.maxWidth >= 640 ? 3 : 1;
+        // six tiles: two rows of three on a wide screen
+        final perRow = c.maxWidth >= 640 ? 3 : 1;
         final w = (c.maxWidth - 12 * (perRow - 1)) / perRow;
         return Wrap(
           spacing: 12,
@@ -632,91 +694,12 @@ class _FinanceHeadDashboardScreenState
 // ─────────────────────────────────────────────────────────────────────────
 //  Building blocks
 // ─────────────────────────────────────────────────────────────────────────
-class _Kpi {
-  final String label, value, sub;
-  final IconData icon;
-  final Color color;
-  final String route;
-  const _Kpi(this.label, this.value, this.sub, this.icon, this.color, {required this.route});
-}
-
 class _Todo {
   final String label, detail, route;
   final int count;
   final IconData icon;
   final bool urgent;
   const _Todo(this.label, this.count, this.detail, this.icon, this.route, {this.urgent = false});
-}
-
-class _KpiGrid extends StatelessWidget {
-  final List<_Kpi> kpis;
-  final int columns;
-  const _KpiGrid({required this.kpis, required this.columns});
-
-  @override
-  Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    return LayoutBuilder(builder: (context, c) {
-      final w = (c.maxWidth - 12 * (columns - 1)) / columns;
-      return Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (final k in kpis)
-            SizedBox(
-              width: w,
-              child: Material(
-                color: crm.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: crm.border),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => context.go(k.route),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: k.color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(k.icon, size: 16, color: k.color),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(k.label,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
-                          ),
-                        ]),
-                        const SizedBox(height: 10),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(k.value,
-                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: crm.textPrimary)),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(k.sub,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11.5, color: k.color)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    });
-  }
 }
 
 class _Card extends StatelessWidget {
