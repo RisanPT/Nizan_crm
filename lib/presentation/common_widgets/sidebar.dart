@@ -297,7 +297,7 @@ class Sidebar extends ConsumerWidget {
                 // Internal staff mail — available to every role.
                 _SidebarItem(
                   icon: Icons.mail_outline_rounded,
-                  title: 'Mail',
+                  title: 'N Mail',
                   isCollapsed: isCollapsed,
                   isSelected: currentPath == '/mail' || currentPath.startsWith('/mail/'),
                   onTap: () => context.go('/mail'),

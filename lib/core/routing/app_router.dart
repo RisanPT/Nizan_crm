@@ -826,7 +826,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           } else if (state.uri.path == '/hr/leave') {
             title = 'Leave';
           } else if (state.uri.path == '/mail' || state.uri.path.startsWith('/mail/')) {
-            title = 'Mail';
+            title = 'N Mail';
           } else if (state.uri.path == '/hr/approvals') {
             title = 'Approvals';
           } else if (state.uri.path == '/hr/home') {
@@ -1395,7 +1395,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/hr/lms',
-            builder: (context, state) => const HrLmsScreen(),
+            builder: (context, state) => HrLmsScreen(
+              initialTab: state.uri.queryParameters['tab'] == 'assignments' ? 9 : 0,
+            ),
           ),
           // the photos / videos rejected from the portfolio, the artists and assistants on them, their training (2026-12-08)
           GoRoute(

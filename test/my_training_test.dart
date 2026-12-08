@@ -1,5 +1,6 @@
 // My Training (lib/features/hr/my_training/): the signed-in employee's own trainings — what, when, with whom, where it stands, why it was
 // set (the rejected video) and what it covers; the ones they give; the done ones. And the route every staff member may open.
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/auth/app_role.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
 import 'package:nizan_crm/core/theme/app_theme.dart';
+import 'package:nizan_crm/features/hr/lms/service/lms_service.dart';
 import 'package:nizan_crm/features/hr/my_training/data/my_training_models.dart';
 import 'package:nizan_crm/features/hr/my_training/presentation/my_training_screen.dart';
 import 'package:nizan_crm/features/hr/my_training/service/my_training_service.dart';
@@ -29,6 +31,7 @@ Map<String, dynamic> _training(
   Map<String, dynamic>? work,
   Map<String, dynamic>? courseJson,
   String approvedDay = '',
+  List<String> photos = const [],
 }) => {
   'id': id,
   'courseId': 'c-$id',
@@ -45,7 +48,7 @@ Map<String, dynamic> _training(
   'traineeId': 'n1',
   'traineeName': trainee,
   'notes': notes,
-  'photos': [],
+  'photos': photos,
   'approvedDay': approvedDay,
   'approvedByName': approvedDay.isEmpty ? '' : 'Hasna',
   'assignedDay': '2026-12-08',
@@ -107,6 +110,7 @@ Map<String, dynamic> _mine({
   List<Map<String, dynamic>>? open,
   List<Map<String, dynamic>>? done,
   List<Map<String, dynamic>>? giving,
+  List<Map<String, dynamic>> orientations = const [],
 }) {
   final o =
       open ??
@@ -162,7 +166,13 @@ Map<String, dynamic> _mine({
     'today': linked ? '2026-12-08' : '',
     'taking': {'open': linked ? o : [], 'done': linked ? d : []},
     'giving': linked ? g : [],
-    'counts': {'open': o.length, 'done': d.length, 'giving': g.length},
+    'orientations': linked ? orientations : [],
+    'counts': {
+      'open': o.length,
+      'done': d.length,
+      'giving': g.length,
+      'orientations': orientations.length,
+    },
   };
 }
 
@@ -203,6 +213,170 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 
 Finder _in(String key, Finder f) =>
     find.descendant(of: find.byKey(Key(key)), matching: f);
+
+// ── The trainer runs her session; the new joiner's orientation (2026-12-08) ─────────────────────────────────────────────────────────────
+
+/// Stands in for the server: the training moves on, photos go up / come off, as the backend does.
+class _FakeLms extends LmsService {
+  _FakeLms({this.status = 'assigned', List<String>? photos})
+    : photos = photos ?? [],
+      super(Dio());
+  String status;
+  final List<String> photos;
+  final calls = <String>[];
+  Object? failWith;
+
+  @override
+  Future<void> advanceTraining(String id) async {
+    calls.add('advance $id');
+    if (failWith != null) throw failWith!;
+    status = const {
+      'assigned': 'in_training',
+      'in_training': 'submitted',
+      'submitted': 'approved',
+    }[status]!;
+  }
+
+  @override
+  Future<void> addTrainingPhoto(
+    String id,
+    List<int> bytes,
+    String filename,
+  ) async {
+    calls.add('photo $id $filename ${bytes.length}');
+    photos.add('https://res.cloudinary.com/test/image/upload/r/$filename');
+  }
+
+  @override
+  Future<void> removeTrainingPhoto(String id, String url) async {
+    calls.add('remove $id $url');
+    photos.remove(url);
+  }
+}
+
+const _labels = {
+  'assigned': 'Assigned',
+  'in_training': 'In training',
+  'submitted': 'Submitted',
+};
+const _steps = {'assigned': 0, 'in_training': 1, 'submitted': 2};
+
+/// My Training of a trainer giving one session ([lms] holds where it stands); returns what the photo picker was asked (camera?).
+Future<List<bool>> _pumpTrainer(
+  WidgetTester t,
+  _FakeLms lms, {
+  Size size = const Size(1440, 1600),
+  bool camera = false,
+  List<MtPickedPhoto>? pick,
+}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  final asked = <bool>[];
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        myTrainingProvider.overrideWith(
+          (ref) async => MyTrainingReport.fromJson(
+            _mine(
+              open: [],
+              done: [],
+              giving: [
+                _training(
+                  'g1',
+                  course: 'Flawless Base',
+                  day: '2026-12-08',
+                  trainee: 'Neha (new joiner)',
+                  when: 'today',
+                  status: lms.status,
+                  label: _labels[lms.status]!,
+                  step: _steps[lms.status]!,
+                  photos: [...lms.photos],
+                ),
+              ],
+            ),
+          ),
+        ),
+        lmsServiceProvider.overrideWithValue(lms),
+        mtCameraAvailableProvider.overrideWithValue(camera),
+        mtPhotoPickerProvider.overrideWithValue(({required bool camera}) async {
+          asked.add(camera);
+          return pick ??
+              [
+                (bytes: const [1, 2, 3], name: 'a.jpg'),
+                (bytes: const [4, 5], name: 'b.png'),
+              ];
+        }),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const Scaffold(body: MyTrainingScreen()),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  return asked;
+}
+
+bool _enabled(WidgetTester t, String key) =>
+    t.widget<ButtonStyleButton>(find.byKey(Key(key))).enabled;
+
+Map<String, dynamic> _orientation({
+  String id = 'o1',
+  bool done = false,
+  int current = 2,
+}) => {
+  'id': id,
+  'roleTitle': 'Makeup Artist',
+  'department': 'Artist',
+  'trainerName': 'Fathima',
+  'startDay': '2026-12-07',
+  'currentDay': current,
+  'totalDays': 3,
+  'signedDays': done ? 3 : 1,
+  'status': done ? 'Completed' : 'On track',
+  'done': done,
+  'days': [
+    {
+      'dayNumber': 1,
+      'title': 'Welcome & kit',
+      'objective': 'Know the team',
+      'topics': [],
+      'sessions': [
+        {'time': '10:00', 'activity': 'Kit check', 'facilitator': 'Fathima'},
+      ],
+      'state': 'signed',
+      'signedOffBy': 'Hema HR',
+      'signedOffDay': '2026-12-07',
+      'notes': '',
+    },
+    {
+      'dayNumber': 2,
+      'title': 'Skin prep',
+      'objective': '',
+      'topics': ['Cleanse', 'Prime'],
+      'sessions': [
+        {'time': '11:00', 'activity': 'Prep on a model', 'facilitator': ''},
+      ],
+      'state': done ? 'signed' : 'current',
+      'signedOffBy': done ? 'Hema HR' : '',
+      'signedOffDay': done ? '2026-12-08' : '',
+      'notes': 'Bring your brushes',
+    },
+    {
+      'dayNumber': 3,
+      'title': 'Bridal look',
+      'objective': '',
+      'topics': [],
+      'sessions': [],
+      'state': done ? 'signed' : 'upcoming',
+      'signedOffBy': done ? 'Hema HR' : '',
+      'signedOffDay': done ? '2026-12-09' : '',
+      'notes': '',
+    },
+  ],
+};
 
 void main() {
   group('the models and the words', () {
@@ -361,7 +535,12 @@ void main() {
     expect(find.byKey(const Key('mt_empty')), findsOneWidget);
     expect(find.text('No training set for you yet'), findsOneWidget);
     // only a training HR assigns is notified (2026-12-08) — the screen does not promise one for the others
-    expect(find.text('Trainings assigned to you show here. When HR assigns one, you also get a notification.'), findsOneWidget);
+    expect(
+      find.text(
+        'Trainings assigned to you show here. When HR assigns one, you also get a notification.',
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('mt_kpi_open')), findsNothing);
   });
 
@@ -382,4 +561,232 @@ void main() {
       expect(asked.single, 2);
     },
   );
+
+  group('the trainer and the new joiner (2026-12-08)', () {
+    test(
+      'an orientation and its days; a picked photo keeps a name the server takes',
+      () {
+        final r = MyTrainingReport.fromJson(
+          _mine(open: [], done: [], giving: [], orientations: [_orientation()]),
+        );
+        expect(r.isEmpty, isFalse, reason: 'an orientation alone is something');
+        final o = r.orientations.single;
+        expect(
+          [o.roleTitle, o.trainerName, o.startDay],
+          ['Makeup Artist', 'Fathima', '2026-12-07'],
+        );
+        expect(
+          [o.currentDay, o.totalDays, o.signedDays, o.done],
+          [2, 3, 1, false],
+        );
+        expect(o.days.map((d) => d.state), ['signed', 'current', 'upcoming']);
+        expect(o.days[1].topics, ['Cleanse', 'Prime']);
+        expect(o.days[0].sessions.single.activity, 'Kit check');
+        expect(mtPhotoName('a.JPG'), 'a.JPG');
+        expect(mtPhotoName('blob', mime: 'image/png'), 'blob.png');
+        expect(
+          mtPhotoName('image_picker_1', mime: 'image/jpeg'),
+          'image_picker_1.jpg',
+        );
+        expect(mtPhotoName('scan.heic'), 'scan.jpg');
+        expect(mtPhotoName(''), 'result.jpg');
+        expect(
+          notificationLook('training_submitted').icon,
+          Icons.fact_check_outlined,
+        );
+      },
+    );
+
+    for (final size in const [Size(1440, 1600), Size(390, 1800)]) {
+      testWidgets(
+        'at ${size.width.toInt()}: she starts the session, adds result photos, submits it — then waits for HR',
+        (t) async {
+          final lms = _FakeLms();
+          final asked = await _pumpTrainer(t, lms, size: size);
+          expect(
+            _in('mt_give_g1', find.text('Neha (new joiner)')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('mt_submit_g1')), findsNothing);
+          await _tap(t, find.byKey(const Key('mt_start_g1')));
+          expect(lms.calls, ['advance g1']);
+          expect(
+            find.text(
+              'Training started — add the result photos when the practical is done',
+            ),
+            findsOneWidget,
+          );
+
+          // in training: Submit waits for a photo
+          expect(_enabled(t, 'mt_submit_g1'), isFalse);
+          expect(
+            t.widget<Text>(find.byKey(const Key('mt_give_hint_g1'))).data,
+            'Add at least one photo of the practical result to submit it.',
+          );
+          await _tap(t, find.byKey(const Key('mt_add_photos_g1')));
+          expect(asked, [
+            false,
+          ], reason: 'no camera here: straight to the gallery / files');
+          expect(lms.calls.skip(1), ['photo g1 a.jpg 3', 'photo g1 b.png 2']);
+          expect(find.text('2 photos added'), findsOneWidget);
+          expect(find.byKey(const Key('mt_photo_g1_0')), findsOneWidget);
+          expect(find.byKey(const Key('mt_photo_g1_1')), findsOneWidget);
+          expect(find.byKey(const Key('mt_photo_remove_g1_1')), findsOneWidget);
+
+          expect(_enabled(t, 'mt_submit_g1'), isTrue);
+          await _tap(t, find.byKey(const Key('mt_submit_g1')));
+          expect(lms.calls.last, 'advance g1');
+          expect(
+            find.text('Sent for approval — HR has been told'),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('mt_waiting_g1')), findsOneWidget);
+          expect(_in('mt_give_g1', find.text('Submitted')), findsWidgets);
+          // she cannot approve it, nor change the photos now
+          expect(find.byKey(const Key('mt_submit_g1')), findsNothing);
+          expect(find.byKey(const Key('mt_add_photos_g1')), findsNothing);
+          expect(find.byKey(const Key('mt_photo_remove_g1_0')), findsNothing);
+          expect(find.text('Approve'), findsNothing);
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('on a phone she may take the photo with the camera', (t) async {
+      final lms = _FakeLms(status: 'in_training');
+      final asked = await _pumpTrainer(
+        t,
+        lms,
+        size: const Size(390, 1800),
+        camera: true,
+        pick: [
+          (bytes: const [9], name: 'cam.jpg'),
+        ],
+      );
+      await _tap(t, find.byKey(const Key('mt_add_photos_g1')));
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from gallery'), findsOneWidget);
+      await _tap(t, find.byKey(const Key('mt_photo_camera')));
+      expect(asked, [true]);
+      expect(lms.calls, ['photo g1 cam.jpg 1']);
+      expect(find.text('1 photo added'), findsOneWidget);
+      expect(_enabled(t, 'mt_submit_g1'), isTrue);
+    });
+
+    testWidgets(
+      'a photo can be taken off (after a yes) while the training runs',
+      (t) async {
+        const url = 'https://res.cloudinary.com/test/image/upload/r/x.jpg';
+        final lms = _FakeLms(status: 'in_training', photos: [url]);
+        await _pumpTrainer(t, lms);
+        await _tap(t, find.byKey(const Key('mt_photo_remove_g1_0')));
+        expect(find.text('Remove this photo?'), findsOneWidget);
+        await _tap(t, find.text('Cancel'));
+        expect(lms.calls, isEmpty);
+        await _tap(t, find.byKey(const Key('mt_photo_remove_g1_0')));
+        await _tap(t, find.byKey(const Key('mt_photo_remove_confirm')));
+        expect(lms.calls, ['remove g1 $url']);
+        expect(find.byKey(const Key('mt_photo_g1_0')), findsNothing);
+        expect(_enabled(t, 'mt_submit_g1'), isFalse);
+      },
+    );
+
+    testWidgets('a refused step says why, and nothing moves', (t) async {
+      final lms = _FakeLms(status: 'in_training', photos: ['https://x/p.jpg'])
+        ..failWith = Exception('boom');
+      await _pumpTrainer(t, lms);
+      await _tap(t, find.byKey(const Key('mt_submit_g1')));
+      expect(lms.status, 'in_training');
+      expect(find.byKey(const Key('mt_waiting_g1')), findsNothing);
+      expect(find.byKey(const Key('mt_submit_g1')), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    for (final size in const [Size(1440, 1600), Size(390, 1800)]) {
+      testWidgets(
+        'at ${size.width.toInt()}: the new joiner reads her orientation day by day — today open, read-only',
+        (t) async {
+          await _pump(
+            t,
+            size: size,
+            json: _mine(
+              open: [],
+              done: [],
+              giving: [],
+              orientations: [_orientation()],
+            ),
+          );
+          expect(find.byKey(const Key('mt_empty')), findsNothing);
+          expect(_in('mt_kpi_orientation', find.text('1/3')), findsOneWidget);
+          expect(
+            _in('mt_orientation_o1', find.text('YOUR ORIENTATION')),
+            findsOneWidget,
+          );
+          expect(
+            _in('mt_orientation_o1', find.text('Makeup Artist')),
+            findsOneWidget,
+          );
+          expect(
+            _in(
+              'mt_orientation_o1',
+              find.text('Artist · With Fathima · Started 7 Dec 2026'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            _in('mt_orientation_o1', find.text('Day 2 of 3')),
+            findsOneWidget,
+          );
+          expect(find.text('1 of 3 days signed off'), findsOneWidget);
+          expect(
+            _in(
+              'mt_oday_o1_1',
+              find.text('Signed off · by Hema HR · 7 Dec 2026'),
+            ),
+            findsOneWidget,
+          );
+          // today's day is open: its topics, sessions and note
+          expect(_in('mt_oday_o1_2', find.text('Today')), findsOneWidget);
+          expect(find.text('Cleanse'), findsOneWidget);
+          expect(find.text('11:00 · Prep on a model'), findsOneWidget);
+          expect(find.text('Note: Bring your brushes'), findsOneWidget);
+          // another day opens when asked
+          expect(find.text('10:00 · Kit check · Fathima'), findsNothing);
+          await _tap(t, find.text('Day 1 · Welcome & kit'));
+          expect(find.text('10:00 · Kit check · Fathima'), findsOneWidget);
+          expect(find.text('Goal: Know the team'), findsOneWidget);
+          expect(_in('mt_oday_o1_3', find.text('Coming up')), findsOneWidget);
+          // read-only: nothing to sign off here
+          expect(find.textContaining('Sign off'), findsNothing);
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'a finished orientation goes below her trainings, marked Completed',
+      (t) async {
+        await _pump(
+          t,
+          json: _mine(giving: [], orientations: [_orientation(done: true)]),
+        );
+        expect(find.byKey(const Key('mt_kpi_orientation')), findsNothing);
+        expect(
+          _in('mt_orientation_o1', find.text('Completed')),
+          findsOneWidget,
+        );
+        final card = t
+            .getTopLeft(find.byKey(const Key('mt_orientation_o1')))
+            .dy;
+        final todo = t.getTopLeft(find.text('TO DO (2)')).dy;
+        expect(card, greaterThan(todo));
+        expect(
+          find.text('Today'),
+          findsNothing,
+          reason: 'no day is open in a finished plan',
+        );
+      },
+    );
+  });
 }

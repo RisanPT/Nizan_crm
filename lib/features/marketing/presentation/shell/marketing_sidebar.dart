@@ -298,7 +298,7 @@ class _MarketingSidebarState extends ConsumerState<MarketingSidebar> {
             _NavTile(key: const Key('mkt_nav_my_payslips'), icon: Icons.receipt_long, label: 'My Payslips', selected: path == '/hr/my-payslips', lit: path == '/hr/my-payslips', collapsed: collapsed, onTap: () => _go(context, '/hr/my-payslips')),
             // Internal staff mail — every login has it.
             const SizedBox(height: 18),
-            _NavTile(key: const Key('mkt_nav_mail'), icon: Icons.mail_outline_rounded, label: 'Mail', selected: path.startsWith('/mail'), lit: path.startsWith('/mail'), collapsed: collapsed, onTap: () => _go(context, '/mail')),
+            _NavTile(key: const Key('mkt_nav_mail'), icon: Icons.mail_outline_rounded, label: 'N Mail', selected: path.startsWith('/mail'), lit: path.startsWith('/mail'), collapsed: collapsed, onTap: () => _go(context, '/mail')),
           ]),
         ),
         Container(height: 1, color: Colors.white12),

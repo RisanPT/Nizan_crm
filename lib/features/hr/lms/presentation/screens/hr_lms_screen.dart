@@ -52,7 +52,10 @@ Color hrDepartmentColor(String d, CrmTheme crm) {
 }
 
 class HrLmsScreen extends ConsumerStatefulWidget {
-  const HrLmsScreen({super.key});
+  const HrLmsScreen({super.key, this.initialTab = 0});
+
+  /// The tab it opens on — 9 = Training Assignments (`/hr/lms?tab=assignments`, HR's "Training to approve" notice; 2026-12-08).
+  final int initialTab;
 
   @override
   ConsumerState<HrLmsScreen> createState() => _HrLmsScreenState();
@@ -66,12 +69,20 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   void initState() {
     super.initState();
     // 0–7: orientation + older tabs; 8–11: Training & LMS (2026-12-04).
-    _tabController = TabController(length: 12, vsync: this);
+    _tabController = TabController(length: 12, vsync: this, initialIndex: widget.initialTab.clamp(0, 11));
+    _activeTabIndex = _tabController.index;
     _tabController.addListener(() {
       if (_tabController.index != _activeTabIndex && mounted) {
         setState(() => _activeTabIndex = _tabController.index);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant HrLmsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // opened again from a notice while already on this screen
+    if (widget.initialTab != oldWidget.initialTab) _tabController.index = widget.initialTab.clamp(0, 11);
   }
 
   @override

@@ -31,7 +31,7 @@ import 'package:nizan_crm/features/marketing/services/marketing_insights_service
 /// a second look, the company's pulse in four numbers, and the money, sales, people and strategy sections. Every figure comes from
 /// an endpoint that already exists (or the small /ceo and /decisions ones); each section loads and fails on its own, so one broken
 /// source never blanks the page. Laptop: the decisions and figures on the left, what is stuck and what was decided on the right.
-/// The leadership home: two tabs — the Zoho-style books Dashboard (ceo_books_dashboard.dart) and Sales, the sales dashboard
+/// The leadership home: two tabs — Finance Review (ceo_books_dashboard.dart) and Sales, the sales dashboard
 /// (ceo_sales_screen.dart: Overview | Reports), one screen as the user asked on 2026-12-04.
 /// (The user had the Overview, Announcements and Help tabs taken off, 2026-11-27; the Overview below is kept for when it comes back.)
 class CeoHomeScreen extends StatelessWidget {
@@ -54,7 +54,7 @@ class CeoHomeScreen extends StatelessWidget {
                 indicatorWeight: 3,
                 labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 tabs: [
-                  Tab(height: 54, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.speed_rounded, size: 21), SizedBox(width: 8), Text('Dashboard')])),
+                  Tab(height: 54, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.speed_rounded, size: 21), SizedBox(width: 8), Text('Finance Review')])),
                   Tab(
                     key: Key('ceo_home_sales_tab'),
                     height: 54,

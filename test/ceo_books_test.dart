@@ -250,7 +250,7 @@ void main() {
     expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget);
   });
 
-  testWidgets('CEO Home is two tabs, the Dashboard and Sales (2026-12-04) — no Overview, Announcements or Help tab', (t) async {
+  testWidgets('CEO Home is two tabs, Finance Review and Sales (2026-12-04) — no Overview, Announcements or Help tab', (t) async {
     t.view.physicalSize = const Size(1280, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -265,19 +265,19 @@ void main() {
     ));
     await t.pumpAndSettle();
     Finder tab(String text) => find.descendant(of: find.byKey(const Key('ceo_home_tabs')), matching: find.text(text));
-    expect(tab('Dashboard'), findsOneWidget);
+    expect(tab('Finance Review'), findsOneWidget);
     expect(tab('Sales'), findsOneWidget);
     for (final gone in ['Overview', 'Announcements', 'Help']) {
       expect(find.text(gone), findsNothing, reason: '$gone was taken off');
     }
-    expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget, reason: 'the Dashboard comes first');
+    expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget, reason: 'Finance Review comes first');
     expect(sales.asked, 0, reason: 'the sales figures are asked for only when the Sales tab is opened');
     await t.tap(tab('Sales'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ceo_cash_flow')), findsNothing);
     expect(find.descendant(of: find.byKey(const Key('kpiNewLeads')), matching: find.text('7')), findsOneWidget);
     expect(sales.asked, 1);
-    await t.tap(tab('Dashboard'));
+    await t.tap(tab('Finance Review'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget);
   });

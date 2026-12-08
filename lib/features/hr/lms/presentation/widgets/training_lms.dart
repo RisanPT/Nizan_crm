@@ -1058,6 +1058,8 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
 
   DataRow _row(TrainingRow t, CrmTheme crm, String me) {
     final mayRun = widget.canManage || (me.isNotEmpty && t.trainerId == me);
+    // 2026-12-08: HR / the Artist Head approves or sends back — never the trainer of that session (the backend refuses it too)
+    final mayApprove = widget.canManage && !(me.isNotEmpty && t.trainerId == me);
     final busy = _busy.contains(t.id);
     final next = trainingNextAction(t.status);
     return DataRow(cells: [
@@ -1075,7 +1077,9 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
         _pill(trainingStatusLabel(t.status), _statusColor(t.status, crm)),
         if (t.status == 'approved' && t.approvedByName.isNotEmpty)
           Padding(padding: const EdgeInsets.only(top: 4), child: Text('by ${t.approvedByName}', style: TextStyle(fontSize: 10.5, color: crm.textSecondary))),
-        if (mayRun && next != null) ...[
+        if (mayRun && t.status == 'submitted' && !mayApprove)
+          Padding(padding: const EdgeInsets.only(top: 4), child: Text('Waiting for HR approval', style: TextStyle(fontSize: 10.5, color: crm.textSecondary))),
+        if (mayRun && next != null && (t.status != 'submitted' || mayApprove)) ...[
           const SizedBox(height: 4),
           busy
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
@@ -1115,7 +1119,7 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
           if (t.photos.isEmpty && !(mayRun && t.status != 'approved')) Text('—', style: TextStyle(color: crm.textSecondary)),
         ]),
       )),
-      DataCell(mayRun
+      DataCell(widget.canManage
           ? PopupMenuButton<String>(
               tooltip: 'More',
               icon: Icon(Icons.more_vert, size: 18, color: crm.textSecondary),
@@ -1137,7 +1141,7 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
                 }
               },
               itemBuilder: (_) => [
-                if (t.status == 'submitted' || t.status == 'approved') const PopupMenuItem(value: 'reopen', child: Text('Send back to In training')),
+                if (mayApprove && (t.status == 'submitted' || t.status == 'approved')) const PopupMenuItem(value: 'reopen', child: Text('Send back to In training')),
                 if (widget.canManage) const PopupMenuItem(value: 'delete', child: Text('Delete training')),
               ],
             )

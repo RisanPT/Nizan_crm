@@ -464,6 +464,9 @@ _TypeMeta _typeMeta(String type) {
     // HR: a photo / video was rejected, someone on it needs a training — opens Artist Training
     case 'training_needed':
       return const _TypeMeta(Icons.assignment_late_outlined, Color(0xFFB45309));
+    // HR: a trainer submitted a training (with its result photos) — opens Training Assignments to approve it
+    case 'training_submitted':
+      return const _TypeMeta(Icons.fact_check_outlined, Color(0xFF1D4ED8));
     // made a project's manager, added to its team, or taken off it
     case 'project_team':
       return const _TypeMeta(Icons.groups_2_outlined, Color(0xFF7C3AED));

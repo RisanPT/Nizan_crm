@@ -138,6 +138,94 @@ class MyTraining {
   }
 }
 
+/// One session of an orientation day (time · what · who runs it).
+class MyOrientationSession {
+  const MyOrientationSession({
+    this.time = '',
+    this.activity = '',
+    this.facilitator = '',
+  });
+  final String time, activity, facilitator;
+  factory MyOrientationSession.fromJson(Map<String, dynamic> j) =>
+      MyOrientationSession(
+        time: _s(j['time']),
+        activity: _s(j['activity']),
+        facilitator: _s(j['facilitator']),
+      );
+}
+
+/// One day of a new joiner's orientation plan.
+class MyOrientationDay {
+  const MyOrientationDay({
+    this.dayNumber = 0,
+    this.title = '',
+    this.objective = '',
+    this.topics = const [],
+    this.sessions = const [],
+    this.state = 'upcoming',
+    this.signedOffBy = '',
+    this.signedOffDay = '',
+    this.notes = '',
+  });
+  final int dayNumber;
+  final String title, objective, signedOffBy, signedOffDay, notes;
+  final List<String> topics;
+  final List<MyOrientationSession> sessions;
+
+  /// 'signed' | 'current' (today's day of the plan) | 'pending' (an earlier day not signed off yet) | 'upcoming'
+  final String state;
+  factory MyOrientationDay.fromJson(Map<String, dynamic> j) => MyOrientationDay(
+    dayNumber: _i(j['dayNumber']),
+    title: _s(j['title']),
+    objective: _s(j['objective']),
+    topics: [
+      for (final t in (j['topics'] is List ? j['topics'] as List : const []))
+        if (_s(t).isNotEmpty) _s(t),
+    ],
+    sessions: [
+      for (final s in _l(j['sessions'])) MyOrientationSession.fromJson(s),
+    ],
+    state: _s(j['state']).isEmpty ? 'upcoming' : _s(j['state']),
+    signedOffBy: _s(j['signedOffBy']),
+    signedOffDay: _s(j['signedOffDay']),
+    notes: _s(j['notes']),
+  );
+}
+
+/// A new joiner's orientation plan, as she reads it (read-only — HR signs the days off).
+class MyOrientation {
+  const MyOrientation({
+    required this.id,
+    this.roleTitle = '',
+    this.department = '',
+    this.trainerName = '',
+    this.startDay = '',
+    this.currentDay = 1,
+    this.totalDays = 0,
+    this.signedDays = 0,
+    this.status = '',
+    this.done = false,
+    this.days = const [],
+  });
+  final String id, roleTitle, department, trainerName, startDay, status;
+  final int currentDay, totalDays, signedDays;
+  final bool done;
+  final List<MyOrientationDay> days;
+  factory MyOrientation.fromJson(Map<String, dynamic> j) => MyOrientation(
+    id: _s(j['id']),
+    roleTitle: _s(j['roleTitle']),
+    department: _s(j['department']),
+    trainerName: _s(j['trainerName']),
+    startDay: _s(j['startDay']),
+    currentDay: _i(j['currentDay']) < 1 ? 1 : _i(j['currentDay']),
+    totalDays: _i(j['totalDays']),
+    signedDays: _i(j['signedDays']),
+    status: _s(j['status']),
+    done: _b(j['done']),
+    days: [for (final d in _l(j['days'])) MyOrientationDay.fromJson(d)],
+  );
+}
+
 class MyTrainingReport {
   const MyTrainingReport({
     this.linked = true,
@@ -145,6 +233,7 @@ class MyTrainingReport {
     this.open = const [],
     this.done = const [],
     this.giving = const [],
+    this.orientations = const [],
   });
 
   /// false: the login has no employee record (nothing can be set for it).
@@ -156,7 +245,11 @@ class MyTrainingReport {
 
   /// The open trainings they give as the trainer.
   final List<MyTraining> giving;
-  bool get isEmpty => open.isEmpty && done.isEmpty && giving.isEmpty;
+
+  /// Their own orientation plan(s) as a new joiner (newest first).
+  final List<MyOrientation> orientations;
+  bool get isEmpty =>
+      open.isEmpty && done.isEmpty && giving.isEmpty && orientations.isEmpty;
 
   factory MyTrainingReport.fromJson(Map<String, dynamic> j) {
     final taking = _mOrNull(j['taking']) ?? const {};
@@ -166,6 +259,9 @@ class MyTrainingReport {
       open: [for (final t in _l(taking['open'])) MyTraining.fromJson(t)],
       done: [for (final t in _l(taking['done'])) MyTraining.fromJson(t)],
       giving: [for (final t in _l(j['giving'])) MyTraining.fromJson(t)],
+      orientations: [
+        for (final o in _l(j['orientations'])) MyOrientation.fromJson(o),
+      ],
     );
   }
 }
