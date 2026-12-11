@@ -328,7 +328,12 @@ class _WorkRow extends StatelessWidget {
       if (w.district.isNotEmpty) w.district,
       if (w.dayCount > 1) 'Day ${w.dayIndex} of ${w.dayCount} (also ${w.otherDays.map((d) => galleryDay(d, short: true)).join(', ')})',
     ].join(' · ');
-    String people(({String id, String name, String role}) a) => a.role == 'Lead Artist' ? '${a.name} (lead)' : a.name;
+    // each one with her likely part (Makeup / Hair / Saree draping), else the lead marked
+    String people(({String id, String name, String role, List<String> parts, List<String> skills}) a) => a.parts.isNotEmpty
+        ? '${a.name} (${a.parts.map(partLabel).join(' + ')})'
+        : a.role == 'Lead Artist'
+            ? '${a.name} (lead)'
+            : a.name;
     return Material(
       color: selected ? crm.primary.withValues(alpha: 0.08) : Colors.transparent,
       borderRadius: BorderRadius.circular(10),

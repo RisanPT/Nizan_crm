@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -28,9 +29,13 @@ class FeedTile extends StatefulWidget {
     this.onTap,
     this.previewId = '',
     this.showName = false,
+    this.locked = false,
   });
   final String picture, byline, caption, previewId;
   final bool video;
+
+  /// Sent back to her by the Creative Director: the picture blurred under a lock (no preview plays).
+  final bool locked;
 
   /// Write [byline] / [caption] on the tile (off in the grids, as on Instagram).
   final bool showName;
@@ -91,6 +96,7 @@ class _FeedTileState extends State<FeedTile> {
         if (who.isNotEmpty) who,
         if (w.views > 0) '${FeedTile._n.format(w.views)} views',
         if (w.badge != null) w.badge!,
+        if (w.locked) 'locked',
       ].join(', '),
       child: MouseRegion(
         cursor: w.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -119,13 +125,27 @@ class _FeedTileState extends State<FeedTile> {
                       children: [
                         if (w.picture.isEmpty)
                           NoPicture(video: w.video)
+                        else if (w.locked)
+                          ClipRect(
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9, tileMode: TileMode.decal),
+                              child: Image.network(w.picture, fit: BoxFit.cover, errorBuilder: (_, _, _) => NoPicture(video: w.video)),
+                            ),
+                          )
                         else
                           Image.network(
                             w.picture,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => NoPicture(video: w.video),
                           ),
-                        if (w.previewId.isNotEmpty)
+                        if (w.locked)
+                          const IgnorePointer(
+                            child: ColoredBox(
+                              color: Color(0x59000000),
+                              child: Center(child: Icon(Icons.lock_rounded, key: Key('feed_locked'), color: Colors.white, size: 28)),
+                            ),
+                          )
+                        else if (w.previewId.isNotEmpty)
                           Positioned.fill(
                             child: TilePreview(key: ValueKey('preview_${w.previewId}'), itemId: w.previewId),
                           ),

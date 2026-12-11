@@ -10,6 +10,10 @@ class Employee {
   final String artistRole;
   final String specialization;
   final List<String> works;
+
+  /// What she does on a work — 'makeup', 'hair', 'draping': the parts her portfolio is credited by (backend utils/workParts.js). Set
+  /// from Staff Details (PUT /artist-portfolio/manage/people/:id/skills), never sent with the rest of the profile.
+  final List<String> skills;
   final String phone;
   final String status;
   final String employmentStatus; // 'probation', 'confirmed', 'notice_period', 'exited'
@@ -72,6 +76,7 @@ class Employee {
     required this.artistRole,
     required this.specialization,
     this.works = const [],
+    this.skills = const [],
     required this.phone,
     required this.status,
     this.employmentStatus = 'probation',
@@ -151,6 +156,7 @@ class Employee {
           .map((item) => item?.toString().trim() ?? '')
           .where((item) => item.isNotEmpty)
           .toList(),
+      skills: ((json['skills'] as List?) ?? const []).map((s) => s.toString()).toList(),
       phone: json['phone'] as String? ?? '',
       status: json['status'] as String? ?? 'active',
       employmentStatus: json['employmentStatus'] as String? ?? 'probation',
@@ -297,6 +303,7 @@ class Employee {
     String? artistRole,
     String? specialization,
     List<String>? works,
+    List<String>? skills,
     String? phone,
     String? status,
     String? employmentStatus,
@@ -353,6 +360,7 @@ class Employee {
       artistRole: artistRole ?? this.artistRole,
       specialization: specialization ?? this.specialization,
       works: works ?? this.works,
+      skills: skills ?? this.skills,
       phone: phone ?? this.phone,
       status: status ?? this.status,
       employmentStatus: employmentStatus ?? this.employmentStatus,

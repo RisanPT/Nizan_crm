@@ -44,6 +44,7 @@ import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/widgets/map_link_distance_helper.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
+import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart' show PostConsentButton;
 
 /// 'YYYY-MM-DD' key used for a booking's per-date map overrides (`dateMaps`).
 String _dateKey(DateTime d) =>
@@ -1458,6 +1459,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                       foregroundColor: crmColors.primary,
                     ),
                   ),
+                  12.w,
+                  // "Client OK to post": may we post her photos / videos
+                  PostConsentButton(bookingId: booking.id),
                   12.w,
                   OutlinedButton.icon(
                     onPressed: isDeleting.value

@@ -337,16 +337,25 @@ class SalesFilter {
   ];
 }
 
-/// The Overview's period: today, this week (the default), this month, the last 7 or 30 days, or dates the CEO picks.
+/// The dashboard's period: today, this week, this month (the default since 2026-12-08), last month, the last 7 or 30 days, or dates the
+/// CEO picks — one period for all three tabs.
 class SalesPeriod {
   const SalesPeriod(this.key, {this.from, this.to});
   final String key;
   final DateTime? from, to;
 
   static const week = SalesPeriod('week');
+  static const month = SalesPeriod('month');
 
   /// The quick choices, in menu order.
-  static const choices = {'today': 'Today', 'week': 'This week', 'month': 'This month', '7d': 'Last 7 days', '30d': 'Last 30 days'};
+  static const choices = {
+    'today': 'Today',
+    'week': 'This week',
+    'month': 'This month',
+    'last_month': 'Last month',
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+  };
 
   bool get isCustom => key == 'custom';
 
@@ -360,6 +369,7 @@ class SalesPeriod {
 String periodPhrase(String key) => switch (key) {
   'today' => 'today',
   'month' => 'this month',
+  'last_month' => 'last month',
   '7d' => 'in the last 7 days',
   '30d' => 'in the last 30 days',
   'custom' => 'in these dates',
@@ -370,6 +380,7 @@ String periodPhrase(String key) => switch (key) {
 String previousPhrase(String key) => switch (key) {
   'today' => 'yesterday',
   'month' => 'last month',
+  'last_month' => 'the month before',
   '7d' => 'the 7 days before',
   '30d' => 'the 30 days before',
   'custom' => 'the days before',
@@ -414,4 +425,176 @@ class SalesFilterOptions {
   };
 
   Map<String, String> get names => {for (final p in salespeople) p.id: p.name};
+}
+
+// ── The Overview after the user's mockup (2026-12-08; backend GET /api/ceo/sales/summary) ──────────────────────────────────────────
+
+/// One column of the Overview's charts: a week of the month, a day of the week, a span or a month. [future] = after today (not drawn).
+class SummaryBucket {
+  const SummaryBucket({
+    required this.key,
+    required this.label,
+    this.from = '',
+    this.to = '',
+    this.future = false,
+    this.leads = 0,
+    this.conversions = 0,
+    this.conversionPct = 0,
+    this.revenue = 0,
+  });
+  final String key, label, from, to;
+  final bool future;
+  final int leads, conversions;
+  final double conversionPct, revenue;
+
+  factory SummaryBucket.fromJson(Map<String, dynamic> j) => SummaryBucket(
+    key: _str(j['key']),
+    label: _str(j['label']),
+    from: _str(j['from']),
+    to: _str(j['to']),
+    future: j['future'] == true,
+    leads: _int(j['leads']),
+    conversions: _int(j['conversions']),
+    conversionPct: _num(j['conversionPct']),
+    revenue: _num(j['revenue']),
+  );
+}
+
+/// One of the four lead sources (Instagram, WhatsApp, Profile Awareness, Meta Ad) and its share of the period's leads.
+class SourceShare {
+  const SourceShare({required this.key, required this.label, this.count = 0, this.pct = 0});
+  final String key, label;
+  final int count;
+  final double pct;
+
+  factory SourceShare.fromJson(Map<String, dynamic> j) =>
+      SourceShare(key: _str(j['key']), label: _str(j['label']), count: _int(j['count']), pct: _num(j['pct']));
+}
+
+/// A sentence the figures say. [tone]: good | bad | info.
+class SalesInsight {
+  const SalesInsight(this.tone, this.text);
+  final String tone, text;
+
+  factory SalesInsight.fromJson(Map<String, dynamic> j) => SalesInsight(_str(j['tone']), _str(j['text']));
+}
+
+/// The month's sales target and how much of it is sold ([expectedPct] = how far through the month).
+class SummaryTarget {
+  const SummaryTarget({this.amount = 0, this.sold = 0, this.achievedPct = 0, this.expectedPct = 0, this.monthLabel = ''});
+  final double amount, sold, achievedPct, expectedPct;
+  final String monthLabel;
+
+  factory SummaryTarget.fromJson(Map<String, dynamic> j) => SummaryTarget(
+    amount: _num(j['amount']),
+    sold: _num(j['sold']),
+    achievedPct: _num(j['achievedPct']),
+    expectedPct: _num(j['expectedPct']),
+    monthLabel: _str(j['monthLabel']),
+  );
+}
+
+/// The Overview: leads today; leads, conversions and revenue in the period against the one before; the chart's columns; revenue
+/// today / this week / this month (each against the same days before); the four lead sources; the month's target; a few sentences.
+class CeoSalesSummary {
+  const CeoSalesSummary({
+    this.today = '',
+    this.asOf,
+    this.filtered = false,
+    this.periodKey = 'month',
+    this.periodFrom = '',
+    this.periodTo = '',
+    this.prevFrom = '',
+    this.prevTo = '',
+    this.prevLabel = '',
+    this.chartFrom = '',
+    this.chartTo = '',
+    this.leadsToday = 0,
+    this.leadsYesterday = 0,
+    this.leads = 0,
+    this.leadsPrev = 0,
+    this.conversions = 0,
+    this.conversionsPrev = 0,
+    this.conversionPct = 0,
+    this.conversionPctPrev = 0,
+    this.revenue = 0,
+    this.revenuePrev = 0,
+    this.buckets = const [],
+    this.revToday = 0,
+    this.revYesterday = 0,
+    this.revWeek = 0,
+    this.revWeekBefore = 0,
+    this.revMonth = 0,
+    this.revMonthBefore = 0,
+    this.sources = const [],
+    this.target,
+    this.insights = const [],
+  });
+
+  final String today, periodKey, periodFrom, periodTo, prevFrom, prevTo, prevLabel, chartFrom, chartTo;
+  final DateTime? asOf;
+  final bool filtered;
+  final int leadsToday, leadsYesterday, leads, leadsPrev, conversions, conversionsPrev;
+  final double conversionPct, conversionPctPrev, revenue, revenuePrev;
+  final List<SummaryBucket> buckets;
+  final double revToday, revYesterday, revWeek, revWeekBefore, revMonth, revMonthBefore;
+  final List<SourceShare> sources;
+  final SummaryTarget? target;
+  final List<SalesInsight> insights;
+
+  factory CeoSalesSummary.fromJson(Map<String, dynamic> j) {
+    final period = _map(j['period']);
+    final chart = _map(j['chart']);
+    final k = _map(j['kpis']);
+    final rev = _map(j['revenue']);
+    final target = j['target'] is Map ? SummaryTarget.fromJson(_map(j['target'])) : null;
+    return CeoSalesSummary(
+      today: _str(j['today']),
+      asOf: DateTime.tryParse(_str(j['asOf']))?.toLocal(),
+      filtered: j['filtered'] == true,
+      periodKey: _str(period['key']).isEmpty ? 'month' : _str(period['key']),
+      periodFrom: _str(period['from']),
+      periodTo: _str(period['to']),
+      prevFrom: _str(period['prevFrom']),
+      prevTo: _str(period['prevTo']),
+      prevLabel: _str(period['prevLabel']),
+      chartFrom: _str(chart['from']),
+      chartTo: _str(chart['to']),
+      leadsToday: _int(k['leadsToday']),
+      leadsYesterday: _int(k['leadsYesterday']),
+      leads: _int(k['leads']),
+      leadsPrev: _int(k['leadsPrev']),
+      conversions: _int(k['conversions']),
+      conversionsPrev: _int(k['conversionsPrev']),
+      conversionPct: _num(k['conversionPct']),
+      conversionPctPrev: _num(k['conversionPctPrev']),
+      revenue: _num(k['revenue']),
+      revenuePrev: _num(k['revenuePrev']),
+      buckets: [for (final b in _maps(j['buckets'])) SummaryBucket.fromJson(b)],
+      revToday: _num(rev['today']),
+      revYesterday: _num(rev['yesterday']),
+      revWeek: _num(rev['week']),
+      revWeekBefore: _num(rev['weekBefore']),
+      revMonth: _num(rev['month']),
+      revMonthBefore: _num(rev['monthBefore']),
+      sources: [for (final s in _maps(j['sources'])) SourceShare.fromJson(s)],
+      target: target != null && target.amount > 0 ? target : null,
+      insights: [for (final i in _maps(j['insights'])) SalesInsight.fromJson(i)],
+    );
+  }
+}
+
+/// A change in per cent, one decimal — null when there was nothing before.
+double? changePct(num now, num before) => before > 0 ? ((now - before) / before * 1000).roundToDouble() / 10 : null;
+
+/// ₹18.5L, ₹1.25Cr, ₹85,000 — money where room is short (lakhs and crores; under a lakh in full).
+String rupeesCompact(num v) {
+  final a = v.abs(), sign = v < 0 ? '-' : '';
+  String trim(String x) => x.endsWith('.0') ? x.substring(0, x.length - 2) : x;
+  if (a >= 10000000) return '$sign₹${trim((a / 10000000).toStringAsFixed(a >= 100000000 ? 1 : 2))}Cr';
+  if (a >= 100000) return '$sign₹${trim((a / 100000).toStringAsFixed(1))}L';
+  final whole = a.round().toString();
+  // Indian grouping under a lakh: 85,000 / 9,500
+  final grouped = whole.length > 3 ? '${whole.substring(0, whole.length - 3)},${whole.substring(whole.length - 3)}' : whole;
+  return '$sign₹$grouped';
 }

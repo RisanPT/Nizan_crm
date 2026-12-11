@@ -3,6 +3,7 @@
 // gets the work's rating. Also the Artist Quality view built from those reviews.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:nizan_crm/features/portfolio/data/video_scorecard.dart';
 
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 double? _dn(dynamic v) => (v as num?)?.toDouble();
@@ -197,11 +198,21 @@ class QualityTotals {
 }
 
 class QualityReport {
-  const QualityReport({required this.from, required this.to, this.totals = const QualityTotals(), this.artists = const []});
+  const QualityReport({required this.from, required this.to, this.totals = const QualityTotals(), this.artists = const [], this.videos = const []});
   final String from, to;
   final QualityTotals totals;
   final List<ArtistQuality> artists;
-  factory QualityReport.fromJson(Map<String, dynamic> j) => QualityReport(from: _s(j['from']), to: _s(j['to']), totals: QualityTotals.fromJson(_m(j['totals'])), artists: _l(j['artists']).map(ArtistQuality.fromJson).toList());
+
+  /// Each artist's videos to the Creative Director in these days (approved the first time, versions, days to hand in) — the ones
+  /// needing a look first.
+  final List<VideoScore> videos;
+  factory QualityReport.fromJson(Map<String, dynamic> j) => QualityReport(
+        from: _s(j['from']),
+        to: _s(j['to']),
+        totals: QualityTotals.fromJson(_m(j['totals'])),
+        artists: _l(j['artists']).map(ArtistQuality.fromJson).toList(),
+        videos: _l(j['videos']).map(VideoScore.fromJson).toList(),
+      );
 }
 
 /// One of an artist's works in the quality view, with its gallery items (raw JSON — the caller builds them as assets).

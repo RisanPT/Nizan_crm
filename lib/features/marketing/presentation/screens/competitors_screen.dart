@@ -12,6 +12,8 @@ import '../widgets/marketing_widgets.dart';
 import '../marketing_snapshot_editor.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import '../../data/daily_report_models.dart' show kCompetitorCategories, kCompetitorTiers, kTierLabel, tierLabel;
+import '../eod/competitor_watch_history.dart';
 
 /// Marketing → Competitor master database. Track competitors, enter weekly data
 /// manually, or bulk-import from CSV. Scores are computed server-side.
@@ -28,6 +30,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
   // '' = all regions; otherwise a region id from our geographics. Empty-string
   // sentinel '__none__' isolates competitors with no region assigned.
   String _regionFilter = '';
+  String _categoryFilter = ''; // '' = all; else Bridal / Party / Academy (or an older free-text value)
+  String _tierFilter = ''; // '' = all; else direct / aspirational / emerging, '__none__' = no type yet
 
   DateTime get _thisMonday {
     final d = DateTime.now();
@@ -70,18 +74,21 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
               } else if (_regionFilter.isNotEmpty && c.regionId != _regionFilter) {
                 return false;
               }
+              if (_categoryFilter.isNotEmpty && c.category.toLowerCase() != _categoryFilter.toLowerCase()) return false;
+              if (_tierFilter == '__none__' ? c.tier.isNotEmpty : (_tierFilter.isNotEmpty && c.tier != _tierFilter)) return false;
               if (_query.isEmpty) return true;
               final q = _query.toLowerCase();
               return c.name.toLowerCase().contains(q) ||
                   c.city.toLowerCase().contains(q) ||
                   c.region.toLowerCase().contains(q) ||
-                  c.category.toLowerCase().contains(q);
+                  c.category.toLowerCase().contains(q) ||
+                  tierLabel(c.tier).toLowerCase().contains(q);
             }).toList();
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
               children: [
-                _header(regions),
+                _header(regions, all),
                 const SizedBox(height: 14),
                 MktKpiRow(
                   children: [
@@ -119,7 +126,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
   bool _sameWeek(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  Widget _header(List<ServiceRegion> regions) => MktHeader(
+  Widget _header(List<ServiceRegion> regions, List<Competitor> all) => MktHeader(
         icon: Icons.radar_outlined,
         title: 'Competitors',
         subtitle: 'Track competitors and record weekly growth signals.',
@@ -134,6 +141,25 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
               for (final r in regions) (r.id, r.name),
             ],
             onChanged: (v) => setState(() => _regionFilter = v),
+          ),
+          MktDropdownPill<String>(
+            value: _categoryFilter,
+            icon: Icons.category_outlined,
+            options: [
+              ('', 'All categories'),
+              for (final k in {...kCompetitorCategories, ...all.map((c) => c.category.trim()).where((x) => x.isNotEmpty)}) (k, k),
+            ],
+            onChanged: (v) => setState(() => _categoryFilter = v),
+          ),
+          MktDropdownPill<String>(
+            value: _tierFilter,
+            icon: Icons.layers_outlined,
+            options: [
+              ('', 'All types'),
+              for (final t in kCompetitorTiers) (t, kTierLabel[t]!),
+              ('__none__', 'No type yet'),
+            ],
+            onChanged: (v) => setState(() => _tierFilter = v),
           ),
           MktPill(label: 'Import CSV', icon: Icons.upload_file, trailing: false, onTap: _importCsv),
           MktPrimaryButton(label: 'Add competitor', onPressed: () => _editCompetitor(null)),
@@ -198,6 +224,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                     if (c.region.isNotEmpty) '📍 ${c.region}',
                     if (c.city.isNotEmpty) c.city,
                     if (c.category.isNotEmpty) c.category,
+                    if (c.tier.isNotEmpty) tierLabel(c.tier),
                     if (socials.isNotEmpty) socials,
                   ].join('  ·  '),
                   maxLines: 1,
@@ -216,6 +243,23 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                       _pill('Ads', '${snap.adCampaigns}'),
                       _pill('Week', _weekLabel(snap.weekOf)),
                     ],
+                  ),
+                ],
+                if (c.latestWatch != null) ...[
+                  8.h,
+                  InkWell(
+                    onTap: () => showCompetitorWatchHistory(context, competitorId: c.id, name: c.name),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Text(
+                      [
+                        'Watched ${_dayLabel(c.latestWatch!.date)}${c.latestWatch!.authorName.isEmpty ? '' : ' by ${c.latestWatch!.authorName}'}',
+                        if (c.latestWatch!.followers != null) '${_compact(c.latestWatch!.followers!.toDouble())} followers',
+                        if (c.latestWatch!.engagementRate != null) '${c.latestWatch!.engagementRate}% engagement',
+                      ].join('  ·  '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mktText(11.5, weight: FontWeight.w600, color: Mkt.blue),
+                    ),
                   ),
                 ],
               ],
@@ -237,10 +281,12 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
         icon: const Icon(Icons.more_vert, color: Mkt.inkSoft),
         onSelected: (v) {
           if (v == 'edit') _editCompetitor(c);
+          if (v == 'watches') showCompetitorWatchHistory(context, competitorId: c.id, name: c.name);
           if (v == 'delete') _deleteCompetitor(c);
         },
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'edit', child: Text('Edit details')),
+          PopupMenuItem(value: 'watches', child: Text('Daily watch history')),
           PopupMenuItem(value: 'delete', child: Text('Delete')),
         ],
       );
@@ -273,6 +319,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     // Only offer a region that still exists in our geographics.
     var selectedRegionId =
         regions.any((r) => r.id == existing?.regionId) ? existing!.regionId : '';
+    var selectedTier = existing?.tier ?? '';
     var saving = false;
 
     await showDialog<void>(
@@ -309,6 +356,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
             region: regionName,
             website: ctrls['website']!.text.trim(),
             category: ctrls['category']!.text.trim(),
+            tier: selectedTier,
             instagram: ctrls['instagram']!.text.trim(),
             facebook: ctrls['facebook']!.text.trim(),
             youtube: ctrls['youtube']!.text.trim(),
@@ -363,6 +411,36 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                   10.w,
                   Expanded(child: f('category', 'Category')),
                 ]),
+                // Quick picks for the category, and the Type (how close a competitor they are).
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final k in kCompetitorCategories)
+                        ChoiceChip(
+                          label: Text(k),
+                          visualDensity: VisualDensity.compact,
+                          selected: ctrls['category']!.text.trim().toLowerCase() == k.toLowerCase(),
+                          onSelected: (on) => setLocal(() => ctrls['category']!.text = on ? k : ''),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: kCompetitorTiers.contains(selectedTier) ? selectedTier : '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Type', isDense: true, border: OutlineInputBorder()),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('— Not set —')),
+                      for (final t in kCompetitorTiers) DropdownMenuItem(value: t, child: Text(kTierLabel[t]!)),
+                    ],
+                    onChanged: (v) => setLocal(() => selectedTier = v ?? ''),
+                  ),
+                ),
                 f('website', 'Website'),
                 Row(children: [
                   Expanded(child: f('instagram', 'Instagram')),
@@ -515,7 +593,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
               children: [
                 Text(
                   'First row = headers. Recognised columns: name, city, region, '
-                  'website, category, instagram, facebook, youtube, linkedin, followers, '
+                  'website, category (Bridal / Party / Academy), type (Direct / Aspirational / Emerging), '
+                  'instagram, facebook, youtube, linkedin, followers, '
                   'weeklyGrowthPct, engagementRate, adCampaigns, offers, '
                   'postingFrequency, seoScore, reviews, collaborations, '
                   'contentThemes, and yes/no flags: newCampaign, viralContent, '
@@ -614,6 +693,16 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
         if (headers[i].isEmpty) continue;
         map[headers[i]] = cells[i].toString().trim();
       }
+      // "type" holds either the Type (direct / aspirational / emerging) or, in older sheets, the category.
+      final type = map.remove('_type')?.toString() ?? '';
+      if (type.isNotEmpty) {
+        final t = type.toLowerCase();
+        if (kCompetitorTiers.contains(t)) {
+          map['tier'] ??= t;
+        } else {
+          map['category'] ??= type;
+        }
+      }
       if ((map['name'] ?? '').toString().isNotEmpty) rows.add(map);
     }
     return rows;
@@ -624,7 +713,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     'city': 'city', 'location': 'city',
     'region': 'region', 'zone': 'region',
     'website': 'website', 'site': 'website',
-    'category': 'category', 'type': 'category',
+    'category': 'category', 'type': '_type', 'tier': 'tier', 'competitortype': 'tier',
     'instagram': 'instagram', 'ig': 'instagram',
     'facebook': 'facebook', 'fb': 'facebook',
     'youtube': 'youtube', 'yt': 'youtube',
@@ -663,6 +752,11 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
     return '${d.day} ${m[d.month - 1]} ${d.year}';
+  }
+
+  static String _dayLabel(String day) {
+    final d = DateTime.tryParse(day);
+    return d == null ? day : _weekLabel(d);
   }
 
   static String _compact(double v) {

@@ -37,6 +37,9 @@ class AuthSession {
   /// True when this user is ALSO the Creative Director: the Creative Director dashboard and the right to approve and run creative
   /// work in Marketing (shoots, posts, gallery assets, creative tasks) on top of their own role. Set by management only.
   final bool creativeDirector;
+  /// True when the Creative Director has put this login on the reel review panel, or it has reviews of its own there (backend
+  /// services/reelReview.js isReelReviewer): the menu shows "Reels to review". Any department.
+  final bool reelReviewer;
 
   const AuthSession({
     required this.token,
@@ -59,6 +62,7 @@ class AuthSession {
     this.isDepartmentHead = false,
     this.artistHead = false,
     this.creativeDirector = false,
+    this.reelReviewer = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -83,6 +87,7 @@ class AuthSession {
       'isDepartmentHead': isDepartmentHead,
       'artistHead': artistHead,
       'creativeDirector': creativeDirector,
+      'reelReviewer': reelReviewer,
     },
   };
 
@@ -114,6 +119,7 @@ class AuthSession {
       isDepartmentHead: user['isDepartmentHead'] as bool? ?? false,
       artistHead: user['artistHead'] as bool? ?? false,
       creativeDirector: user['creativeDirector'] as bool? ?? false,
+      reelReviewer: user['reelReviewer'] as bool? ?? false,
     );
   }
 

@@ -264,7 +264,7 @@ _FakePortfolio _twoVideosAndOneToAdd() => _FakePortfolio()
       'team': [],
       'posts': [
         {'id': 'v1', 'title': 'Makeup Final Transition', 'contentType': 'video', 'mediaType': 'video', 'picture': 'https://res.cloudinary.com/test/dbx_v1.jpg', 'permalink': 'https://www.dropbox.com/scl/fi/a/IMG_0355.MOV?rlkey=k', 'publishedDay': _day(-2), 'source': 'dropbox', 'fileName': 'IMG_0355.MOV'},
-        {'id': 'v2', 'title': 'Reel', 'contentType': 'video', 'mediaType': 'video', 'picture': '', 'permalink': 'https://www.dropbox.com/scl/fi/b/IMG_0377.MOV?rlkey=k', 'publishedDay': _day(-2), 'source': 'dropbox', 'fileName': 'IMG_0377.MOV'},
+        {'id': 'v2', 'title': 'Reel', 'contentType': 'video', 'mediaType': 'video', 'picture': '', 'permalink': 'https://www.dropbox.com/scl/fi/b/IMG_0377.MOV?rlkey=k', 'publishedDay': _day(-2), 'source': 'dropbox', 'fileName': 'IMG_0377.MOV', 'myParts': ['hair', 'draping']},
       ],
     },
     {
@@ -389,6 +389,9 @@ void main() {
       }
       expect(find.descendant(of: find.byKey(const Key('portfolio_post_v1')), matching: find.byType(Image)), findsOneWidget, reason: 'the video\'s own picture');
       expect(find.descendant(of: find.byKey(const Key('portfolio_post_v2')), matching: find.byKey(const Key('feed_no_picture'))), findsOneWidget, reason: 'its picture is still being made: a plain tile');
+      // the part she did on it (her hair and draping); none set: no badge
+      expect(find.descendant(of: find.byKey(const Key('portfolio_post_v2')), matching: find.text('Hair + Saree draping')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('portfolio_post_v1')), matching: find.textContaining('Hair')), findsNothing);
       expect(find.text('Team N'), findsNothing, reason: 'no stand-in brand card');
       expect(find.byKey(const Key('portfolio_still_to_add')), findsNothing, reason: 'behind its pill, not under the grid');
       expect(tester.widget<ReelPill>(find.byKey(const Key('portfolio_still_to_add_pill'))).label, 'Still to add (1)');

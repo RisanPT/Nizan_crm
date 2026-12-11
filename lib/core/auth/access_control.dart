@@ -33,6 +33,9 @@ class Access {
   /// side of Marketing (Creative Portfolio, Socials), never campaigns, Meta or reports.
   final bool creativeDirector;
 
+  /// Mirrors [AuthSession.reelReviewer] — on the reel review panel (any department): "Reels to review".
+  final bool reelReviewer;
+
   /// The raw role key (e.g. 'finance_head'), for the few screens that belong
   /// to one specific role rather than to an [AppRole] group.
   final String roleKey;
@@ -42,6 +45,7 @@ class Access {
       this.isDepartmentHead = false,
       this.artistHead = false,
       this.creativeDirector = false,
+      this.reelReviewer = false,
       this.roleKey = ''});
 
   factory Access.of(AuthSession? session) {
@@ -56,6 +60,7 @@ class Access {
       isDepartmentHead: session?.isDepartmentHead ?? false,
       artistHead: session?.artistHead ?? false,
       creativeDirector: session?.creativeDirector ?? false,
+      reelReviewer: session?.reelReviewer ?? false,
       roleKey: session?.role.trim().toLowerCase() ?? '',
     );
   }
@@ -362,6 +367,24 @@ class Access {
   /// artistGalleryController mayManageGallery): ONLY the Creative Director and admin / management (the owner's rule, 2026-12-03).
   /// Marketing sees the gallery but does not add to it.
   bool get canManageArtistGallery => isFullAccess || creativeDirector;
+
+  /// Ready to post — the approved videos Marketing posts on Instagram, marking each posted (its link) or not posting (backend
+  /// readyToPostController mayPostWork): Marketing, the Creative Director, admin / management; never leadership (they post nothing).
+  bool get canPostArtistWork => (canManageArtistGallery || canSeeCreativeWork) && !isCeo;
+
+  /// Sets what an artist / assistant does on a work (Makeup / Hair / Saree draping — her portfolio is credited by part; backend
+  /// portfolioAccess.maySetSkills): the Creative Director, management, the Artist Head and HR.
+  bool get canSetArtistSkills => canManageArtistGallery || _isArtistHeadProper || isHrRole;
+
+  /// The reel review panel (backend controllers/reelReviewController.js). Who reviews — everyone, chosen departments and people, left
+  /// out, paused — is the Creative Director's (and management's) alone.
+  bool get canManageReviewPanel => canManageArtistGallery;
+
+  /// Sends reels (old ones too) to the panel, to random or hand-picked reviewers: the Creative Director, management, the Artist Head.
+  bool get canSendReelReviews => canManageArtistGallery || canReviewArtists;
+
+  /// The panel's results, with each reviewer's name: those who send, and leadership (read only).
+  bool get canSeePanelResults => canSendReelReviews || isCeo;
 
   /// The Artist Gallery (every artist's finished work): those who add to it, the reviewers (the Artist Head), Marketing (view only) and
   /// the CEO / Executive Director (view only — the user, 2026-12-04: "CEO needs show the portfolio"; backend isGalleryViewer).

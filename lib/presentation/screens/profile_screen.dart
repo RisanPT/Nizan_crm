@@ -7,6 +7,7 @@ import '../../core/theme/crm_theme.dart';
 import '../../core/models/employee.dart';
 import '../../core/auth/workspace.dart' show effectiveAccessProvider;
 import '../../features/portfolio/services/portfolio_service.dart' show portfolioMeProvider;
+import '../../features/portfolio/presentation/story_widgets.dart' show profilePhotoActions;
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -17,6 +18,9 @@ class ProfileScreen extends ConsumerWidget {
     final crm = context.crmColors;
     final session = ref.watch(authSessionProvider);
     final employeeAsync = ref.watch(currentEmployeeProvider);
+    // an artist changes her own photo here (kept in the company Dropbox); everyone else's is set by HR
+    final canChangePhoto = ref.watch(effectiveAccessProvider).canSeePortfolio;
+    void changePhoto() => profilePhotoActions(context, photo: employeeAsync.value?.profileImage ?? '');
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -31,8 +35,11 @@ class ProfileScreen extends ConsumerWidget {
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
                 children: [
-                  // Decorative Cover Banner
-                  Container(
+                  // Decorative Cover Banner — with room under it for the photo that hangs below it (inside the Stack, so a tap on
+                  // the photo or its 📷 reaches them)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 55),
+                    child: Container(
                     height: 170,
                     width: double.infinity,
                     decoration: BoxDecoration(
@@ -83,13 +90,17 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  ),
                   // Avatar with status badge
                   Positioned(
-                    bottom: -55,
+                    bottom: 0,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Container(
+                        GestureDetector(
+                          key: const Key('profile_photo'),
+                          onTap: canChangePhoto ? changePhoto : null,
+                          child: Container(
                           padding: const EdgeInsets.all(4),
                           decoration: const BoxDecoration(
                             color: Colors.white,
@@ -119,6 +130,8 @@ class ProfileScreen extends ConsumerWidget {
                                   radius: 50,
                                   backgroundColor: crm.secondary.withValues(alpha: 0.5),
                                   backgroundImage: imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
+                                  // a photo that cannot be fetched shows the plain circle — never an error
+                                  onBackgroundImageError: imageUrl.isNotEmpty ? (_, _) {} : null,
                                   child: imageUrl.isEmpty
                                       ? Text(
                                           initial,
@@ -151,6 +164,29 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        ),
+                        if (canChangePhoto)
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: Tooltip(
+                              message: 'Change profile photo',
+                              child: Material(
+                                color: crm.primary,
+                                shape: const CircleBorder(side: BorderSide(color: Colors.white, width: 3)),
+                                child: InkWell(
+                                  key: const Key('profile_change_photo'),
+                                  customBorder: const CircleBorder(),
+                                  onTap: changePhoto,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(8),
+                                    child: Icon(Icons.photo_camera_rounded, size: 18, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
                         // Online / Active Badge
                         Positioned(
                           bottom: 4,
@@ -177,7 +213,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              68.h,
+              13.h,
 
               // Name & Email Title
               employeeAsync.when(

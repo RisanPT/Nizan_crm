@@ -1,5 +1,6 @@
-// The CEO's sales dashboard → "Download Excel": what both tabs show, with the filters and the dates they were for, as one workbook
-// (Overview, Reports, Filters). Built here, in the app, from the figures the screen already has — the server sends nothing new.
+// The CEO's sales dashboard → "Download Excel": what the three tabs show, with the filters and the dates they were for, as one
+// workbook (Overview, Lead Analytics, Revenue Analytics, Filters). Built here, in the app, from the figures the screen already has —
+// the server sends nothing new.
 // No client's name or phone is in it: the waiting list is place, event, source and who has it, as on the screen.
 import 'package:excel/excel.dart';
 
@@ -24,21 +25,79 @@ void _head(Sheet s, List<String> titles) {
   }
 }
 
+/// What the Overview's columns are: day, week or month.
+String _bucketName(List<SummaryBucket> b) {
+  if (b.isEmpty) return 'week';
+  if (b.first.from.isNotEmpty && b.first.from == b.first.to) return 'day';
+  return b.first.key.length == 7 ? 'month' : 'week';
+}
+
 String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// The file name: "ceo-sales-2026-12-04.xlsx".
 String ceoSalesFileName(DateTime at) => 'ceo-sales-${_day(at)}.xlsx';
 
-/// The workbook: an "Overview" sheet ([o]), a "Reports" sheet ([r]), and a "Filters" sheet saying what narrowed them ([filter]) and
-/// when it was taken ([at]). → the .xlsx bytes.
-List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r, required SalesFilter filter, required DateTime at}) {
+/// The workbook: an "Overview" sheet ([s], the mockup's figures), a "Lead Analytics" sheet ([o] and [r]'s sources and lead times), a
+/// "Revenue Analytics" sheet ([o]'s sales, [r]'s regions, event days and team), and a "Filters" sheet saying what narrowed them
+/// ([filter]) and when it was taken ([at]). → the .xlsx bytes.
+List<int> ceoSalesXlsx({
+  required CeoSalesSummary s,
+  required CeoSalesOverview o,
+  required CeoSalesReports r,
+  required SalesFilter filter,
+  required DateTime at,
+}) {
   final book = Excel.createExcel();
   final first = book.getDefaultSheet() ?? 'Sheet1';
   book.rename(first, 'Overview');
   book.setDefaultSheet('Overview');
 
-  // ── Overview ──
-  final ov = book['Overview'];
+  // ── Overview (the mockup) ──
+  final sm = book['Overview'];
+  final summaryPeriod = '${s.periodFrom} to ${s.periodTo}';
+  _title(sm, 'Overview · $summaryPeriod, against ${s.prevLabel} (${s.prevFrom} to ${s.prevTo})');
+  _head(sm, ['Figure', 'Value', 'Before', 'Change %']);
+  void figure(String label, num now, num before) {
+    final c = changePct(now, before);
+    sm.appendRow([_t(label), _n(now), _n(before), c == null ? _t('—') : _n(c)]);
+  }
+
+  figure('Leads today (against yesterday)', s.leadsToday, s.leadsYesterday);
+  figure('Leads', s.leads, s.leadsPrev);
+  figure('Conversions (leads of these dates booked)', s.conversions, s.conversionsPrev);
+  figure('Conversion rate %', s.conversionPct, s.conversionPctPrev);
+  figure('Revenue (₹, bookings made)', s.revenue, s.revenuePrev);
+  figure('Revenue today (₹, against yesterday)', s.revToday, s.revYesterday);
+  figure('Revenue this week (₹, against the same days last week)', s.revWeek, s.revWeekBefore);
+  figure('Revenue this month (₹, against the same days last month)', s.revMonth, s.revMonthBefore);
+  final t = s.target;
+  if (t != null) {
+    sm.appendRow([_t('${t.monthLabel} target (₹)'), _n(t.amount), _t('${t.achievedPct}% sold'), _t('${t.expectedPct}% of the month gone')]);
+  }
+
+  _title(sm, 'By ${_bucketName(s.buckets)}');
+  _head(sm, ['', 'From', 'To', 'Leads', 'Conversions', 'Conversion %', 'Revenue (₹)']);
+  for (final b in s.buckets.where((b) => !b.future)) {
+    sm.appendRow([_t(b.label), _t(b.from), _t(b.to), _n(b.leads), _n(b.conversions), _n(b.conversionPct), _n(b.revenue)]);
+  }
+
+  _title(sm, 'Lead sources');
+  _head(sm, ['Source', 'Leads', '%']);
+  for (final x in s.sources) {
+    sm.appendRow([_t(x.label), _n(x.count), _n(x.pct)]);
+  }
+
+  _title(sm, 'Insights');
+  for (final i in s.insights) {
+    sm.appendRow([_t(i.text)]);
+  }
+  sm.setColumnWidth(0, 56);
+  for (var c = 1; c < 7; c++) {
+    sm.setColumnWidth(c, 16);
+  }
+
+  // ── Lead Analytics ──
+  final ov = book['Lead Analytics'];
   _title(ov, 'Today (${o.today})');
   _head(ov, ['Figure', 'Value', 'Compared with']);
   ov.appendRow([_t('New leads today'), _n(o.newToday), _t('${o.newYesterday} yesterday')]);
@@ -55,12 +114,6 @@ List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r,
   ov.appendRow([_t('Open alerts'), _n(o.alertsTotal), _t('${o.overdueFollowUps} follow-ups late · ${o.lostApprovals} lost to approve')]);
 
   final period = '${o.periodLabel} (${o.periodFrom} to ${o.periodTo})';
-  _title(ov, 'Sales · $period, against ${o.prevLabel} (${o.prevFrom} to ${o.prevTo})');
-  _head(ov, ['', 'Period', 'Before']);
-  ov.appendRow([_t('Bookings made'), _n(o.week.bookings), _n(o.lastWeek.bookings)]);
-  ov.appendRow([_t('Order value (₹)'), _n(o.week.value), _n(o.lastWeek.value)]);
-  ov.appendRow([_t('Advance taken (₹)'), _n(o.week.advance), _n(o.lastWeek.advance)]);
-
   _title(ov, 'Leads by place · $period');
   _head(ov, ['Place', 'Leads']);
   for (final p in o.byPlace) {
@@ -69,8 +122,8 @@ List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r,
 
   _title(ov, 'Funnel · $period');
   _head(ov, ['Stage', 'Leads']);
-  for (final s in o.funnel.stages) {
-    ov.appendRow([_t(s.label), _n(s.count)]);
+  for (final st in o.funnel.stages) {
+    ov.appendRow([_t(st.label), _n(st.count)]);
   }
   ov.appendRow([_t('Lost'), _n(o.funnel.lost)]);
 
@@ -88,14 +141,34 @@ List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r,
       _t(w.late ? 'Yes' : ''),
     ]);
   }
+
+  _title(ov, 'Leads by source');
+  _head(ov, ['Source', 'Leads']);
+  for (final x in r.bySource) {
+    ov.appendRow([_t(x.name), _n(x.count)]);
+  }
+
+  _title(ov, 'Days from lead to event');
+  _head(ov, ['Days', 'Leads']);
+  for (final b in r.leadTime) {
+    ov.appendRow([_t(b.name), _n(b.count)]);
+  }
+  if (r.undated > 0) ov.appendRow([_t('No event date given'), _n(r.undated)]);
+
   ov.setColumnWidth(0, 44);
   for (var c = 1; c < 8; c++) {
     ov.setColumnWidth(c, 18);
   }
 
-  // ── Reports ──
-  final rp = book['Reports'];
-  _title(rp, 'Reports · ${r.from} to ${r.to}');
+  // ── Revenue Analytics ──
+  final rp = book['Revenue Analytics'];
+  _title(rp, 'Sales · $period, against ${o.prevLabel} (${o.prevFrom} to ${o.prevTo})');
+  _head(rp, ['', 'Period', 'Before']);
+  rp.appendRow([_t('Bookings made'), _n(o.week.bookings), _n(o.lastWeek.bookings)]);
+  rp.appendRow([_t('Order value (₹)'), _n(o.week.value), _n(o.lastWeek.value)]);
+  rp.appendRow([_t('Advance taken (₹)'), _n(o.week.advance), _n(o.lastWeek.advance)]);
+
+  _title(rp, 'Leads and sales · ${r.from} to ${r.to}');
   _head(rp, ['Leads', 'Booked', 'Lost', 'Sales', 'Order value (₹)', 'Advance (₹)']);
   rp.appendRow([_n(r.leads), _n(r.booked), _n(r.lost), _n(r.sales.bookings), _n(r.sales.value), _n(r.sales.advance)]);
 
@@ -105,32 +178,19 @@ List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r,
     rp.appendRow([_t('${m.label} ${m.year}'), _n(m.count)]);
   }
 
-  _title(rp, 'Sales team (leads assigned in these dates)');
+  _title(rp, 'Sales team (leads assigned in the period)');
   _head(rp, ['Salesperson', 'Leads', 'Contacted', 'Qualified', 'Booked', 'Conversion %', 'Median first reply (working min)']);
-  for (final t in r.team) {
+  for (final m in r.team) {
     rp.appendRow([
-      _t(t.name),
-      _n(t.leads),
-      _n(t.contacted),
-      _n(t.qualified),
-      _n(t.booked),
-      _n(t.conversionPct),
-      t.medianReplyMinutes == null ? _t('—') : _n(t.medianReplyMinutes!),
+      _t(m.name),
+      _n(m.leads),
+      _n(m.contacted),
+      _n(m.qualified),
+      _n(m.booked),
+      _n(m.conversionPct),
+      m.medianReplyMinutes == null ? _t('—') : _n(m.medianReplyMinutes!),
     ]);
   }
-
-  _title(rp, 'Leads by source');
-  _head(rp, ['Source', 'Leads']);
-  for (final s in r.bySource) {
-    rp.appendRow([_t(s.name), _n(s.count)]);
-  }
-
-  _title(rp, 'Days from lead to event');
-  _head(rp, ['Days', 'Leads']);
-  for (final b in r.leadTime) {
-    rp.appendRow([_t(b.name), _n(b.count)]);
-  }
-  if (r.undated > 0) rp.appendRow([_t('No event date given'), _n(r.undated)]);
 
   _title(rp, 'Sales by region');
   _head(rp, ['Region', 'Sales', 'Order value (₹)']);
@@ -146,8 +206,7 @@ List<int> ceoSalesXlsx({required CeoSalesOverview o, required CeoSalesReports r,
   final f = book['Filters'];
   final words = filter.inWords();
   f.appendRow([_t('Taken'), _t('${_day(at)} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}')]);
-  f.appendRow([_t('Overview'), _t(period)]);
-  f.appendRow([_t('Reports'), _t('${r.from} to ${r.to}')]);
+  f.appendRow([_t('Period'), _t(period)]);
   f.appendRow([_t('Filters'), _t(words.isEmpty ? 'None — company-wide' : words.first)]);
   for (final x in words.skip(1)) {
     f.appendRow([_t(''), _t(x)]);

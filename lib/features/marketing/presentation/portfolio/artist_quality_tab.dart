@@ -9,6 +9,7 @@ import 'package:nizan_crm/features/marketing/presentation/media/asset_viewer.dar
 import 'package:nizan_crm/features/marketing/presentation/portfolio/work_review_widgets.dart';
 import 'package:nizan_crm/features/marketing/presentation/socials/socials_widgets.dart' show AssetThumb;
 import 'package:nizan_crm/features/marketing/services/portfolio_service.dart';
+import 'package:nizan_crm/features/portfolio/data/video_scorecard.dart';
 
 /// The periods Artist Quality looks over (days back from today): a week of works says little about an artist.
 const kQualityPeriods = [(30, 'Last 30 days'), (90, 'Last 90 days'), (182, 'Last 6 months'), (365, 'Last 12 months')];
@@ -125,7 +126,56 @@ class _ArtistQualityTabState extends ConsumerState<ArtistQualityTab> {
             for (final a in rows) _ArtistRow(row: a, onTap: () => showArtistQuality(context, artistKey: a.key, name: a.name, from: period.from, to: period.to)),
         ]),
       ),
+      const SizedBox(height: 12),
+      // each artist's videos to the Creative Director: approved the first time, versions, days to hand in (backend videoScorecard)
+      MktCard(
+        key: const Key('quality_videos'),
+        title: 'Videos to the Creative Director',
+        subtitle: 'Approved the first time, versions it took, days from the work to handing it in — for works in these days. Every artist on a video gets it.',
+        icon: Icons.video_library_outlined,
+        child: r.videos.isEmpty
+            ? const MktEmpty('No artist sent a video for works in these days.', icon: Icons.video_library_outlined, height: 120)
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final v in r.videos) VideoScoreRow(score: v)]),
+      ),
     ]);
+  }
+}
+
+/// One artist's videos to the Creative Director: the share approved the first time (coloured), versions, days to hand in, what is open.
+class VideoScoreRow extends StatelessWidget {
+  const VideoScoreRow({super.key, required this.score});
+  final VideoScore score;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = score;
+    final tone = switch (v.band) { 'good' => Mkt.good, 'fair' => Mkt.warn, 'low' => Mkt.bad, _ => Mkt.inkSoft };
+    return Container(
+      key: Key('quality_video_${v.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Mkt.border))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        MktAvatar(v.name, size: 34),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(13.5, weight: FontWeight.w800))),
+              const SizedBox(width: 8),
+              if (v.firstTimePct != null) MktChip('${v.firstTimePct}% first time', key: Key('quality_video_pct_${v.id}'), color: tone, solid: true),
+            ]),
+            const SizedBox(height: 2),
+            Text(v.countsText, style: mktText(11.5, color: Mkt.inkSoft)),
+            const SizedBox(height: 5),
+            Wrap(spacing: 5, runSpacing: 5, children: [
+              MktChip(v.firstTimeText, color: tone),
+              if (v.versionsText.isNotEmpty) MktChip(v.versionsText, key: Key('quality_video_versions_${v.id}'), color: Mkt.primary),
+              if (v.handInText.isNotEmpty) MktChip(v.handInText, key: Key('quality_video_handin_${v.id}'), color: (v.avgHandInDays ?? 0) > 7 ? Mkt.bad : Mkt.inkSoft),
+            ]),
+          ]),
+        ),
+      ]),
+    );
   }
 }
 
@@ -170,8 +220,8 @@ class _ArtistRow extends StatelessWidget {
                 if (a.weakest != null) MktChip('Weakest: ${a.weakest!.label} ${ratingText(a.weakest!.value)}★', key: Key('quality_weakest_${a.key}'), color: Mkt.warn),
                 if (a.great > 0) MktChip('${a.great} rated 4.5+', color: Mkt.good),
                 if (a.lastIssueDay.isNotEmpty) MktChip('Last issue ${workDayText(a.lastIssueDay, pattern: 'd MMM')}', color: Mkt.inkSoft),
-                // the team's own reviews of her (the artists' portfolio): the Artist Head's and her colleagues'
-                for (final (k, label) in const [('head', 'Head'), ('peer', 'Peers')])
+                // the team's own reviews of her (the artists' portfolio): the Artist Head's, her colleagues' and the review panel's
+                for (final (k, label) in const [('head', 'Head'), ('peer', 'Peers'), ('panel', 'Panel')])
                   if ((a.teamReviews[k]?.count ?? 0) > 0 && a.teamReviews[k]!.avg != null)
                     MktChip('$label ★ ${ratingText(a.teamReviews[k]!.avg!)}', key: Key('quality_team_${k}_${a.key}'), color: Mkt.primary),
               ]),

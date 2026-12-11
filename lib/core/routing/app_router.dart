@@ -82,8 +82,13 @@ import '../../features/marketing/presentation/socials/socials_screen.dart';
 import '../../features/marketing/presentation/portfolio/portfolio_screen.dart';
 import '../../features/marketing/presentation/creative/creative_director_screen.dart';
 import '../../features/portfolio/presentation/portfolio_screen.dart' show ArtistPortfolioScreen;
+import '../../features/portfolio/presentation/reels_home_screen.dart' show ReelsHomeScreen;
 import '../../features/portfolio/presentation/artist_gallery_screen.dart';
 import '../../features/portfolio/presentation/head_reviews_screen.dart';
+import '../../features/portfolio/presentation/reel_reviews_screen.dart';
+import '../../features/portfolio/presentation/submissions_screen.dart';
+import '../../features/portfolio/presentation/ready_to_post_screen.dart';
+import '../../features/portfolio/presentation/review_panel_screen.dart';
 import '../../features/marketing/presentation/leadreport/lead_report_screen.dart';
 import '../../features/marketing/presentation/campaignhub/campaign_hub_screen.dart';
 import '../../features/marketing/presentation/metaleads/meta_screen.dart';
@@ -414,6 +419,7 @@ const _ceoScreens = [
   '/marketing/insights',
   '/marketing/creative', // the Creative Director dashboard (read-only for leadership)
   '/artist-gallery', // every artist's finished work — to watch, not to add to (the user, 2026-12-04: "CEO needs show the portfolio")
+  '/review-panel', // the reel review panel's results, to read (who reviews is the Creative Director's)
   '/hr/analytics',
   '/hr/evaluation',
   '/hr/department-scoring',
@@ -442,17 +448,28 @@ bool isRouteAllowed(String path, Access access,
   if (!kShowHrPreviewScreens && (path == '/hr/department-scoring' || path == '/hr/policies')) return false;
   // Internal staff mail: every signed-in login (the server shows each person only their own mailbox).
   if (path == '/mail' || path.startsWith('/mail/')) return true;
+  // Reels to review: anyone the Creative Director puts on the review panel, of any department — open to every login (the server gives
+  // each only the reels given to them), so the notice's link works before the menu knows they are on the panel
+  if (path == '/reel-reviews') return true;
   // …plus the Calendar when their role has been given it (read-only there: no new booking, no edit — calendar_screen.dart).
   if (access.isCeo) return _ceoMayOpen(path) || (path.startsWith('/calendar') && access.canSeeCalendar);
   // the head's reviews: the Artist Head, and also the Creative Director and management (before the Artist Head's own rule)
   if (path == '/artist-head/reviews') return access.canReviewArtists;
   // the Artist Gallery: Marketing, the Creative Director, the Artist Head, management (only the CD and admin / management add to it)
   if (path == '/artist-gallery') return access.canSeeArtistGallery;
+  // the review panel: who reviews (the Creative Director), sending (and the Artist Head), the results
+  if (path == '/review-panel') return access.canSeePanelResults;
   if (path.startsWith('/artist-head')) {
     return access.canSeeArtistHead;
   }
+  // the videos artists sent the Creative Director (approve / send back): the CD and admin / management (before the artists' own rule)
+  if (path == '/portfolio-submissions') return access.canManageArtistGallery;
+  // the approved videos Marketing posts on Instagram (posted with its link / not posting): Marketing, the CD, admin / management
+  if (path == '/ready-to-post') return access.canPostArtistWork;
   // the artists' portfolio — only the artists (and assistants) themselves
   if (path.startsWith('/portfolio')) return access.canSeePortfolio;
+  // Reels — the artist's first screen (every artist's videos, the last uploaded first)
+  if (path == '/reels') return access.canSeePortfolio;
   if (path.startsWith('/ceo')) return access.canSeeCeoHome;
   // The CRM team's work: the dashboard, a member's figures and the month-end review are the CRM Head's (and management's); a member's
   // own work, the cases and the call list are the whole team's. (The server decides what each sees inside — backend crmController.js.)
@@ -683,6 +700,9 @@ String landingRouteFor(Access access,
   // The CEO / Executive Director always land on Home (the Dashboard | Sales tabs) — never on another screen their role was given,
   // such as the Calendar, which comes earlier in the list below (the user, 2026-12-04).
   if (access.isCeo) return '/ceo';
+  // An artist (an assistant, the Creative Director — the artist role) opens on Reels: every artist's videos full screen, the last
+  // uploaded first; its ☰ opens the whole app (the user, 2026-12-09). With nothing to play it goes on to Home (reels_home_screen.dart).
+  if (access.canSeePortfolio) return '/reels';
   final configured = access.homeRoute;
   if (configured.isNotEmpty &&
       isRouteAllowed(configured, access,
@@ -1111,6 +1131,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'My Portfolio';
           } else if (state.uri.path == '/artist-gallery') {
             title = 'Artist Gallery';
+          } else if (state.uri.path == '/reel-reviews') {
+            title = 'Reels to review';
+          } else if (state.uri.path == '/portfolio-submissions') {
+            title = 'Videos from artists';
+          } else if (state.uri.path == '/ready-to-post') {
+            title = 'Ready to post';
+          } else if (state.uri.path == '/review-panel') {
+            title = 'Review panel';
           } else if (state.uri.path == '/finance') {
             title = 'Artist Finance';
           } else if (state.uri.path == '/works') {
@@ -1168,6 +1196,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               }
             },
             child: HelpAssistantOverlay(
+                // nothing over the artist's Reels but the video and its ☰
+                hidden: state.uri.path == '/reels',
                 child: MainLayout(title: title, child: child)),
           );
         },
@@ -1205,6 +1235,30 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/artist-gallery',
             builder: (context, state) => const ArtistGalleryScreen(),
+          ),
+          // the reel review panel: the reels given to the signed-in reviewer (any department), and who reviews / the results
+          GoRoute(
+            path: '/reel-reviews',
+            builder: (context, state) => const ReelReviewsScreen(),
+          ),
+          GoRoute(
+            path: '/review-panel',
+            builder: (context, state) => const ReviewPanelScreen(),
+          ),
+          // the videos artists sent the Creative Director: approve into Reels, or send back (locked for the artist, with why)
+          GoRoute(
+            path: '/portfolio-submissions',
+            builder: (context, state) => const SubmissionsScreen(),
+          ),
+          // the approved videos Marketing posts on Instagram, with the credits, the bride's OK and a draft caption
+          GoRoute(
+            path: '/ready-to-post',
+            builder: (context, state) => const ReadyToPostScreen(),
+          ),
+          // the artist login's first screen: Reels (its ☰ opens the whole app's menu)
+          GoRoute(
+            path: '/reels',
+            builder: (context, state) => const ReelsHomeScreen(),
           ),
           // the artist's portfolio: All · My Works · Other Artists · Reviews (?tab=works|others|reviews)
           GoRoute(
@@ -1669,8 +1723,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             path: '/marketing/eod',
             // ?tab= picks the tab (the sidebar's "Setup" link); a new tab from a link starts the screen afresh on it
             builder: (context, state) {
-              final tab = state.uri.queryParameters['tab'] ?? '';
-              return MarketingEodScreen(key: ValueKey('eod-$tab'), initialTab: tab);
+              final q = state.uri.queryParameters;
+              final tab = q['tab'] ?? '';
+              return MarketingEodScreen(key: ValueKey('eod-$tab-${q['date']}-${q['member']}'), initialTab: tab, initialDate: q['date'], initialMemberId: q['member']);
             },
           ),
           GoRoute(

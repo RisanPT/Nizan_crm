@@ -1,6 +1,13 @@
 // The artists' portfolio (backend /api/artist-portfolio — controllers/artistPortfolioController.js). Every rule is the server's; this
 // file only reads what it sends.
 
+import 'package:nizan_crm/features/portfolio/data/post_consent.dart';
+import 'package:nizan_crm/features/portfolio/data/submission_models.dart';
+
+export 'package:nizan_crm/features/portfolio/data/post_consent.dart';
+export 'package:nizan_crm/features/portfolio/data/submission_models.dart';
+export 'package:nizan_crm/features/portfolio/data/ready_to_post.dart';
+
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 double? _dN(dynamic v) => (v as num?)?.toDouble();
 String _s(dynamic v) => v?.toString() ?? '';
@@ -9,6 +16,45 @@ bool _b(dynamic v) => v == true;
 Map<String, dynamic> _m(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
 List<Map<String, dynamic>> _l(dynamic v) => ((v as List?) ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 List<String> _ls(dynamic v) => ((v as List?) ?? const []).map(_s).toList();
+
+/// The parts of a finished look (backend utils/workParts.js): each photo / video is credited part by part — the makeup artist, the one
+/// who did the hair, the one who draped the saree — so each artist's and assistant's portfolio is her own part.
+const kParts = <(String, String)>[('makeup', 'Makeup'), ('hair', 'Hair'), ('draping', 'Saree draping')];
+
+/// 'hair' → 'Hair' ('' = part not set).
+String partLabel(String part) => kParts.firstWhere((p) => p.$1 == part, orElse: () => (part, part.isEmpty ? 'Part not set' : part)).$2;
+
+/// Who did one part of a work ([part] '' = on it, part not set).
+typedef Credit = ({String id, String name, String part});
+
+List<Credit> _credits(dynamic v) => [for (final c in _l(v)) (id: _s(c['id'] ?? c['employeeId']), name: _s(c['name']), part: _s(c['part']))];
+
+/// "Makeup · Nihala  ·  Hair · Sana" — each part with who did it, in the parts' order; people with no part set last, by name.
+String creditLine(List<Credit> credits) {
+  if (credits.isEmpty) return '';
+  final out = <String>[];
+  for (final (key, label) in kParts) {
+    final who = [for (final c in credits) if (c.part == key && c.name.isNotEmpty) c.name];
+    if (who.isNotEmpty) out.add('$label · ${who.join(' & ')}');
+  }
+  final named = {for (final c in credits) if (c.part.isNotEmpty) c.name};
+  final rest = [for (final c in credits) if (c.part.isEmpty && c.name.isNotEmpty && !named.contains(c.name)) c.name];
+  if (rest.isNotEmpty) out.add(rest.join(', '));
+  return out.join('   ');
+}
+
+/// The first name [creditLine] shows (makeup before hair before draping, then anyone with no part): '' when nobody is named.
+String leadCredit(List<Credit> credits) {
+  for (final (key, _) in kParts) {
+    for (final c in credits) {
+      if (c.part == key && c.name.isNotEmpty) return c.name;
+    }
+  }
+  for (final c in credits) {
+    if (c.name.isNotEmpty) return c.name;
+  }
+  return '';
+}
 
 /// The areas an artist's work is rated on (backend utils/workReviewRules.js RATING_AREAS).
 const kRatingAreas = <(String, String)>[
@@ -67,7 +113,19 @@ class ClientReviewView {
 
 /// One of her posts (the finished work).
 class MyPost {
-  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = '', this.source = 'instagram', this.fileName = '', this.rejected = false, this.rejection});
+  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = '', this.source = 'instagram', this.fileName = '', this.rejected = false, this.rejection, this.myParts = const [], this.review, this.workDay = '', this.bookingId = ''});
+
+  /// A video she sent the Creative Director: waiting for the decision, or SENT BACK to her (locked, with why) — null for one in the
+  /// gallery.
+  final SubmissionReview? review;
+  bool get sentBack => review?.returned ?? false;
+  bool get waitingForCd => review?.waiting ?? false;
+
+  /// A Dropbox work's own day, and its work.
+  final String workDay, bookingId;
+
+  /// The part(s) she did on it ('makeup', 'hair', 'draping'); empty = her part is not set.
+  final List<String> myParts;
 
   /// Kept OUT of the gallery as Rejected — for training: only she (and the heads) see it, with why ([rejection]).
   final bool rejected;
@@ -101,6 +159,10 @@ class MyPost {
         fileName: _s(j['fileName']),
         rejected: _b(j['rejected']),
         rejection: ItemRejection.maybe(j['rejection']),
+        myParts: _ls(j['myParts']),
+        review: SubmissionReview.maybe(j['review']),
+        workDay: _s(j['workDay']),
+        bookingId: _s(j['bookingId']),
       );
 }
 
@@ -251,8 +313,11 @@ class PortfolioWork {
 }
 
 class PortfolioMe {
-  const PortfolioMe({required this.employeeId, this.name = '', this.photo = '', this.instagram = '', this.artistRole = '', this.works = const [], this.month = '', this.today = '', this.dropbox = false, this.totalWorks = 0, this.totalPosts = 0, this.clientReviews = 0, this.avgClientScore});
+  const PortfolioMe({required this.employeeId, this.name = '', this.photo = '', this.instagram = '', this.artistRole = '', this.works = const [], this.month = '', this.today = '', this.dropbox = false, this.totalWorks = 0, this.totalPosts = 0, this.clientReviews = 0, this.avgClientScore, this.skills = const []});
   final String employeeId, name, photo, instagram, artistRole, month, today;
+
+  /// What she does on a work ('makeup', 'hair', 'draping') — set by HR or the Creative Director.
+  final List<String> skills;
   final List<PortfolioWork> works;
   final bool dropbox;
   final int totalWorks, totalPosts, clientReviews;
@@ -265,6 +330,7 @@ class PortfolioMe {
       photo: _s(j['photo']),
       instagram: _s(j['instagram']),
       artistRole: _s(j['artistRole']),
+      skills: _ls(j['skills']),
       month: _s(j['month']),
       today: _s(j['today']),
       dropbox: _b(j['dropbox']),
@@ -279,8 +345,28 @@ class PortfolioMe {
 
 /// A colleague's post (never the client).
 class OthersPost {
-  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection});
+  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection, this.mine = false, this.credits = const [], this.locked = false, this.sentBack, this.version = 1, this.consent, this.instagram = ''});
   final String id, contentType, mediaType, picture, permalink, publishedDay;
+
+  /// A Dropbox work, for those who may take it out of the app only: may we post it — the bride's answer (null = not sent to this viewer).
+  final PostConsent? consent;
+
+  /// A Dropbox video Marketing posted on Instagram: the post's public link (backend utils/readyToPost.js) — '' when not posted.
+  final String instagram;
+
+  /// Reels only, hers only: a video the Creative Director SENT BACK to her — shown locked and blurred, with why ([sentBack]), never
+  /// played by itself.
+  final bool locked;
+  final SendBack? sentBack;
+
+  /// Which file of it this is (1 = the first; a new one after a send-back is 2…).
+  final int version;
+
+  /// Who did which part (see [creditLine]).
+  final List<Credit> credits;
+
+  /// Reels only: the viewer is one of its artists (her own work).
+  final bool mine;
 
   /// A photo / video kept out of the gallery for training (the Training list): why.
   final ItemRejection? rejection;
@@ -324,9 +410,22 @@ class OthersPost {
         title: _s(j['title']),
         workDay: _s(j['workDay']),
         client: _s(j['client']),
+        mine: j['mine'] == true,
         rejected: _b(j['rejected']),
         rejection: ItemRejection.maybe(j['rejection']),
+        credits: _creditsOf(j),
+        locked: j['locked'] == true,
+        sentBack: SendBack.maybe(j['sentBack']),
+        version: _i(j['version']) < 1 ? 1 : _i(j['version']),
+        consent: PostConsent.maybe(j['consent']),
+        instagram: _s(j['instagram']),
       );
+}
+
+/// A post's credits with names: as sent, else (an item from the Training list / an outcome change: ids only) named from its artists.
+List<Credit> _creditsOf(Map<String, dynamic> j) {
+  final names = {for (final a in _l(j['artists'])) _s(a['id']): _s(a['name'])};
+  return [for (final c in _credits(j['credits'])) (id: c.id, name: c.name.isNotEmpty ? c.name : names[c.id] ?? '', part: c.part)];
 }
 
 class OthersPage {
@@ -337,12 +436,24 @@ class OthersPage {
   factory OthersPage.fromJson(Map<String, dynamic> j) => OthersPage(page: _i(j['page']), pageSize: _i(j['pageSize']), total: _i(j['total']), posts: [for (final p in _l(j['posts'])) OthersPost.fromJson(p)]);
 }
 
+/// A page of Reels (GET /artist-portfolio/reels): every artist's finished videos, the last uploaded first — as Other Artists shows them
+/// (never the bride, the work or a file's own name); [OthersPost.mine] marks hers.
+class ReelsPage {
+  const ReelsPage({this.page = 1, this.hasMore = false, this.posts = const []});
+  final int page;
+  final bool hasMore;
+  final List<OthersPost> posts;
+  factory ReelsPage.fromJson(Map<String, dynamic> j) =>
+      ReelsPage(page: _i(j['page']), hasMore: j['hasMore'] == true, posts: [for (final p in _l(j['posts'])) OthersPost.fromJson(p)]);
+}
+
 class PortfolioArtist {
-  const PortfolioArtist({required this.id, required this.name, this.photo = '', this.instagram = '', this.artistRole = '', this.posts = 0});
+  const PortfolioArtist({required this.id, required this.name, this.photo = '', this.instagram = '', this.artistRole = '', this.posts = 0, this.skills = const []});
   final String id, name, photo, instagram, artistRole;
   final int posts;
-  factory PortfolioArtist.fromJson(Map<String, dynamic> j) =>
-      PortfolioArtist(id: _s(j['id']), name: _s(j['name']), photo: _s(j['photo']), instagram: _s(j['instagram']), artistRole: _s(j['artistRole']), posts: _i(j['posts']));
+  final List<String> skills;
+  factory PortfolioArtist.fromJson(Map<String, dynamic> j) => PortfolioArtist(
+      id: _s(j['id']), name: _s(j['name']), photo: _s(j['photo']), instagram: _s(j['instagram']), artistRole: _s(j['artistRole']), posts: _i(j['posts']), skills: _ls(j['skills']));
 }
 
 class RawFile {
@@ -390,11 +501,15 @@ Map<String, double?> _avgs(dynamic v) => _m(v).map((k, val) => MapEntry(k, _dN(v
 
 /// Her Reviews tab (or, for the Artist Head, one artist's reviews — with the peers' too).
 class ArtistReviews {
-  const ArtistReviews({this.client = const [], this.head = const [], this.peer = const [], this.clientAverage, this.headAverages = const {}, this.peerAverages = const {}, this.artistName = ''});
+  const ArtistReviews({this.client = const [], this.head = const [], this.peer = const [], this.panel = const [], this.clientAverage, this.headAverages = const {}, this.peerAverages = const {}, this.panelAverage, this.artistName = ''});
   final List<ClientReviewRow> client;
   final List<WorkReviewEntry> head, peer;
+
+  /// The review panel's — people of every department the Creative Director chose, rating her reels blind (each with their name).
+  final List<PanelReviewEntry> panel;
   final double? clientAverage;
   final Map<String, double?> headAverages, peerAverages;
+  final double? panelAverage;
   final String artistName;
   factory ArtistReviews.fromJson(Map<String, dynamic> j) {
     final a = _m(j['averages']);
@@ -402,12 +517,39 @@ class ArtistReviews {
       client: [for (final c in _l(j['client'])) ClientReviewRow.fromJson(c)],
       head: [for (final r in _l(j['head'])) WorkReviewEntry.fromJson(r)],
       peer: [for (final r in _l(j['peer'])) WorkReviewEntry.fromJson(r)],
+      panel: [for (final r in _l(j['panel'])) PanelReviewEntry.fromJson(r)],
       clientAverage: _dN(a['client']),
       headAverages: _avgs(a['head']),
       peerAverages: _avgs(a['peer']),
+      panelAverage: _dN(a['panel']),
       artistName: _s(_m(j['artist'])['name']),
     );
   }
+}
+
+/// One review of one of her reels by the review panel: who (their full name and department), her own stars (her part's, else the
+/// overall), the stars of each part she did, the comment.
+class PanelReviewEntry {
+  const PanelReviewEntry({required this.id, this.itemId = '', this.picture = '', this.title = '', this.day = '', this.reviewerName = '', this.reviewerDept = '', this.overall = 0, this.stars, this.parts = const [], this.comment = '', this.at});
+  final String id, itemId, picture, title, day, reviewerName, reviewerDept, comment;
+  final int overall;
+  final double? stars;
+  final List<({String part, int stars})> parts;
+  final DateTime? at;
+  factory PanelReviewEntry.fromJson(Map<String, dynamic> j) => PanelReviewEntry(
+        id: _s(j['id']),
+        itemId: _s(j['itemId']),
+        picture: _s(j['picture']),
+        title: _s(j['title']),
+        day: _s(j['day']),
+        reviewerName: _s(j['reviewerName']),
+        reviewerDept: _s(j['reviewerDept']),
+        overall: _i(j['overall']),
+        stars: _dN(j['stars']),
+        parts: [for (final p in _l(j['parts'])) (part: _s(p['part']), stars: _i(p['stars']))],
+        comment: _s(j['comment']),
+        at: DateTime.tryParse(_s(j['at']))?.toLocal(),
+      );
 }
 
 /// One work waiting for the Artist Head's review.
@@ -516,7 +658,10 @@ class GalleryWork {
   final String bookingId, day, bookingNumber, client, district;
   final List<String> packages, otherDays;
   final int dayIndex, dayCount, videos, photos, instagram;
-  final List<({String id, String name, String role})> artists;
+
+  /// That day's people: each one's likely part(s) on it (the role typed on the work, her skills, the lead → makeup; empty = nothing says)
+  /// and her skills.
+  final List<({String id, String name, String role, List<String> parts, List<String> skills})> artists;
 
   /// The Dropbox photos / videos already added for this day (the first 12): their names, so a second video is not added twice.
   final List<({String id, String fileName, String title, String mediaType})> files;
@@ -539,7 +684,7 @@ class GalleryWork {
       dayIndex: _i(j['dayIndex']) == 0 ? 1 : _i(j['dayIndex']),
       dayCount: _i(j['dayCount']) == 0 ? 1 : _i(j['dayCount']),
       otherDays: _ls(j['otherDays']),
-      artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']), role: _s(a['role']))],
+      artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']), role: _s(a['role']), parts: _ls(a['parts']), skills: _ls(a['skills']))],
       videos: _i(g['videos']),
       photos: _i(g['photos']),
       instagram: _i(g['instagram']),

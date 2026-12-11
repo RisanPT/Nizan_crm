@@ -350,15 +350,20 @@ void main() {
     }));
 
     testWidgets('shows them on its card, and only the ones filled in', (t) async {
+      final whatsappRow = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_InfoRow' && (w as dynamic).label == 'WhatsApp');
       await _open(t, _app(_Capture(), leads: [placed()]));
+      expect(whatsappRow, findsWidgets);
       for (final text in ['Dubai, UAE', '+971501234567', 'a@b.co', 'AED 1,20,000', 'Malayalam', 'Aysha Weddings', 'Reel #17']) {
         expect(find.text(text), findsWidgets, reason: text);
       }
       await t.pumpWidget(const SizedBox());
       await _open(t, _app(_Capture(), leads: [Lead.fromJson(_json())]));
-      for (final label in ['Market', 'WhatsApp', 'Budget', 'Language', 'Referred by', 'Creative']) {
+      for (final label in ['Market', 'Budget', 'Language', 'Referred by', 'Creative']) {
         expect(find.text(label), findsNothing, reason: label);
       }
+      // the add-lead form beside the list shows its source, WhatsApp by default (2026-12-08) — it is the card's WhatsApp row that
+      // must not be there
+      expect(whatsappRow, findsNothing);
     });
 
     testWidgets('keeps its place in the edit form and sends it back unchanged', (t) async {

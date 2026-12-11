@@ -68,6 +68,9 @@ final _works = [
   _work('bx', '2026-11-19', client: 'Nobody Yet'),
 ];
 
+/// "Client OK to post" the server puts on a work (post id → its answer) — only for those who may take works out of the app.
+final _consents = <String, Map<String, dynamic>>{};
+
 class _Fake extends PortfolioService {
   _Fake() : super(Dio(BaseOptions(baseUrl: 'https://api.test/api')));
   final calls = <String>[];
@@ -75,14 +78,17 @@ class _Fake extends PortfolioService {
 
   @override
   Future<OthersPage> others(OthersQuery q) async {
-    calls.add('others:${q.source}${q.gallery ? ':gallery' : ''}${q.work.isEmpty ? '' : ':work=${q.work}'}');
+    calls.add('others:${q.source}${q.gallery ? ':gallery' : ''}${q.work.isEmpty ? '' : ':work=${q.work}'}${q.part.isEmpty ? '' : ':part=${q.part}'}');
     final all = [
       _post('p1', booking: 'b1', client: 'Amina K'),
       _post('d1', source: 'dropbox', media: 'image', file: 'Amina.jpg'),
       _post('d2', source: 'dropbox', file: 'reel.mp4', booking: 'b1', title: 'Full film', day: '2026-11-20', client: 'Amina K'),
       if (q.work.isNotEmpty) _post('d3', source: 'dropbox', file: 'reel-short.mp4', booking: 'b1', title: 'Reel', day: '2026-11-20', client: 'Amina K'),
     ];
-    final posts = all.where((p) => (q.source.isEmpty || p['source'] == q.source) && (q.work.isEmpty || p['bookingId'] == q.work)).toList();
+    final posts = [
+      for (final p in all.where((p) => (q.source.isEmpty || p['source'] == q.source) && (q.work.isEmpty || p['bookingId'] == q.work)))
+        if (_consents.containsKey(p['id'])) {...p, 'consent': _consents[p['id']]} else p,
+    ];
     return OthersPage.fromJson({'page': 1, 'pageSize': 24, 'total': posts.length, 'posts': posts});
   }
 
@@ -102,10 +108,22 @@ class _Fake extends PortfolioService {
         'months': [
           {'value': '2026-11', 'posts': 3},
         ],
+        'skills': [
+          {'value': 'makeup', 'posts': 3},
+          {'value': 'draping', 'posts': 1},
+        ],
       });
 
   @override
-  Future<List<PortfolioArtist>> artists() async => [const PortfolioArtist(id: 'e1', name: 'Nihala', posts: 3), const PortfolioArtist(id: 'e3', name: 'Fida')];
+  Future<List<PortfolioArtist>> artists() async => [const PortfolioArtist(id: 'e1', name: 'Nihala', posts: 3), const PortfolioArtist(id: 'e3', name: 'Fida', skills: ['hair'])];
+
+  final savedCredits = <String, List<Credit>>{};
+  @override
+  Future<List<Credit>> setItemCredits(String id, List<Credit> credits) async {
+    calls.add('credits:$id');
+    savedCredits[id] = credits;
+    return credits;
+  }
 
   @override
   Future<IgPickPage> instagramPosts({String q = '', bool uncredited = false, int page = 1}) async {
@@ -121,12 +139,18 @@ class _Fake extends PortfolioService {
   }
 
   @override
-  Future<void> creditInstagram(String postId, String bookingId, {String day = ''}) async => calls.add('credit:$postId:$bookingId:$day');
+  Future<void> creditInstagram(String postId, String bookingId, {String day = '', List<Credit>? credits}) async {
+    calls.add('credit:$postId:$bookingId:$day');
+    sentCredits = credits;
+  }
+
+  List<Credit>? sentCredits;
 
   final sentLinks = <({String link, String title})>[];
   @override
-  Future<DropboxAddResult> addDropbox(String bookingId, List<({String link, String title})> links, {String day = '', String title = '', ItemOutcome outcome = ItemOutcome.approved}) async {
+  Future<DropboxAddResult> addDropbox(String bookingId, List<({String link, String title})> links, {String day = '', String title = '', ItemOutcome outcome = ItemOutcome.approved, List<Credit>? credits}) async {
     calls.add('dropbox:$bookingId:$day:${links.length}');
+    sentCredits = credits;
     sentLinks.addAll(links);
     return DropboxAddResult.fromJson({
       'work': '#BK-1 · Amina K',
@@ -271,6 +295,45 @@ void main() {
     expect(f.calls, contains('remove:d2'));
   });
 
+  testWidgets('Client OK to post (2026-12-10): without her yes the tile and the work say so, and Open in Dropbox asks first', (t) async {
+    _consents
+      ..['d2'] = {'state': 'no', 'source': 'review', 'at': '2026-12-06T10:00:00Z'}
+      ..['d1'] = {'state': 'yes', 'source': 'staff', 'byName': 'Riya', 'at': '2026-12-07T10:00:00Z'};
+    addTearDown(_consents.clear);
+    final f = await _pump(t);
+    // the tile: a tag where she has not said yes — never on her yes
+    final badges = find.descendant(of: find.byKey(const Key('gallery_post_d2')), matching: find.byKey(const Key('feed_badge')));
+    expect(find.descendant(of: badges, matching: find.text('Not OK to post')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('gallery_post_d1')), matching: find.byKey(const Key('feed_badge'))), findsNothing);
+    // the player says so too, and Dropbox asks
+    await _tap(t, find.byKey(const Key('gallery_post_d2')));
+    expect(t.widget<Text>(find.byKey(const Key('player_consent'))).data, 'Client: not OK to post');
+    await _tap(t, find.byKey(const Key('player_open_outside')));
+    expect(find.text("She hasn't agreed to posting. Open anyway?"), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('consent_warning_why'))).data, contains('In her review form'));
+    await _tap(t, find.byKey(const Key('consent_cancel')));
+    expect(f.opened, isEmpty, reason: 'not opened without a yes');
+    await _tap(t, find.byKey(const Key('player_open_outside')));
+    await _tap(t, find.byKey(const Key('consent_open_anyway')));
+    expect(f.opened.single.toString(), contains('dropbox.com'));
+    await _tap(t, find.byKey(const Key('player_details')));
+    // the work: her answer, where it came from — and its Open in Dropbox asks too
+    expect(find.byKey(const Key('consent_chip_no')), findsOneWidget);
+    expect(find.textContaining('In her review form'), findsOneWidget);
+    await _tap(t, find.text('Open in Dropbox'));
+    expect(find.byKey(const Key('consent_warning')), findsOneWidget);
+    await _tap(t, find.byKey(const Key('consent_cancel')));
+    expect(f.opened.length, 1);
+    await _tap(t, find.text('Close'));
+    // her yes: opens at once
+    await _tap(t, find.byKey(const Key('gallery_post_d1')));
+    expect(find.byKey(const Key('consent_chip_yes')), findsOneWidget);
+    await _tap(t, find.text('Open in Dropbox'));
+    expect(find.byKey(const Key('consent_warning')), findsNothing);
+    expect(f.opened.length, 2);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('an Instagram post opens on Instagram; nobody can take it out here', (t) async {
     final f = await _pump(t);
     await _tap(t, find.byKey(const Key('gallery_post_p1')));
@@ -291,8 +354,16 @@ void main() {
     await _tap(t, find.byKey(const Key('ig_credit_ig1')));
     expect(find.byKey(const Key('work_finder')), findsOneWidget, reason: 'the work finder, not the old booking list');
     await _tap(t, find.byKey(const Key('work_row_b1_2026-11-22')));
+    // who did what: the wedding day's people (Fida), her part to say
+    expect(find.byKey(const Key('credits_dialog')), findsOneWidget);
+    expect(find.byKey(const Key('credit_row_e3')), findsOneWidget);
+    expect(find.byKey(const Key('credit_row_e1')), findsNothing, reason: 'not the engagement\'s artists');
+    expect(find.byKey(const Key('credit_unset_e3')), findsOneWidget);
+    await _tap(t, find.byKey(const Key('credit_e3_makeup')));
+    await _tap(t, find.byKey(const Key('credits_save')));
     expect(f.calls, contains('credit:ig1:b1:2026-11-22'), reason: 'the wedding day: Fida is credited, not the engagement\'s artists');
-    expect(find.text('Credited to Amina K · #BK-1 · 22 Nov (Fida)'), findsOneWidget);
+    expect(f.sentCredits, [(id: 'e3', name: 'Fida', part: 'makeup')]);
+    expect(find.text('Credited to Amina K · #BK-1 · 22 Nov (Makeup · Fida)'), findsOneWidget);
   });
 
   testWidgets('Add work → Dropbox link: the work day (who gets it, what is there), then one row per video — paste several, add, remove — each with a name', (t) async {
@@ -304,7 +375,13 @@ void main() {
     expect(t.widget<ButtonStyleButton>(add).onPressed, isNull, reason: 'no work, no links yet');
     await _tap(t, find.byKey(const Key('dbx_pick_work')));
     await _tap(t, find.byKey(const Key('work_row_b1_2026-11-20')));
-    expect(find.text('Goes to: Nihala, Asna'), findsOneWidget, reason: 'the engagement day\'s artists');
+    // who did what: the engagement day's people, each part to say (nothing typed on the booking says it here)
+    expect(find.byKey(const Key('credit_row_e1')), findsOneWidget, reason: 'the engagement day\'s artists');
+    expect(find.byKey(const Key('credit_row_e2')), findsOneWidget);
+    expect(find.byKey(const Key('credit_row_e3')), findsNothing, reason: 'not the wedding\'s');
+    await _tap(t, find.byKey(const Key('credit_e1_makeup')));
+    await _tap(t, find.byKey(const Key('credit_e2_draping')));
+    expect(find.byKey(const Key('credit_unset_e2')), findsNothing);
     expect(find.textContaining('Her other day (22 Nov) is a separate work'), findsOneWidget);
     expect(find.text('Already here: Full film (video), 1 Instagram post'), findsOneWidget, reason: 'so the second video is not the first again');
     // several links pasted into one row → one row each (and an empty one for the next)
@@ -340,8 +417,16 @@ void main() {
     await t.enterText(find.byKey(const Key('dbx_name_3')), 'Reel');
     await t.pumpAndSettle();
     expect(find.text('Add 4 to the gallery'), findsOneWidget);
+    // nobody credited: it cannot be added
+    await _tap(t, find.byKey(const Key('credit_on_e1')));
+    await _tap(t, find.byKey(const Key('credit_on_e2')));
+    expect(find.byKey(const Key('credit_none')), findsOneWidget);
+    expect(t.widget<ButtonStyleButton>(add).onPressed, isNull, reason: 'credit at least one person');
+    await _tap(t, find.byKey(const Key('credit_on_e1')));
+    await _tap(t, find.byKey(const Key('credit_on_e2')));
     await _tap(t, add);
     expect(f.calls, contains('dropbox:b1:2026-11-20:4'));
+    expect(f.sentCredits, [(id: 'e1', name: 'Nihala', part: 'makeup'), (id: 'e2', name: 'Asna', part: 'draping')], reason: 'the parts kept through switching off and on');
     expect(f.sentLinks.map((l) => l.title), ['Highlights', '', '', 'Reel']);
     expect(find.text('Added 1 to Amina K · #BK-1 · 20 Nov'), findsOneWidget);
     expect(find.text('In the gallery and in the portfolios of Nihala, Asna.'), findsOneWidget);
@@ -472,5 +557,46 @@ void main() {
     await t.ensureVisible(find.byKey(const Key('dbx_add_row')));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('who did which part: the player and the work say it; the Creative Director edits it (someone else too); the Skill filter', (t) async {
+    final f = await _pump(t);
+    // the Skill filter: the parts with works, asked of the server
+    await _tap(t, find.byKey(const Key('gallery_skill')));
+    await _tap(t, find.text('Saree draping · 1').last);
+    expect(f.calls, contains('others::gallery:part=draping'));
+    // a Dropbox video's work: Edit credits — Nihala on it; Fida (not on the booking) added for the hair
+    await _tap(t, find.byKey(const Key('gallery_post_d1')));
+    await _tap(t, find.byKey(const Key('gallery_edit_credits')));
+    expect(find.byKey(const Key('credits_dialog')), findsOneWidget);
+    expect(find.byKey(const Key('credit_unset_e1')), findsOneWidget, reason: 'her part not set yet');
+    await _tap(t, find.byKey(const Key('credit_e1_makeup')));
+    await _tap(t, find.byKey(const Key('credit_add_someone')));
+    expect(find.byKey(const Key('credit_person_e1')), findsNothing, reason: 'already on it');
+    await _tap(t, find.byKey(const Key('credit_person_e3')));
+    expect(find.byKey(const Key('credit_unset_e3')), findsNothing, reason: 'her one skill (Hair) is her part');
+    await _tap(t, find.byKey(const Key('credits_save')));
+    expect(f.savedCredits['d1'], [(id: 'e1', name: 'Nihala', part: 'makeup'), (id: 'e3', name: 'Fida', part: 'hair')]);
+    expect(find.text('Credits saved — Makeup · Nihala   Hair · Fida'), findsOneWidget);
+  });
+
+  testWidgets('Marketing sees the credits but cannot change them', (t) async {
+    await _pump(t, access: _a('marketing_admin'));
+    await _tap(t, find.byKey(const Key('gallery_post_d1')));
+    expect(find.byKey(const Key('gallery_edit_credits')), findsNothing);
+  });
+
+  testWidgets('the Stories tab (2026-12-11): the Creative Director\'s "Stories" pill shows every story instead of the works; Marketing has none', (t) async {
+    await _pump(t);
+    expect(find.byKey(const Key('story_library')), findsNothing);
+    await _tap(t, find.byKey(const Key('gallery_source_stories')));
+    expect(find.byKey(const Key('story_library')), findsOneWidget);
+    expect(find.byKey(const Key('gallery_artist')), findsNothing, reason: 'the works\' filters are not the stories\'');
+    expect(find.byKey(const Key('gallery_post_d1')), findsNothing);
+    await _tap(t, find.byKey(const Key('gallery_source_all')));
+    expect(find.byKey(const Key('story_library')), findsNothing);
+    expect(find.byKey(const Key('gallery_post_d1')), findsOneWidget);
+    await _pump(t, access: _a('marketing_admin'));
+    expect(find.byKey(const Key('gallery_source_stories')), findsNothing);
   });
 }

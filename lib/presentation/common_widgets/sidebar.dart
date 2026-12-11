@@ -19,6 +19,7 @@ import 'package:nizan_crm/features/sales/services/sales_target_service.dart';
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_services_launcher.dart';
 import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart';
+import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart';
 
 class Sidebar extends ConsumerWidget {
   final bool fleetExpanded;
@@ -303,6 +304,17 @@ class Sidebar extends ConsumerWidget {
                   onTap: () => context.go('/mail'),
                   trailing: _mailUnreadBadge(ref, crmColors, isCollapsed),
                 ),
+                // Reels to review — anyone of any department the Creative Director put on the review panel
+                if (access.reelReviewer)
+                  _SidebarItem(
+                    key: const Key('sidebar_reel_reviews'),
+                    icon: Icons.star_rate_rounded,
+                    title: 'Reels to review',
+                    isCollapsed: isCollapsed,
+                    isSelected: currentPath == '/reel-reviews',
+                    onTap: () => context.go('/reel-reviews'),
+                    trailing: _reelReviewBadge(ref, crmColors, isCollapsed),
+                  ),
                 // Personal dashboard — the Sales Executive's landing screen.
                 if (role == AppRole.sales)
                   _SidebarItem(
@@ -314,6 +326,16 @@ class Sidebar extends ConsumerWidget {
                   ),
                 if (role == AppRole.artist) ...[
                   // ── ARTIST VIEW ───────────────────────────────────────────
+                  // Reels — her first screen: every artist's videos, the last uploaded first (the user, 2026-12-09)
+                  if (access.canSeePortfolio)
+                    _SidebarItem(
+                      key: const Key('sidebar_reels'),
+                      icon: Icons.slow_motion_video_rounded,
+                      title: 'Reels',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/reels',
+                      onTap: () => context.go('/reels'),
+                    ),
                   _SidebarItem(
                     icon: Icons.dashboard_outlined,
                     title: 'Dashboard',
@@ -334,7 +356,7 @@ class Sidebar extends ConsumerWidget {
                       icon: Icons.auto_awesome_mosaic_outlined,
                       title: 'My Portfolio',
                       isCollapsed: isCollapsed,
-                      isSelected: currentPath.startsWith('/portfolio'),
+                      isSelected: currentPath.startsWith('/portfolio') && currentPath != '/portfolio-submissions',
                       onTap: () => context.go('/portfolio'),
                     ),
                   if (access.canSeeCalendar)
@@ -378,8 +400,18 @@ class Sidebar extends ConsumerWidget {
                       icon: Icons.photo_library_outlined,
                       title: 'Artist Gallery',
                       isCollapsed: isCollapsed,
-                      isSelected: currentPath == '/artist-gallery',
+                      isSelected: currentPath == '/artist-gallery' || currentPath == '/portfolio-submissions' || currentPath == '/ready-to-post',
                       onTap: () => context.go('/artist-gallery'),
+                    ),
+                  // the reel review panel: who reviews (the Creative Director), sending and the results (and the Artist Head)
+                  if (access.canSeePanelResults)
+                    _SidebarItem(
+                      key: const Key('sidebar_review_panel'),
+                      icon: Icons.reviews_outlined,
+                      title: 'Review panel',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/review-panel',
+                      onTap: () => context.go('/review-panel'),
                     ),
                   // the head's reviews of the artists' work (the Artist Head, the Creative Director)
                   if (access.canReviewArtists)
@@ -627,8 +659,18 @@ class Sidebar extends ConsumerWidget {
                       icon: Icons.photo_library_outlined,
                       title: 'Artist gallery',
                       isCollapsed: isCollapsed,
-                      isSelected: currentPath == '/artist-gallery',
+                      isSelected: currentPath == '/artist-gallery' || currentPath == '/portfolio-submissions' || currentPath == '/ready-to-post',
                       onTap: () => context.go('/artist-gallery'),
+                    ),
+                  // the reel review panel's results — to read
+                  if (access.canSeePanelResults)
+                    _SidebarItem(
+                      key: const Key('sidebar_ceo_review_panel'),
+                      icon: Icons.reviews_outlined,
+                      title: 'Review panel',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/review-panel',
+                      onTap: () => context.go('/review-panel'),
                     ),
                   // (no Client reviews, CRM team or CRM weekly report: the user took them out of the leadership login, 2026-12-04;
                   // the sales dashboard is the Sales tab of Home)
@@ -1843,7 +1885,7 @@ class Sidebar extends ConsumerWidget {
                             icon: Icons.photo_library_outlined,
                             title: 'Artist Gallery',
                             isCollapsed: false,
-                            isSelected: currentPath == '/artist-gallery',
+                            isSelected: currentPath == '/artist-gallery' || currentPath == '/portfolio-submissions' || currentPath == '/ready-to-post',
                             onTap: () => context.go('/artist-gallery'),
                           ),
                         ),
@@ -2514,8 +2556,18 @@ class Sidebar extends ConsumerWidget {
           icon: Icons.photo_library_outlined,
           title: 'Artist Gallery',
           isCollapsed: isCollapsed,
-          isSelected: currentPath == '/artist-gallery',
+          isSelected: currentPath == '/artist-gallery' || currentPath == '/portfolio-submissions' || currentPath == '/ready-to-post',
           onTap: () => context.go('/artist-gallery'),
+        ),
+      // the reel review panel (the Artist Head, management)
+      if (access.canSeePanelResults && !access.isCeo)
+        _SidebarItem(
+          key: const Key('sidebar_crm_review_panel'),
+          icon: Icons.reviews_outlined,
+          title: 'Review panel',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/review-panel',
+          onTap: () => context.go('/review-panel'),
         ),
       // the head's reviews of the artists' work: the Artist Head, the Creative Director and management
       if (access.canReviewArtists && !access.isCeo)
@@ -2626,6 +2678,22 @@ Widget? _unreadBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
       textAlign: TextAlign.center,
       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
     ),
+  );
+}
+
+/// The reels the signed-in reviewer has still to rate, for the sidebar's Reels to review item.
+Widget? _reelReviewBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
+  final count = ref.watch(reelReviewCountProvider).asData?.value ?? 0;
+  if (count <= 0) return null;
+  if (collapsed) {
+    return Container(width: 8, height: 8, decoration: BoxDecoration(color: crm.primary, shape: BoxShape.circle));
+  }
+  return Container(
+    key: const Key('sidebar_reel_reviews_badge'),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(color: crm.primary, borderRadius: BorderRadius.circular(10)),
+    constraints: const BoxConstraints(minWidth: 18),
+    child: Text(count > 99 ? '99+' : '$count', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
   );
 }
 

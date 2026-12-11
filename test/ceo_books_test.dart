@@ -95,13 +95,20 @@ class _Sales extends CeoSalesService {
   _Sales() : super(Dio());
   int asked = 0;
   @override
-  Future<CeoSalesOverview> overview({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.week}) async {
+  Future<CeoSalesSummary> summary({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.month}) async {
     asked += 1;
-    return CeoSalesOverview.fromJson({'today': '2026-12-04', 'kpis': {'newToday': 7}});
+    return CeoSalesSummary.fromJson({
+      'today': '2026-12-04',
+      'kpis': {'leadsToday': 7},
+    });
   }
 
   @override
-  Future<CeoSalesReports> reports({ReportRange? range, SalesFilter filter = const SalesFilter()}) async =>
+  Future<CeoSalesOverview> overview({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.week}) async =>
+      CeoSalesOverview.fromJson({'today': '2026-12-04', 'kpis': {'newToday': 7}});
+
+  @override
+  Future<CeoSalesReports> reports({SalesPeriod? period, ReportRange? range, SalesFilter filter = const SalesFilter()}) async =>
       CeoSalesReports.fromJson({'from': '2026-07-01', 'to': '2026-12-04'});
 
   @override
@@ -275,8 +282,8 @@ void main() {
     await t.tap(tab('Sales'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ceo_cash_flow')), findsNothing);
-    expect(find.descendant(of: find.byKey(const Key('kpiNewLeads')), matching: find.text('7')), findsOneWidget);
-    expect(sales.asked, 1);
+    expect(find.descendant(of: find.byKey(const Key('kpiLeadsToday')), matching: find.text('7')), findsOneWidget);
+    expect(sales.asked, 1, reason: 'the Overview (the mockup) once');
     await t.tap(tab('Finance Review'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ceo_cash_flow')), findsOneWidget);

@@ -11,6 +11,7 @@ import 'package:nizan_crm/core/utils/report_range.dart';
 import 'package:nizan_crm/core/widgets/report_range_dialog.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/list_common.dart' show rupeesWhole;
 import 'package:nizan_crm/features/ceo/data/ceo_sales_models.dart';
+import 'package:nizan_crm/features/ceo/presentation/widgets/ceo_sales_overview.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_sales_service.dart';
 import 'package:nizan_crm/features/ceo/utils/ceo_sales_excel.dart';
 import 'package:nizan_crm/features/sales/utils/lead_excel_export.dart' show leadXlsxSaverProvider;
@@ -26,79 +27,112 @@ import 'package:nizan_crm/features/sales/utils/lead_excel_export.dart' show lead
 // or a salesperson filters by it, the Overview's period (today · this week · this month · last 7 / 30 days · dates you pick), the
 // whole waiting list, and ⋮ → Download Excel.
 
-/// The CEO's sales dashboard: Overview | Reports.
+//
+// 2026-12-08, the user's mockup ("Dashboard › Sales") → three tabs, one period for all three (this month to start with), the filters
+// and the Excel as before: Overview = the mockup (four figures, leads vs conversions, the conversion-rate trend, revenue, the four
+// lead sources, insights — widgets/ceo_sales_overview.dart); Lead Analytics = what the Overview was (today's four figures, leads by
+// place, who needs a person now, the funnel) with leads by source and days from lead to event; Revenue Analytics = what the Reports
+// were (the period's sales, sales by region, event days by month, the sales team).
+
+/// The CEO's sales dashboard: Overview | Lead Analytics | Revenue Analytics.
 class CeoSalesScreen extends ConsumerWidget {
   const CeoSalesScreen({super.key});
+
+  /// The tabs, in order (a phone shows them shorter: Overview · Leads · Revenue).
+  static const tabs = ['Overview', 'Lead Analytics', 'Revenue Analytics'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
-    final asOf = ref.watch(ceoSalesOverviewProvider).value?.asOf;
+    final asOf = ref.watch(ceoSalesSummaryProvider).value?.asOf;
     return DefaultTabController(
-      length: 2,
+      length: tabs.length,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 4, 2),
-            // a phone has no room for the time beside the tabs (it would lie over Reports): there it is on the refresh button
+            // a phone has no room for the time beside the tabs: there it is on the refresh button
             child: LayoutBuilder(
               builder: (context, c) {
                 final updated = asOf == null ? null : 'Updated ${DateFormat('h:mm a').format(asOf)}';
                 final roomy = c.maxWidth >= 560;
-                return Row(
+                // on a laptop the period sits beside the tabs (as the mockup); narrower, on a row of its own under them
+                final inline = c.maxWidth >= 1000;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Overview | Reports as a small switch — it sits under Home's own tabs, so not a second row of tabs; on a narrow
-                    // phone it shrinks a little rather than push the buttons off
-                    const Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _ViewSwitch()),
-                      ),
-                    ),
-                    if (updated != null && roomy)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 2),
-                        child: Text(
-                          updated,
-                          key: const Key('ceoSalesUpdated'),
-                          style: TextStyle(fontSize: 12, color: crm.textSecondary),
+                    Row(
+                      children: [
+                        // the three tabs as a small switch — it sits under Home's own tabs, so not a second row of tabs; on a narrow
+                        // phone it shrinks a little rather than push the buttons off
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _ViewSwitch(short: !roomy),
+                            ),
+                          ),
                         ),
-                      ),
-                    _FiltersButton(wide: roomy),
-                    IconButton(
-                      key: const Key('ceoSalesRefresh'),
-                      tooltip: updated == null || roomy ? 'Refresh' : '$updated · Refresh',
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
-                      onPressed: () {
-                        ref.invalidate(ceoSalesOverviewProvider);
-                        ref.invalidate(ceoSalesReportsProvider);
-                        ref.invalidate(ceoSalesOptionsProvider);
-                      },
+                        if (inline) ...[
+                          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: const _PeriodButton()),
+                          const SizedBox(width: 10),
+                        ],
+                        if (updated != null && roomy)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 2),
+                            child: Text(
+                              updated,
+                              key: const Key('ceoSalesUpdated'),
+                              style: TextStyle(fontSize: 12, color: crm.textSecondary),
+                            ),
+                          ),
+                        _FiltersButton(wide: roomy),
+                        IconButton(
+                          key: const Key('ceoSalesRefresh'),
+                          tooltip: updated == null || roomy ? 'Refresh' : '$updated · Refresh',
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
+                          onPressed: () {
+                            ref.invalidate(ceoSalesSummaryProvider);
+                            ref.invalidate(ceoSalesOverviewProvider);
+                            ref.invalidate(ceoSalesReportsProvider);
+                            ref.invalidate(ceoSalesOptionsProvider);
+                          },
+                        ),
+                        const _MoreMenu(),
+                      ],
                     ),
-                    const _MoreMenu(),
+                    if (!inline)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6, right: 12),
+                        child: _PeriodButton(),
+                      ),
                   ],
                 );
               },
             ),
           ),
           const _ActiveFilters(),
-          const Expanded(child: TabBarView(children: [_OverviewTab(), _ReportsTab()])),
+          const Expanded(child: TabBarView(children: [_SummaryTab(), _LeadAnalyticsTab(), _RevenueAnalyticsTab()])),
         ],
       ),
     );
   }
 }
 
-/// Overview | Reports: a two-part switch as wide as its words (a TabBar would stretch across the row), driving the screen's
-/// DefaultTabController.
+/// Overview | Lead Analytics | Revenue Analytics: a switch as wide as its words (a TabBar would stretch across the row), driving the
+/// screen's DefaultTabController. [short] = a phone's shorter words.
 class _ViewSwitch extends StatelessWidget {
-  const _ViewSwitch();
+  const _ViewSwitch({this.short = false});
+  final bool short;
 
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final tabs = DefaultTabController.of(context);
+    final labels = short ? const ['Overview', 'Leads', 'Revenue'] : CeoSalesScreen.tabs;
     return AnimatedBuilder(
       animation: tabs,
       builder: (context, _) => Container(
@@ -108,16 +142,19 @@ class _ViewSwitch extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (i, label) in const ['Overview', 'Reports'].indexed)
+            for (final (i, label) in labels.indexed)
               Semantics(
                 button: true,
                 selected: tabs.index == i,
+                label: CeoSalesScreen.tabs[i],
+                excludeSemantics: short,
                 child: InkWell(
+                  key: Key('ceoSalesTab_$i'),
                   onTap: () => tabs.animateTo(i),
                   borderRadius: BorderRadius.circular(8),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    padding: EdgeInsets.symmetric(horizontal: short ? 12 : 16, vertical: 6),
                     decoration: BoxDecoration(
                       color: tabs.index == i ? crm.surface : Colors.transparent,
                       borderRadius: BorderRadius.circular(8),
@@ -195,14 +232,14 @@ class _FiltersButton extends ConsumerWidget {
   }
 }
 
-/// ⋮ — download both tabs as Excel, clear the filters, back to this week.
+/// ⋮ — download all three tabs as Excel, clear the filters, back to this month.
 class _MoreMenu extends ConsumerWidget {
   const _MoreMenu();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filtered = ref.watch(ceoSalesFilterProvider).count > 0;
-    final otherPeriod = ref.watch(ceoSalesPeriodProvider).key != 'week';
+    final otherPeriod = ref.watch(ceoSalesPeriodProvider).key != 'month';
     return PopupMenuButton<String>(
       key: const Key('ceoSalesMore'),
       tooltip: 'More',
@@ -214,8 +251,8 @@ class _MoreMenu extends ConsumerWidget {
             _downloadExcel(context, ref);
           case 'clear':
             ref.read(ceoSalesFilterProvider.notifier).state = const SalesFilter();
-          case 'week':
-            ref.read(ceoSalesPeriodProvider.notifier).state = SalesPeriod.week;
+          case 'month':
+            ref.read(ceoSalesPeriodProvider.notifier).state = SalesPeriod.month;
         }
       },
       itemBuilder: (_) => [
@@ -227,7 +264,7 @@ class _MoreMenu extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.download_rounded),
             title: Text('Download Excel'),
-            subtitle: Text('Both tabs, as filtered'),
+            subtitle: Text('All three tabs, as filtered'),
           ),
         ),
         PopupMenuItem(
@@ -242,14 +279,14 @@ class _MoreMenu extends ConsumerWidget {
           ),
         ),
         PopupMenuItem(
-          key: const Key('ceoSalesMenuWeek'),
-          value: 'week',
+          key: const Key('ceoSalesMenuMonth'),
+          value: 'month',
           enabled: otherPeriod,
           child: const ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.today_rounded),
-            title: Text('Back to this week'),
+            title: Text('Back to this month'),
           ),
         ),
       ],
@@ -257,28 +294,31 @@ class _MoreMenu extends ConsumerWidget {
   }
 }
 
-/// Both tabs as one Excel workbook, with the filters and the dates they are for.
+/// All three tabs as one Excel workbook, with the filters and the dates they are for.
 Future<void> _downloadExcel(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  // keep both loaded until the file is made (the Reports may not have been opened yet)
+  // keep all three loaded until the file is made (a tab may not have been opened yet)
+  final keepSummary = ref.listenManual(ceoSalesSummaryProvider, (_, _) {});
   final keepOverview = ref.listenManual(ceoSalesOverviewProvider, (_, _) {});
   final keepReports = ref.listenManual(ceoSalesReportsProvider, (_, _) {});
   try {
+    final s = await ref.read(ceoSalesSummaryProvider.future);
     final o = await ref.read(ceoSalesOverviewProvider.future);
     final r = await ref.read(ceoSalesReportsProvider.future);
     final now = DateTime.now();
     final name = ceoSalesFileName(now);
-    await ref.read(leadXlsxSaverProvider)(name, ceoSalesXlsx(o: o, r: r, filter: ref.read(ceoSalesFilterProvider), at: now));
+    await ref.read(leadXlsxSaverProvider)(name, ceoSalesXlsx(s: s, o: o, r: r, filter: ref.read(ceoSalesFilterProvider), at: now));
     messenger?.showSnackBar(SnackBar(content: Text('Saved $name')));
   } catch (e) {
     if (context.mounted) showErrorSnackBar(context, e, fallback: 'Could not make the Excel file.');
   } finally {
+    keepSummary.close();
     keepOverview.close();
     keepReports.close();
   }
 }
 
-/// The filters that are on, as chips under the header (× takes one off), "Clear all" — on both tabs.
+/// The filters that are on, as chips under the header (× takes one off), "Clear all" — on all three tabs.
 class _ActiveFilters extends ConsumerWidget {
   const _ActiveFilters();
 
@@ -407,7 +447,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Text(
-            'Both tabs show only the leads and sales that match. Within a group any one may match.',
+            'All three tabs show only the leads and sales that match. Within a group any one may match.',
             style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
           ),
         ),
@@ -551,7 +591,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   }
 }
 
-/// The Overview's period: a button with the quick choices and "Choose dates…".
+/// The dashboard's period (all three tabs): a button with the quick choices and "Choose dates…" — its dates beside its name.
 class _PeriodButton extends ConsumerWidget {
   const _PeriodButton();
 
@@ -559,10 +599,13 @@ class _PeriodButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
     final p = ref.watch(ceoSalesPeriodProvider);
-    final label = p.isCustom ? _span(p.from, p.to) : SalesPeriod.choices[p.key] ?? 'This week';
+    final label = p.isCustom ? _span(p.from, p.to) : SalesPeriod.choices[p.key] ?? 'This month';
+    // the dates the server took the period as (this month → 1 Dec – 31 Dec), once it has answered for this period
+    final s = ref.watch(ceoSalesSummaryProvider).value;
+    final dates = p.isCustom || s == null || s.periodKey != p.key ? null : _spanOf(s.periodFrom, s.periodTo);
     return PopupMenuButton<String>(
       key: const Key('ceoSalesPeriod'),
-      tooltip: 'Show the Overview for…',
+      tooltip: 'Show the dashboard for…',
       position: PopupMenuPosition.under,
       onSelected: (k) async {
         if (k != 'custom') {
@@ -571,7 +614,7 @@ class _PeriodButton extends ConsumerWidget {
         }
         final picked = await showReportRangeDialog(
           context,
-          title: 'Overview for',
+          title: 'Dashboard for',
           confirmLabel: 'Show',
           initial: p.isCustom ? ReportRange(from: p.from, to: p.to) : null,
           maxDays: 400,
@@ -600,10 +643,27 @@ class _PeriodButton extends ConsumerWidget {
           children: [
             Icon(Icons.calendar_today_rounded, size: 15, color: crm.primary),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: crm.textPrimary),
+            // on a narrow phone (or with long dates of your own) the words are cut short rather than run off
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: crm.textPrimary),
+              ),
             ),
+            if (dates != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  dates,
+                  key: const Key('ceoSalesPeriodDates'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
+                ),
+              ),
+            ],
             Icon(Icons.arrow_drop_down_rounded, color: crm.textSecondary),
           ],
         ),
@@ -628,134 +688,197 @@ String _inPhrase(String key) {
   return p.startsWith('in ') ? p : 'in $p';
 }
 
-// ── Overview ──────────────────────────────────────────────────────────────────
+// ── Overview (the mockup) ─────────────────────────────────────────────────────
 
-class _OverviewTab extends ConsumerWidget {
-  const _OverviewTab();
+class _SummaryTab extends ConsumerWidget {
+  const _SummaryTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final crm = context.crmColors;
-    final async = ref.watch(ceoSalesOverviewProvider);
-    final filter = ref.watch(ceoSalesFilterProvider);
+    final async = ref.watch(ceoSalesSummaryProvider);
     return async.when(
       skipLoadingOnRefresh: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => _Scroll(
-        children: [AppErrorView(error: e, onRetry: () => ref.invalidate(ceoSalesOverviewProvider))],
+        children: [AppErrorView(error: e, onRetry: () => ref.invalidate(ceoSalesSummaryProvider))],
       ),
-      data: (o) => RefreshIndicator(
-        onRefresh: () async => ref.refresh(ceoSalesOverviewProvider.future),
+      data: (s) => RefreshIndicator(
+        onRefresh: () async => ref.refresh(ceoSalesSummaryProvider.future),
         child: _Scroll(
           children: [
-            // the period the place list, the funnel and the sales are for (the four figures are always today)
-            Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const _PeriodButton(),
-                Text(
-                  '${_spanOf(o.periodFrom, o.periodTo)} · against ${o.prevLabel}',
-                  key: const Key('ceoSalesPeriodNote'),
-                  style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _Columns(minWidth: 210, maxColumns: 4, gap: 12, children: _kpis(context, o)),
-            const SizedBox(height: 14),
-            _Columns(
-              minWidth: 380,
-              maxColumns: 2,
-              children: [
-                _Panel(
-                  key: const Key('ceoSalesByPlace'),
-                  title: 'Leads ${periodPhrase(o.periodKey)} by place',
-                  subtitle: o.byPlace.isEmpty ? null : 'Tap a place to see only it',
-                  child: o.byPlace.isEmpty
-                      ? _Empty('No leads ${periodPhrase(o.periodKey)}${o.filtered ? ' with these filters' : ''}.')
-                      : _Bars(
-                          rows: [for (final r in o.byPlace) _Bar(r.name, r.count, value: _filterValueOf(r.name))],
-                          selected: filter.of(SalesFilterKind.place),
-                          onTap: (b) => _toggleFilter(ref, SalesFilterKind.place, b.value!),
-                        ),
-                ),
-                _WaitingPanel(o),
-              ],
-            ),
-            const SizedBox(height: 14),
-            _Columns(
-              minWidth: 380,
-              maxColumns: 2,
-              children: [
-                _Panel(
-                  key: const Key('ceoSalesFunnel'),
-                  title: 'Funnel ${periodPhrase(o.periodKey)}',
-                  // "came in this week", "came in the last 7 days" — never "came in in"
-                  subtitle: 'The leads that came ${_inPhrase(o.periodKey)}, by how far they have got',
-                  trailing: o.funnel.lost > 0 ? _Chip('${o.funnel.lost} lost', _Tone.bad) : null,
-                  child: _Bars(dense: true, rows: [for (final s in o.funnel.stages) _Bar(s.label, s.count, booked: s.key == 'booked')]),
-                ),
-                _WeekSalesPanel(o),
-              ],
-            ),
+            // "View Detailed Report" → Revenue Analytics
+            CeoSalesOverviewBody(s, onDetails: () => DefaultTabController.of(context).animateTo(2)),
             const SizedBox(height: 12),
             _Note(
-              '${o.filtered ? 'Narrowed by your filters (above).' : 'Company-wide.'} A lead counts on the day it came in. First reply = '
-              'working minutes until the first call, message or move out of New, on leads that came in from a form or the website '
-              '(the target is set in the Lead Report).',
+              '${s.filtered ? 'Narrowed by your filters (above).' : 'Company-wide.'} ${_spanOf(s.periodFrom, s.periodTo)}, against '
+              '${s.prevLabel}${s.prevFrom.isEmpty ? '' : ' (${_spanOf(s.prevFrom, s.prevTo)})'}. A lead counts on the day it came in; '
+              'a conversion is a lead of these dates that has been booked. Revenue = bookings on the day they were made (package + '
+              'add-ons; cancelled and unconfirmed left out), as on the Sales EOD and the sales targets.',
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  List<Widget> _kpis(BuildContext context, CeoSalesOverview o) {
-    final diff = o.newToday - o.newYesterday;
-    final reply = o.replyMedianMinutes;
-    return [
-      _Kpi(
-        key: const Key('kpiNewLeads'),
-        label: 'New leads today',
-        value: '${o.newToday}',
-        chip: diff == 0
-            ? _Chip('Same as yesterday', _Tone.neutral)
-            : _Chip('${diff > 0 ? '+' : '−'}${diff.abs()} vs yesterday', diff > 0 ? _Tone.good : _Tone.bad),
+/// [build] once both the Overview's figures and the reports are in for the period — a spinner till then, the error if either fails.
+Widget _withBoth(WidgetRef ref, Widget Function(CeoSalesOverview o, CeoSalesReports r) build) {
+  final ao = ref.watch(ceoSalesOverviewProvider), ar = ref.watch(ceoSalesReportsProvider);
+  Widget loading() => const Center(child: CircularProgressIndicator());
+  Widget error(Object e, StackTrace _) => _Scroll(
+    children: [
+      AppErrorView(
+        error: e,
+        onRetry: () {
+          ref.invalidate(ceoSalesOverviewProvider);
+          ref.invalidate(ceoSalesReportsProvider);
+        },
       ),
-      _Kpi(
-        key: const Key('kpiFirstReply'),
-        label: 'Median first reply (7 days)',
-        value: replyTime(reply),
-        chip: _Chip('target ${replyTime(o.targetMinutes)}', reply == null || reply <= o.targetMinutes ? _Tone.good : _Tone.warn),
+    ],
+  );
+  return ao.when(
+    skipLoadingOnRefresh: true,
+    loading: loading,
+    error: error,
+    data: (o) => ar.when(
+      skipLoadingOnRefresh: true,
+      loading: loading,
+      error: error,
+      data: (r) => RefreshIndicator(
+        onRefresh: () => Future.wait([ref.refresh(ceoSalesOverviewProvider.future), ref.refresh(ceoSalesReportsProvider.future)]),
+        child: build(o, r),
       ),
-      _Kpi(
-        key: const Key('kpiWaiting'),
-        label: 'Waiting for a first reply',
-        value: '${o.waitingCount}',
-        chip: o.waitingCount == 0
-            ? _Chip('Nobody waiting', _Tone.good)
-            : _Chip('oldest ${replyTime(o.oldestWaitingMinutes)}', o.waitingLate > 0 ? _Tone.warn : _Tone.info),
-      ),
-      _Kpi(
-        key: const Key('kpiAlerts'),
-        label: 'Open alerts',
-        value: '${o.alertsTotal}',
-        chip: o.alertsTotal == 0
-            ? _Chip('All clear', _Tone.good)
-            // one chip each, side by side on a laptop and one under the other on a phone (never cut short)
-            : Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  if (o.overdueFollowUps > 0) _Chip('${o.overdueFollowUps} follow-up${o.overdueFollowUps == 1 ? '' : 's'} late', _Tone.bad),
-                  if (o.lostApprovals > 0) _Chip('${o.lostApprovals} lost to approve', _Tone.bad),
-                ],
+    ),
+  );
+}
+
+// ── Lead Analytics ────────────────────────────────────────────────────────────
+
+class _LeadAnalyticsTab extends ConsumerWidget {
+  const _LeadAnalyticsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final filter = ref.watch(ceoSalesFilterProvider);
+    return _withBoth(
+      ref,
+      (o, r) => _Scroll(
+        children: [
+          // the four figures are always today's; the rest is the period's
+          _Columns(minWidth: 210, maxColumns: 4, gap: 12, children: _leadKpis(o)),
+          const SizedBox(height: 14),
+          _Columns(
+            minWidth: 380,
+            maxColumns: 2,
+            children: [
+              _Panel(
+                key: const Key('ceoSalesByPlace'),
+                title: 'Leads ${periodPhrase(o.periodKey)} by place',
+                subtitle: o.byPlace.isEmpty ? null : 'Tap a place to see only it',
+                child: o.byPlace.isEmpty
+                    ? _Empty('No leads ${periodPhrase(o.periodKey)}${o.filtered ? ' with these filters' : ''}.')
+                    : _Bars(
+                        rows: [for (final r in o.byPlace) _Bar(r.name, r.count, value: _filterValueOf(r.name))],
+                        selected: filter.of(SalesFilterKind.place),
+                        onTap: (b) => _toggleFilter(ref, SalesFilterKind.place, b.value!),
+                      ),
               ),
+              _WaitingPanel(o),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _Columns(
+            minWidth: 300,
+            maxColumns: 3,
+            children: [
+              _Panel(
+                key: const Key('ceoSalesFunnel'),
+                title: 'Funnel ${periodPhrase(o.periodKey)}',
+                // "came in this week", "came in the last 7 days" — never "came in in"
+                subtitle: 'The leads that came ${_inPhrase(o.periodKey)}, by how far they have got',
+                trailing: o.funnel.lost > 0 ? _Chip('${o.funnel.lost} lost', _Tone.bad) : null,
+                child: _Bars(dense: true, rows: [for (final s in o.funnel.stages) _Bar(s.label, s.count, booked: s.key == 'booked')]),
+              ),
+              _Panel(
+                key: const Key('ceoSalesSources'),
+                title: 'Leads by source',
+                subtitle: r.bySource.isEmpty ? null : 'Tap a source to see only it',
+                child: r.bySource.isEmpty
+                    ? _Empty('No leads ${periodPhrase(o.periodKey)}.')
+                    : _Bars(
+                        rows: [for (final s in r.bySource) _Bar(s.name, s.count, value: _filterValueOf(s.name, notSet: false))],
+                        selected: filter.of(SalesFilterKind.source),
+                        onTap: (b) => _toggleFilter(ref, SalesFilterKind.source, b.value!),
+                      ),
+              ),
+              _Panel(
+                key: const Key('ceoSalesLeadTime'),
+                title: 'Days from lead to event',
+                subtitle: r.undated > 0 ? '${r.undated} lead${r.undated == 1 ? '' : 's'} gave no event date' : null,
+                child: r.leadTime.every((b) => b.count == 0)
+                    ? _Empty('No lead ${periodPhrase(o.periodKey)} gave an event date.')
+                    : _Bars(rows: [for (final (i, b) in r.leadTime.indexed) _Bar(b.name, b.count, booked: i == r.leadTime.length - 1)]),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Note(
+            '${o.filtered ? 'Narrowed by your filters (above).' : 'Company-wide.'} A lead counts on the day it came in. First reply = '
+            'working minutes until the first call, message or move out of New, on leads that came in from a form or the website '
+            '(the target is set in the Lead Report). Sources are the four the lead form offers; older leads count under the one '
+            'their source belongs to.',
+          ),
+        ],
       ),
-    ];
+    );
   }
+}
+
+/// Today's four figures: new leads, the median first reply, who is waiting, the open alerts.
+List<Widget> _leadKpis(CeoSalesOverview o) {
+  final diff = o.newToday - o.newYesterday;
+  final reply = o.replyMedianMinutes;
+  return [
+    _Kpi(
+      key: const Key('kpiNewLeads'),
+      label: 'New leads today',
+      value: '${o.newToday}',
+      chip: diff == 0
+          ? const _Chip('Same as yesterday', _Tone.neutral)
+          : _Chip('${diff > 0 ? '+' : '−'}${diff.abs()} vs yesterday', diff > 0 ? _Tone.good : _Tone.bad),
+    ),
+    _Kpi(
+      key: const Key('kpiFirstReply'),
+      label: 'Median first reply (7 days)',
+      value: replyTime(reply),
+      chip: _Chip('target ${replyTime(o.targetMinutes)}', reply == null || reply <= o.targetMinutes ? _Tone.good : _Tone.warn),
+    ),
+    _Kpi(
+      key: const Key('kpiWaiting'),
+      label: 'Waiting for a first reply',
+      value: '${o.waitingCount}',
+      chip: o.waitingCount == 0
+          ? const _Chip('Nobody waiting', _Tone.good)
+          : _Chip('oldest ${replyTime(o.oldestWaitingMinutes)}', o.waitingLate > 0 ? _Tone.warn : _Tone.info),
+    ),
+    _Kpi(
+      key: const Key('kpiAlerts'),
+      label: 'Open alerts',
+      value: '${o.alertsTotal}',
+      chip: o.alertsTotal == 0
+          ? const _Chip('All clear', _Tone.good)
+          // one chip each, side by side on a laptop and one under the other on a phone (never cut short)
+          : Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (o.overdueFollowUps > 0) _Chip('${o.overdueFollowUps} follow-up${o.overdueFollowUps == 1 ? '' : 's'} late', _Tone.bad),
+                if (o.lostApprovals > 0) _Chip('${o.lostApprovals} lost to approve', _Tone.bad),
+              ],
+            ),
+    ),
+  ];
 }
 
 /// Who needs a person now: leads from a form or the website still waiting for their first contact, the longest first — the first
@@ -937,134 +1060,70 @@ class _WeekSalesPanel extends StatelessWidget {
   }
 }
 
-// ── Reports ───────────────────────────────────────────────────────────────────
+// ── Revenue Analytics ─────────────────────────────────────────────────────────
 
-class _ReportsTab extends ConsumerWidget {
-  const _ReportsTab();
+class _RevenueAnalyticsTab extends ConsumerWidget {
+  const _RevenueAnalyticsTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
-    final async = ref.watch(ceoSalesReportsProvider);
-    final range = ref.watch(ceoSalesRangeProvider);
     final filter = ref.watch(ceoSalesFilterProvider);
-
-    Future<void> pick(CeoSalesReports? r) async {
-      final from = DateTime.tryParse(r?.from ?? ''), to = DateTime.tryParse(r?.to ?? '');
-      final picked = await showReportRangeDialog(
-        context,
-        title: 'Reports for',
-        confirmLabel: 'Show',
-        initial: range ?? (from != null && to != null ? ReportRange(from: from, to: to) : null),
-        maxDays: 400,
-        lastDate: DateTime.now(),
-      );
-      if (picked != null) ref.read(ceoSalesRangeProvider.notifier).state = picked.ordered;
-    }
-
-    return async.when(
-      skipLoadingOnRefresh: true,
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _Scroll(
-        children: [AppErrorView(error: e, onRetry: () => ref.invalidate(ceoSalesReportsProvider))],
-      ),
-      data: (r) {
-        final maxEvents = r.eventDays.fold<int>(0, (m, e) => math.max(m, e.count));
-        return RefreshIndicator(
-          onRefresh: () async => ref.refresh(ceoSalesReportsProvider.future),
-          child: _Scroll(
+    return _withBoth(ref, (o, r) {
+      final maxEvents = r.eventDays.fold<int>(0, (m, e) => math.max(m, e.count));
+      return _Scroll(
+        children: [
+          Text(
+            '${_spanOf(r.from, r.to)}: ${r.leads} leads · ${r.booked} booked · ${r.sales.bookings} sale${r.sales.bookings == 1 ? '' : 's'} '
+            'worth ${rupeesWhole(r.sales.value)}',
+            key: const Key('ceoSalesTotals'),
+            style: TextStyle(fontSize: 13, color: crm.textSecondary),
+          ),
+          const SizedBox(height: 14),
+          _Columns(
+            minWidth: 380,
+            maxColumns: 2,
             children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('ceoSalesRange'),
-                    onPressed: () => pick(r),
-                    icon: const Icon(Icons.date_range_rounded, size: 18),
-                    label: Text(_rangeLabel(r.from, r.to)),
-                  ),
-                  Text(
-                    '${r.leads} leads · ${r.booked} booked · ${r.sales.bookings} sale${r.sales.bookings == 1 ? '' : 's'} worth ${rupeesWhole(r.sales.value)}',
-                    key: const Key('ceoSalesTotals'),
-                    style: TextStyle(fontSize: 13, color: crm.textSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _Columns(
-                minWidth: 400,
-                maxColumns: 2,
-                children: [
-                  _Panel(
-                    key: const Key('ceoSalesEventDays'),
-                    title: 'Event days booked by month',
-                    subtitle: 'This month and the next six · confirmed works, every day of a booking',
-                    child: maxEvents == 0 ? const _Empty('Nothing booked for these months yet.') : _MonthBars(r.eventDays, maxEvents),
-                  ),
-                  _TeamPanel(r),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _Columns(
-                minWidth: 300,
-                maxColumns: 3,
-                children: [
-                  _Panel(
-                    key: const Key('ceoSalesSources'),
-                    title: 'Leads by source',
-                    subtitle: r.bySource.isEmpty ? null : 'Tap a source to see only it',
-                    child: r.bySource.isEmpty
-                        ? const _Empty('No leads in these dates.')
-                        : _Bars(
-                            rows: [for (final s in r.bySource) _Bar(s.name, s.count, value: _filterValueOf(s.name, notSet: false))],
-                            selected: filter.of(SalesFilterKind.source),
-                            onTap: (b) => _toggleFilter(ref, SalesFilterKind.source, b.value!),
-                          ),
-                  ),
-                  _Panel(
-                    key: const Key('ceoSalesLeadTime'),
-                    title: 'Days from lead to event',
-                    subtitle: r.undated > 0 ? '${r.undated} lead${r.undated == 1 ? '' : 's'} gave no event date' : null,
-                    child: r.leadTime.every((b) => b.count == 0)
-                        ? const _Empty('No lead in these dates gave an event date.')
-                        : _Bars(rows: [for (final (i, b) in r.leadTime.indexed) _Bar(b.name, b.count, booked: i == r.leadTime.length - 1)]),
-                  ),
-                  _Panel(
-                    key: const Key('ceoSalesRegions'),
-                    title: 'Sales by region',
-                    subtitle: r.byRegion.isEmpty ? null : 'Tap a region to see only it',
-                    child: r.byRegion.isEmpty
-                        ? const _Empty('No sales in these dates.')
-                        : _Bars(
-                            rows: [
-                              for (final g in r.byRegion)
-                                _Bar(g.name, g.count, note: g.value == null ? null : rupeesWhole(g.value!), value: _filterValueOf(g.name)),
-                            ],
-                            selected: filter.of(SalesFilterKind.place),
-                            onTap: (b) => _toggleFilter(ref, SalesFilterKind.place, b.value!),
-                          ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _Note(
-                '${r.filtered ? 'Narrowed by your filters (above). ' : ''}Leads count on the day they came in; sales on the day they were '
-                'booked (as on the Sales EOD and targets). Event days are counted from the work dates of confirmed bookings.',
+              _WeekSalesPanel(o),
+              _Panel(
+                key: const Key('ceoSalesRegions'),
+                title: 'Sales by region',
+                subtitle: r.byRegion.isEmpty ? null : 'Tap a region to see only it',
+                child: r.byRegion.isEmpty
+                    ? _Empty('No sales ${periodPhrase(o.periodKey)}.')
+                    : _Bars(
+                        rows: [
+                          for (final g in r.byRegion)
+                            _Bar(g.name, g.count, note: g.value == null ? null : rupeesWhole(g.value!), value: _filterValueOf(g.name)),
+                        ],
+                        selected: filter.of(SalesFilterKind.place),
+                        onTap: (b) => _toggleFilter(ref, SalesFilterKind.place, b.value!),
+                      ),
               ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  static String _rangeLabel(String from, String to) {
-    final a = DateTime.tryParse(from), b = DateTime.tryParse(to);
-    if (a == null || b == null) return 'Choose dates';
-    final sameYear = a.year == b.year;
-    return '${DateFormat(sameYear ? 'd MMM' : 'd MMM yyyy').format(a)} – ${DateFormat('d MMM yyyy').format(b)}';
+          const SizedBox(height: 14),
+          _Columns(
+            minWidth: 400,
+            maxColumns: 2,
+            children: [
+              _Panel(
+                key: const Key('ceoSalesEventDays'),
+                title: 'Event days booked by month',
+                subtitle: 'This month and the next six · confirmed works, every day of a booking',
+                child: maxEvents == 0 ? const _Empty('Nothing booked for these months yet.') : _MonthBars(r.eventDays, maxEvents),
+              ),
+              _TeamPanel(r),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Note(
+            '${r.filtered ? 'Narrowed by your filters (above). ' : ''}Leads count on the day they came in; sales on the day they were '
+            'booked (as on the Sales EOD and targets). Event days are counted from the work dates of confirmed bookings.',
+          ),
+        ],
+      );
+    });
   }
 }
 

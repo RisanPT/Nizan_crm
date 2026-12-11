@@ -36,12 +36,11 @@ Map<String, dynamic> _funnel() => {
     };
 
 List<Map<String, dynamic>> _groups() => [
+      // the four lead sources (2026-12-08)
       {'key': 'instagram', 'label': 'Instagram', 'count': 3, 'pct': 25, 'change': 100},
-      {'key': 'meta_ads', 'label': 'Meta Ads', 'count': 2, 'pct': 16.7, 'change': null},
       {'key': 'whatsapp', 'label': 'WhatsApp', 'count': 3, 'pct': 25, 'change': -25},
-      {'key': 'youtube', 'label': 'YouTube', 'count': 1, 'pct': 8.3, 'change': 0},
-      {'key': 'website', 'label': 'Website', 'count': 0, 'pct': 0, 'change': null},
-      {'key': 'others', 'label': 'Others', 'count': 3, 'pct': 25, 'change': null},
+      {'key': 'profile_awareness', 'label': 'Profile Awareness', 'count': 4, 'pct': 33.3, 'change': 0},
+      {'key': 'meta_ads', 'label': 'Meta Ad', 'count': 2, 'pct': 16.7, 'change': null},
     ];
 
 Map<String, dynamic> _followUpCounts() => {'due': 3, 'today': 2, 'overdue': 1, 'upcoming': 0, 'completed': 1, 'total': 4, 'overdueBefore': 2, 'change': {'completed': -50, 'total': 100}};
@@ -91,7 +90,7 @@ Map<String, dynamic> _leadList({bool canContact = true, int total = 12, int page
       'items': items ?? [
         _lead('l1', 'Rehana P', status: 'Converted', stage: 'converted', priority: 'Hot', phone: canContact ? '9876543210' : ''),
         _lead('l2', 'Arjun K', status: 'Qualified', stage: 'in_progress', phone: canContact ? '9876543211' : '', assignedTo: ''),
-        _lead('l3', 'Fathima S', status: 'Lost', stage: 'not_converted', source: 'meta_ads', sourceLabel: 'Meta Ads', campaign: '', phone: canContact ? '9876543212' : ''),
+        _lead('l3', 'Fathima S', status: 'Lost', stage: 'not_converted', source: 'meta_ads', sourceLabel: 'Meta Ad', campaign: '', phone: canContact ? '9876543212' : ''),
       ],
     };
 
@@ -358,8 +357,8 @@ void main() {
       expect(o.kpis.change['conversionRate'], 5);
       expect(o.kpis.change['total'], 140);
       expect(o.funnel.steps.map((s) => s.count), [12, 7, 3, 3]);
-      expect(o.sources.groups.map((g) => g.key), ['instagram', 'meta_ads', 'whatsapp', 'youtube', 'website', 'others']);
-      expect(o.sources.groups[1].change, isNull);
+      expect(o.sources.groups.map((g) => g.key), ['instagram', 'whatsapp', 'profile_awareness', 'meta_ads']);
+      expect(o.sources.groups[3].change, isNull);
       expect(o.followUps.overdueBefore, 2);
       expect(o.followUps.change['completed'], -50);
       expect([o.campaigns.rows.first.spend, o.campaigns.rows.first.costPerLead, o.campaigns.rows.first.bookings, o.campaigns.rows.first.brand], [1500, 500, 1, 'kerala']);
@@ -713,7 +712,7 @@ void main() {
       expect(f.f.leadQueries.last.stage, 'converted');
       await tester.tap(_k('lr_source_filter'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Meta Ads').last);
+      await tester.tap(find.text('Meta Ad').last);
       await tester.pumpAndSettle();
       expect(f.f.leadQueries.last.source, 'meta_ads');
       expect(f.f.leadQueries.last.stage, 'converted', reason: 'filters add up');
@@ -903,14 +902,14 @@ void main() {
   group('Sources', () {
     testWidgets('a card for each source group with its change; the donut; campaigns with cost per lead; the source table', (tester) async {
       await _pump(tester, tab: 'sources');
-      for (final g in ['instagram', 'meta_ads', 'whatsapp', 'youtube', 'website', 'others']) {
+      for (final g in ['instagram', 'whatsapp', 'profile_awareness', 'meta_ads']) {
         expect(_k('lr_src_$g'), findsOneWidget, reason: g);
       }
-      expect(_in('lr_src_website', '0'), findsOneWidget);
+      expect(_in('lr_src_meta_ads', '2'), findsOneWidget);
       expect(_in('lr_src_instagram', '3'), findsOneWidget);
       expect(_in('lr_src_instagram', '↑ +100% vs previous period'), findsOneWidget);
       expect(_in('lr_src_whatsapp', '↓ −25% vs previous period'), findsOneWidget);
-      expect(_in('lr_src_youtube', 'No change'), findsOneWidget);
+      expect(_in('lr_src_profile_awareness', 'No change'), findsOneWidget);
       expect(_text(tester, _k('lr_src_donut_total')), '12');
       expect(find.descendant(of: _k('lr_src_campaigns'), matching: find.text('₹1,500')), findsOneWidget, reason: 'the spend of these dates');
       expect(find.descendant(of: _k('lr_src_campaigns'), matching: find.text('₹500.00')), findsOneWidget, reason: 'cost per lead');

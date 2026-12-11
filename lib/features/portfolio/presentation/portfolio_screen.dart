@@ -3,14 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
 
+import 'package:nizan_crm/core/security/secure_screen.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show galleryPlayItem, playGalleryVideos, showGalleryWork;
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
+import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart' show openWorkOutside;
 import 'package:nizan_crm/features/portfolio/presentation/review_form_sheet.dart';
 import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/rejection_widgets.dart';
+import 'package:nizan_crm/features/portfolio/presentation/story_widgets.dart' show ArtistStoryStrip, HighlightsRow, MyStoryAvatar, StoriesBar;
+import 'package:nizan_crm/features/portfolio/presentation/submit_work_sheet.dart';
 import 'package:nizan_crm/features/portfolio/presentation/tile_preview.dart' show PortfolioAutoplayToggle, portfolioAutoplayProvider, savedWorksProvider;
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart';
@@ -46,6 +50,17 @@ List<PortfolioWork> rejectedWorks(PortfolioMe? me) {
   return [...open.where((w) => w.rejection!.rejected), ...open.where((w) => w.rejection!.resubmitted)];
 }
 
+/// Her videos the Creative Director sent back to her (locked till a new version is approved), each with its work — newest first.
+List<({MyPost post, PortfolioWork work})> sentBackVideos(PortfolioMe? me) {
+  final out = [
+    for (final w in me?.works ?? const <PortfolioWork>[])
+      for (final p in w.posts)
+        if (p.sentBack) (post: p, work: w),
+  ];
+  out.sort((a, b) => (b.post.review?.sentBack?.at ?? DateTime(2000)).compareTo(a.post.review?.sentBack?.at ?? DateTime(2000)));
+  return out;
+}
+
 /// What the portfolio shows: everything (all her works and her colleagues', newest first — no month to pick), only hers, only
 /// theirs, or her reviews.
 enum PortfolioView { all, mine, others, reviews }
@@ -60,8 +75,9 @@ class ArtistPortfolioScreen extends StatelessWidget {
   /// 0 = All, 1 = Other Artists, 2 = Reviews, 3 = My Works (the route's ?tab=others|reviews|works).
   final int initialTab;
 
+  // its tiles play the videos too: protected as the player is (secure_screen.dart)
   @override
-  Widget build(BuildContext context) => _Portfolio(initialTab: initialTab);
+  Widget build(BuildContext context) => SecureScreen(child: _Portfolio(initialTab: initialTab));
 }
 
 class _Portfolio extends ConsumerStatefulWidget {
@@ -122,6 +138,15 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
               child: Row(children: [
                 Expanded(child: _searchBar()),
                 const SizedBox(width: 2),
+                // Instagram's ＋: her edited video (and its raw clips) to the Creative Director — once Dropbox is connected
+                if (me != null && me.dropbox)
+                  IconButton(
+                    key: const Key('portfolio_submit'),
+                    tooltip: 'Submit a video to the Creative Director',
+                    color: Reel.soft,
+                    onPressed: () => pickWorkAndSubmit(context, me),
+                    icon: const Icon(Icons.add_box_outlined),
+                  ),
                 IconButton(
                   key: const Key('portfolio_saved'),
                   tooltip: _savedOnly ? 'Show everything' : 'Saved works',
@@ -142,7 +167,12 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
                 ),
               ]),
             ),
+            // the artists' stories (24 hours): "Your story" first
+            const StoriesBar(),
             _pills(context, me, all),
+            // Other Artists, one artist picked: her stories now and her Highlights
+            if (_view == PortfolioView.others && ref.watch(othersQueryProvider).artist.isNotEmpty)
+              Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: ArtistStoryStrip(employeeId: ref.watch(othersQueryProvider).artist)),
             Expanded(
               child: _view == PortfolioView.reviews
                   ? const _ReviewsTab()
@@ -208,6 +238,7 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
     final toAdd = stillToAdd(me).length;
     final rejected = rejectedWorks(me);
     final toRedo = rejected.where((w) => w.rejection!.rejected).length;
+    final sentBack = sentBackVideos(me);
     final hers = _view == PortfolioView.all || _view == PortfolioView.mine;
     Widget view(PortfolioView v, String key, String label) => Semantics(
           selected: _view == v,
@@ -238,6 +269,17 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
           tooltip: 'Works the Artist Head rejected — out of the portfolio until they are accepted',
           onTap: () => _showRejected(context),
         ),
+      // her videos the Creative Director sent back: locked till she sends a new version
+      if (hers && sentBack.isNotEmpty)
+        ReelPill(
+          key: const Key('portfolio_sent_back_pill'),
+          icon: Icons.lock_rounded,
+          label: 'Sent back (${sentBack.length})',
+          tone: Reel.redInk,
+          fill: Reel.redWash,
+          tooltip: 'Videos the Creative Director sent back to you — upload a new version',
+          onTap: () => sentBack.length == 1 ? showMySubmission(context, post: sentBack.first.post, client: sentBack.first.work.client) : _showSentBack(context),
+        ),
       if (_view == PortfolioView.mine) ...[
         ReelPill(key: const Key('portfolio_filter'), icon: Icons.tune_rounded, label: 'Filter', onTap: () => showPortfolioFilters(context, tab: 0)),
         if (show != 'all')
@@ -253,6 +295,7 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
         if (q.artist.isNotEmpty) ReelPill(key: const Key('others_artist_clear'), label: artistName, trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(artist: ''))),
         if (q.look.isNotEmpty) ReelPill(key: const Key('others_look_clear'), label: _cap(q.look), trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(look: ''))),
         if (q.district.isNotEmpty) ReelPill(key: const Key('others_district_clear'), label: _cap(q.district), trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(district: ''))),
+        if (q.part.isNotEmpty) ReelPill(key: const Key('others_skill_clear'), label: partLabel(q.part), trailing: Icons.close_rounded, onTap: () => setQ(q.copyWith(part: ''))),
       ],
       view(PortfolioView.reviews, 'portfolio_tab_reviews', 'Reviews'),
       if (_view != PortfolioView.reviews) const PortfolioAutoplayToggle(),
@@ -282,6 +325,9 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
                   padding: const EdgeInsets.only(bottom: 20),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     _Header(me: m),
+                    // her Highlights: stories she keeps on her Portfolio after the 24 hours
+                    HighlightsRow(employeeId: m.employeeId, mine: true),
+                    const SizedBox(height: 8),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -352,6 +398,15 @@ Future<void> showPortfolioFilters(BuildContext context, {required int tab}) => s
               for (final a in artists.where((a) => a.posts > 0))
                 ChoiceChip(key: Key('others_artist_${a.id}'), label: Text('${a.name} · ${a.posts}'), selected: q.artist == a.id, onSelected: (_) => set(q.copyWith(artist: a.id))),
             ]),
+            // the part: the saree drapist's draping, the hair stylist's hair (with an artist picked: the works SHE did that part of)
+            if (facets != null && (facets.skills.isNotEmpty || q.part.isNotEmpty)) ...[
+              title('Skill'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                ChoiceChip(key: const Key('others_skill_all'), label: const Text('Every skill'), selected: q.part.isEmpty, onSelected: (_) => set(q.copyWith(part: ''))),
+                for (final s in facets.skills)
+                  ChoiceChip(key: Key('others_skill_${s.value}'), label: Text('${partLabel(s.value)}${count(s.posts)}'), selected: q.part == s.value, onSelected: (_) => set(q.copyWith(part: s.value))),
+              ]),
+            ],
             title('Look'),
             Wrap(spacing: 8, runSpacing: 8, children: [
               ChoiceChip(key: const Key('others_look_all'), label: const Text('Every look'), selected: q.look.isEmpty, onSelected: (_) => set(q.copyWith(look: ''))),
@@ -427,7 +482,8 @@ class _Header extends ConsumerWidget {
         Expanded(
           child: Wrap(spacing: 28, runSpacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Row(mainAxisSize: MainAxisSize.min, children: [
-              ReelAvatar(photo: me.photo, name: me.name, size: narrow ? 64 : 84),
+              // her photo (she changes it here) with her story ring
+              MyStoryAvatar(employeeId: me.employeeId, name: me.name, photo: me.photo, size: narrow ? 64 : 84),
               const SizedBox(width: 16),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: narrow ? MediaQuery.sizeOf(context).width - 170 : 320),
@@ -442,7 +498,11 @@ class _Header extends ConsumerWidget {
                       Icon(Icons.edit_outlined, size: 15, color: crm.primary),
                     ]),
                   ),
-                  Text(me.artistRole == 'assistant' ? 'Assistant' : 'Artist', style: TextStyle(fontSize: 13, color: crm.textSecondary)),
+                  Text(
+                    [me.artistRole == 'assistant' ? 'Assistant' : 'Artist', if (me.skills.isNotEmpty) me.skills.map(partLabel).join(', ')].join(' · '),
+                    key: const Key('portfolio_role'),
+                    style: TextStyle(fontSize: 13, color: crm.textSecondary),
+                  ),
                 ]),
               ),
             ]),
@@ -526,6 +586,46 @@ Future<void> _showRejected(BuildContext context) => showModalBottomSheet<void>(
       }),
     );
 
+/// Her sent-back videos, in a sheet: each opens its own (why, and Upload new version).
+Future<void> _showSentBack(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (c) => Consumer(builder: (c, ref, _) {
+        final list = sentBackVideos(ref.watch(portfolioMeProvider).value);
+        final crm = c.crmColors;
+        return SingleChildScrollView(
+          key: const Key('portfolio_sent_back'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Sent back to you (${list.length})', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+            Text('Locked — only you see them — till the Creative Director approves your new version.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+            const SizedBox(height: 6),
+            if (list.isEmpty) Text('Nothing is sent back. 🎉', style: TextStyle(color: crm.textSecondary)),
+            for (final e in list)
+              ListTile(
+                key: Key('portfolio_sent_back_${e.post.id}'),
+                contentPadding: EdgeInsets.zero,
+                leading: SizedBox(width: 40, child: ClipRRect(borderRadius: BorderRadius.circular(6), child: FeedTile(picture: e.post.picture, video: true, locked: true))),
+                title: Text(
+                  [if (e.work.client.isNotEmpty) e.work.client, e.post.title.isNotEmpty ? e.post.title : 'Video'].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(e.post.review?.sentBack?.note ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(c);
+                  showMySubmission(context, post: e.post, client: e.work.client);
+                },
+              ),
+          ]),
+        );
+      }),
+    );
+
 /// One tile of the grid before it is built: the day it sorts by, the words a search looks in, and (a Dropbox video) what the player
 /// plays.
 class _Entry {
@@ -594,7 +694,8 @@ class _Feed extends ConsumerWidget {
           day: w.lastDay.isNotEmpty ? w.lastDay : p.publishedDay,
           words: [w.client, w.place, ...w.services, p.title, team, ...p.tags].join(' ').toLowerCase(),
           // one kept out as Rejected (training) opens the work, where it says why — it is not played as finished work
-          play: p.isDropbox && p.isVideo && !p.rejected
+          // one waiting for the Creative Director, or sent back to her, opens its own sheet (where it stands, what to do)
+          play: p.isDropbox && p.isVideo && !p.rejected && p.review == null
               ? PlayItem(
                   id: p.id,
                   title: p.title.isNotEmpty ? p.title : (w.services.isEmpty ? 'Video' : w.services.first),
@@ -616,20 +717,25 @@ class _Feed extends ConsumerWidget {
             // views are Instagram's: none for a photo or video from Dropbox
             views: p.isDropbox ? 0 : p.views,
             byline: w.client, // her own work: whose bride it was
-            badge: p.rejected
+            locked: p.sentBack,
+            badge: p.review != null
+                ? (p.sentBack ? 'Sent back' : 'Waiting for CD')
+                : p.rejected
                 ? 'Rejected'
-                : i != 0
-                    ? null
-                    : (w.rejection?.rejected ?? false)
-                        ? 'Rejected'
-                        : (w.rejection?.resubmitted ?? false)
-                            ? 'Sent again'
-                            : w.photosDue
-                                ? 'Photos due'
-                                : null,
-            badgeColor: p.rejected || (i == 0 && (w.rejection?.rejected ?? false)) ? Reel.red : null,
-            previewId: p.rejected ? '' : p.previewId,
-            onTap: play ?? () => showWorkDetail(context, w),
+                // the work's own state on its first tile, else the part she did on it (her hair, her draping)
+                : (i != 0
+                        ? null
+                        : (w.rejection?.rejected ?? false)
+                            ? 'Rejected'
+                            : (w.rejection?.resubmitted ?? false)
+                                ? 'Sent again'
+                                : w.photosDue
+                                    ? 'Photos due'
+                                    : null) ??
+                    (p.myParts.isEmpty ? null : p.myParts.map(partLabel).join(' + ')),
+            badgeColor: p.sentBack || (p.review == null && (p.rejected || (i == 0 && (w.rejection?.rejected ?? false)))) ? Reel.red : null,
+            previewId: p.rejected || p.review != null ? '' : p.previewId,
+            onTap: p.review != null ? () => showMySubmission(context, post: p, client: w.client) : play ?? () => showWorkDetail(context, w),
             menu: [
               (label: 'Open the work', icon: Icons.open_in_full_rounded, onTap: () => showWorkDetail(context, w)),
               if (link != null) (label: p.isDropbox ? 'Open in Dropbox' : 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: link),
@@ -647,7 +753,7 @@ class _Feed extends ConsumerWidget {
         id: post.id,
         day: post.publishedDay,
         // a colleague's work is found by its artists and its look — never by its client
-        words: [...post.artists.map((a) => a.name), ...post.tags, post.title].join(' ').toLowerCase(),
+        words: [...post.artists.map((a) => a.name), ...post.tags, post.title, for (final c in post.credits) if (c.part.isNotEmpty) partLabel(c.part)].join(' ').toLowerCase(),
         play: post.isDropbox && post.isVideo ? galleryPlayItem(post, opener: opener, details: () => _reviewPost(context, ref, post), detailsLabel: 'Review') : null,
         tile: (play) => FeedTile(
           key: Key('others_post_${post.id}'),
@@ -655,7 +761,7 @@ class _Feed extends ConsumerWidget {
           video: post.isVideo,
           views: post.isDropbox ? 0 : post.views,
           // a colleague's work: her artists, never the bride
-          caption: post.artists.isEmpty ? 'A colleague' : post.artists.map((a) => a.name).join(', '),
+          caption: post.credits.isNotEmpty ? creditLine(post.credits) : post.artists.isEmpty ? 'A colleague' : post.artists.map((a) => a.name).join(', '),
           previewId: post.previewId,
           onTap: play ?? () => _reviewPost(context, ref, post),
           menu: [
@@ -834,7 +940,7 @@ Future<void> _reviewPost(BuildContext context, WidgetRef ref, OthersPost post) =
           if (post.isDropbox)
             TextButton(key: const Key('others_view'), onPressed: () => post.isVideo ? playGalleryVideos(c, ref, post: post, posts: [post], label: 'Other Artists') : showGalleryWork(c, post: post), child: Text(post.isVideo ? 'Play' : 'View')),
           if (post.permalink.isNotEmpty)
-            TextButton(onPressed: () => ref.read(portfolioLinkOpenerProvider)(Uri.parse(post.permalink)), child: Text(post.isDropbox ? 'Open in Dropbox' : 'Open on Instagram')),
+            TextButton(onPressed: () => openWorkOutside(c, ref, post.permalink, consent: post.consent), child: Text(post.isDropbox ? 'Open in Dropbox' : 'Open on Instagram')),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
         ],
       ),
@@ -851,6 +957,43 @@ class _ReviewsTab extends ConsumerWidget {
           error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: AppErrorView(error: e, onRetry: () => ref.invalidate(myReviewsProvider))),
           data: (r) => ReviewsList(reviews: r, own: true),
         );
+  }
+}
+
+/// One review of her reel by the review panel: who (full name, department), her stars, her parts', the comment and the reel.
+class PanelReviewCard extends StatelessWidget {
+  const PanelReviewCard({super.key, required this.review});
+  final PanelReviewEntry review;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    final r = review;
+    final stars = (r.stars ?? r.overall.toDouble()).round().clamp(0, 5);
+    return Container(
+      key: Key('panel_review_${r.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: crm.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: crm.border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text.rich(TextSpan(children: [
+              TextSpan(text: r.reviewerName.isEmpty ? 'A reviewer' : r.reviewerName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              if (r.reviewerDept.isNotEmpty) TextSpan(text: '  ${r.reviewerDept}', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+            ])),
+          ),
+          Text('${'★' * stars}${'☆' * (5 - stars)}', style: TextStyle(color: Colors.amber.shade800, fontSize: 15)),
+        ]),
+        Text(
+          [if (r.title.isNotEmpty) r.title, if (r.day.isNotEmpty) dayLabel(r.day), 'overall ${r.overall}★'].join(' · '),
+          style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+        ),
+        if (r.parts.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 4), child: Text(r.parts.map((p) => '${partLabel(p.part)} ${p.stars}★').join(' · '), style: const TextStyle(fontSize: 12.5))),
+        if (r.comment.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('"${r.comment}"', style: const TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic))),
+      ]),
+    );
   }
 }
 
@@ -877,6 +1020,7 @@ class ReviewsList extends StatelessWidget {
         _stat(context, 'Clients', avg(r.clientAverage), '${r.client.length}'),
         _stat(context, 'Artist Head', avg(r.headAverages['overall']), '${r.head.length}'),
         if (!own) _stat(context, 'Colleagues', avg(r.peerAverages['overall']), '${r.peer.length}'),
+        if (r.panel.isNotEmpty) _stat(context, 'Review panel', avg(r.panelAverage), '${r.panel.length}'),
       ]),
       if (areaRows.isNotEmpty) ...[
         heading('By area'),
@@ -895,6 +1039,11 @@ class ReviewsList extends StatelessWidget {
       heading('From the Artist Head'),
       if (r.head.isEmpty) Text('No review from the Artist Head yet.', style: TextStyle(color: crm.textSecondary, fontSize: 12.5)),
       for (final h in r.head) ReviewCard(title: h.workClient.isEmpty ? 'A work' : h.workClient, review: h),
+      // the review panel: people of every department rating her reels (they did not know whose) — with their names
+      if (r.panel.isNotEmpty) ...[
+        heading('From the review panel'),
+        for (final p in r.panel) PanelReviewCard(review: p),
+      ],
       if (!own) ...[
         heading('From colleagues (she does not see these)'),
         if (r.peer.isEmpty) Text('None yet.', style: TextStyle(color: crm.textSecondary, fontSize: 12.5)),

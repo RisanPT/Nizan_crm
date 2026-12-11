@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nizan_crm/core/models/lead_activity.dart';
-import 'package:nizan_crm/features/sales/presentation/screens/sales_leads_screen.dart' show kLeadSources, coerceLeadSource;
+import 'package:nizan_crm/features/sales/presentation/screens/sales_leads_screen.dart' show kDefaultLeadSource, kLeadSourceFilters, kLeadSources, coerceLeadSource;
 
 // The CRM lead fields the Marketing Lead Report reads: how a follow-up is done (LeadActivity.channel) and "Website" as a lead source.
 
@@ -25,13 +25,35 @@ void main() {
   });
 
   group('lead source', () {
-    test('"Website" is a CRM lead source, and older spellings of it are read as Website', () {
-      expect(kLeadSources, contains('Website'));
-      expect(coerceLeadSource('Website'), 'Website');
-      expect(coerceLeadSource('website form'), 'Website');
-      expect(coerceLeadSource('Web site'), 'Website');
-      expect(coerceLeadSource('Webinar'), 'Other', reason: 'only the website, not anything that starts with "web"');
-      expect(coerceLeadSource('Walk-in'), 'Walk-in');
+    test('only the four lead sources (2026-12-08); WhatsApp is the default', () {
+      expect(kLeadSources, ['Instagram', 'WhatsApp', 'Profile Awareness', 'Meta Ad']);
+      expect(kDefaultLeadSource, 'WhatsApp');
+      expect(kLeadSourceFilters, ['All', 'Instagram', 'WhatsApp', 'Profile Awareness', 'Meta Ad']);
+    });
+
+    test('older spellings are read as one of the four', () {
+      const cases = {
+        '': 'WhatsApp',
+        'WhatsApp (Organic)': 'WhatsApp',
+        'wa': 'WhatsApp',
+        'IG Leads — Main Page': 'Instagram',
+        'IG Leads — Kerala Page': 'Instagram',
+        'Instagram Leads': 'Instagram',
+        'instagram': 'Instagram',
+        'Paid Ads Leads': 'Meta Ad',
+        'Trial Campaign Leads': 'Meta Ad',
+        'IG ads': 'Meta Ad',
+        'Facebook': 'Meta Ad',
+        'Meta Ad': 'Meta Ad',
+        'YouTube': 'Profile Awareness',
+        'Reference': 'Profile Awareness',
+        'Walk-in': 'Profile Awareness',
+        'Website': 'Profile Awareness',
+        'Webinar': 'Profile Awareness',
+        'Other': 'Profile Awareness',
+        'Profile Awareness': 'Profile Awareness',
+      };
+      cases.forEach((raw, want) => expect(coerceLeadSource(raw), want, reason: raw));
     });
   });
 }

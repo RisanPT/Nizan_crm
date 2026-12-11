@@ -17,6 +17,7 @@ import 'package:nizan_crm/features/portfolio/presentation/item_rejection_widgets
 import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/rejection_widgets.dart';
 import 'package:nizan_crm/features/portfolio/presentation/review_form_sheet.dart';
+import 'package:nizan_crm/features/portfolio/presentation/submit_work_sheet.dart';
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 import 'package:nizan_crm/features/portfolio/services/media_upload.dart';
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
@@ -149,7 +150,8 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
   /// The work's finished posts in the gallery ([rejected] false), or the ones kept out as Rejected — for training ([rejected] true).
   Widget _postGrid({bool rejected = false}) {
     final crm = context.crmColors;
-    final posts = [for (final p in w.posts) if (p.rejected == rejected) p];
+    // (a video waiting for the Creative Director or sent back to her is not finished work: it has its own section)
+    final posts = [for (final p in w.posts) if (p.rejected == rejected && p.review == null) p];
     if (posts.isEmpty) {
       return Text('No finished work yet. Once Marketing posts it on Instagram or adds its photos and videos from Dropbox, it shows here by itself.', key: const Key('work_no_posts'), style: TextStyle(fontSize: 12.5, color: crm.textSecondary));
     }
@@ -232,6 +234,55 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
               ItemRejectionNote(rejection: p.rejection!),
             ]),
           ),
+    ];
+  }
+
+  /// Her videos of this work sent to the Creative Director (waiting, or sent back to her) — and Submit, for a new one.
+  List<Widget> _forCd() {
+    final crm = context.crmColors;
+    final mine = [for (final p in w.posts) if (p.review != null) p];
+    return [
+      Text(
+        'Send your edited video and the raw clips you made it from. It goes into Reels once the Creative Director approves it.',
+        style: TextStyle(fontSize: 12, color: crm.textSecondary),
+      ),
+      if (mine.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final p in mine)
+            SizedBox(
+              width: 110,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: FeedTile(
+                  key: Key('work_submission_${p.id}'),
+                  picture: p.picture,
+                  video: true,
+                  locked: p.sentBack,
+                  caption: p.title.isNotEmpty ? p.title : 'Video',
+                  showName: true,
+                  badge: p.sentBack ? 'Sent back' : 'Waiting for CD',
+                  badgeColor: p.sentBack ? Reel.red : null,
+                  onTap: () => showMySubmission(context, post: p, client: w.client),
+                ),
+              ),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 10),
+      // the files go into the work's Dropbox folder: nothing to send until it is connected
+      if (ref.watch(rawFilesProvider((bookingId: w.bookingId, day: _day))).value?.dropbox == false)
+        Text('Dropbox is not connected yet — videos can be sent once it is.', key: const Key('work_submit_off'), style: TextStyle(fontSize: 12, color: crm.textSecondary))
+      else
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          key: const Key('work_submit'),
+          onPressed: () => showSubmitWorkSheet(context, SubmitTarget.work(bookingId: w.bookingId, client: w.client, days: [for (final d in w.days) d.day])),
+          icon: const Icon(Icons.send_rounded, size: 18),
+          label: const Text('Submit to Creative Director'),
+        ),
+      ),
     ];
   }
 
@@ -360,6 +411,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         // rejected by the Artist Head: why, and "Send again" (it closes the sheet: the work comes back as it stands now)
         RejectionBanner(work: w, onSent: () => Navigator.maybePop(context)),
         _section('Finished work', Icons.auto_awesome_outlined, [_postGrid()]),
+        KeyedSubtree(key: const Key('work_for_cd'), child: _section('Video for the Creative Director', Icons.video_library_outlined, _forCd())),
         if (w.posts.any((p) => p.rejected))
           KeyedSubtree(
             key: const Key('work_rejected_items'),

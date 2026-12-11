@@ -18,6 +18,9 @@ abstract final class Reel {
   static const amber = Color(0xFFF59E0B);
   static const amberInk = Color(0xFF92400E);
   static const amberWash = Color(0xFFFEF3C7);
+  // a note pinned on a video (its mark on the bar, its caption) — bright on the dark video; [pinInk] on white
+  static const pin = Color(0xFFFACC15);
+  static const pinInk = Color(0xFFA16207);
   static const green = Color(0xFF047857);
   static const greenWash = Color(0xFFD1FAE5);
   static const red = Color(0xFFDC2626);

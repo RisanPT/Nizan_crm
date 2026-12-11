@@ -3,6 +3,9 @@
 // days by month, the team, sources, days from lead to event, regions) over dates the CEO picks; a phone and a laptop; who may open it.
 // 2026-12-04 "need advanced filter and more options": the filters (sheet, chips, a tap on a bar or a salesperson), the Overview's
 // period, the whole waiting list, ⋮ → Download Excel.
+// 2026-12-08, the user's mockup: three tabs — Overview (the mockup: four figures, leads vs conversions, the conversion-rate trend,
+// revenue, the four lead sources, insights; backend GET /api/ceo/sales/summary), Lead Analytics (the old Overview + sources and lead
+// times), Revenue Analytics (the old Reports) — one period for all three, this month to start with.
 import 'package:dio/dio.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +19,7 @@ import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/core/utils/report_range.dart';
 import 'package:nizan_crm/features/ceo/data/ceo_sales_models.dart';
 import 'package:nizan_crm/features/ceo/presentation/screens/ceo_sales_screen.dart';
+import 'package:nizan_crm/features/ceo/presentation/widgets/ceo_sales_overview.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_sales_service.dart';
 import 'package:nizan_crm/features/sales/utils/lead_excel_export.dart' show leadXlsxSaverProvider;
 
@@ -186,10 +190,10 @@ Map<String, dynamic> _reports({String from = '2026-07-01', String to = '2026-12-
   ],
   'targetMinutes': 15,
   'bySource': [
-    {'name': 'Instagram (Main)', 'count': 1116},
+    {'name': 'Instagram', 'count': 1116},
     {'name': 'WhatsApp', 'count': 107},
-    {'name': 'Meta Ads', 'count': 24},
-    {'name': 'Other', 'count': 7},
+    {'name': 'Meta Ad', 'count': 24},
+    {'name': 'Profile Awareness', 'count': 7},
   ],
   'leadTime': {
     'buckets': [
@@ -209,13 +213,70 @@ Map<String, dynamic> _reports({String from = '2026-07-01', String to = '2026-12-
   ],
 };
 
+/// The Overview (the mockup) — this month: Week 1 and Week 2 so far, weeks 3–5 still to come.
+Map<String, dynamic> _summary({
+  SalesPeriod period = SalesPeriod.month,
+  bool filtered = false,
+  int leads = 486,
+  int leadsPrev = 450,
+  bool target = true,
+}) => {
+  'today': '2026-12-08',
+  'asOf': '2026-12-08T09:18:00.000Z',
+  'filtered': filtered,
+  'period': {
+    'key': period.key,
+    'from': period.isCustom ? _ymd(period.from!) : '2026-12-01',
+    'to': period.isCustom ? _ymd(period.to!) : '2026-12-31',
+    'prevFrom': '2026-11-01',
+    'prevTo': '2026-11-30',
+    'label': SalesPeriod.choices[period.key] ?? 'Your dates',
+    'prevLabel': previousPhrase(period.key),
+  },
+  'chart': {'from': '2026-12-01', 'to': '2026-12-31'},
+  'kpis': {
+    'leadsToday': 24,
+    'leadsYesterday': 21,
+    'leads': leads,
+    'leadsPrev': leadsPrev,
+    'conversions': 82,
+    'conversionsPrev': 70,
+    'conversionPct': 16.9,
+    'conversionPctPrev': 15.6,
+    'revenue': 1850000,
+    'revenuePrev': 1681818,
+  },
+  'buckets': [
+    {'key': 'w1', 'label': 'Week 1', 'from': '2026-12-01', 'to': '2026-12-07', 'leads': 120, 'conversions': 20, 'conversionPct': 16.7, 'revenue': 350000},
+    {'key': 'w2', 'label': 'Week 2', 'from': '2026-12-08', 'to': '2026-12-14', 'leads': 24, 'conversions': 3, 'conversionPct': 12.5, 'revenue': 85000},
+    for (final (i, d) in [(3, 15), (4, 22), (5, 29)])
+      {'key': 'w$i', 'label': 'Week $i', 'from': '2026-12-$d', 'to': '2026-12-${d + 6 > 31 ? 31 : d + 6}', 'future': true},
+  ],
+  'revenue': {'today': 85000, 'yesterday': 73913, 'week': 420000, 'weekBefore': 375000, 'month': 1850000, 'monthBefore': 1681818},
+  'sources': [
+    {'key': 'instagram', 'label': 'Instagram', 'count': 170, 'pct': 35},
+    {'key': 'whatsapp', 'label': 'WhatsApp', 'count': 146, 'pct': 30},
+    {'key': 'profile_awareness', 'label': 'Profile Awareness', 'count': 97, 'pct': 20},
+    {'key': 'meta_ads', 'label': 'Meta Ad', 'count': 73, 'pct': 15},
+  ],
+  'target': target
+      ? {'amount': 2500000, 'sold': 1850000, 'achievedPct': 74, 'expectedPct': 26, 'month': '2026-12', 'monthLabel': 'Dec 2026'}
+      : null,
+  'insights': [
+    {'tone': 'good', 'text': 'Leads are up by 8% compared to last month.'},
+    {'tone': 'good', 'text': 'Conversion rate is 16.9% this month (15.6% last month).'},
+    {'tone': 'info', 'text': 'Revenue achieved 74% of the Dec 2026 target.'},
+    {'tone': 'info', 'text': 'Instagram brought the most leads (35%).'},
+  ],
+};
+
 // sixteen places, so the sheet shows twelve and "+ n more"
 const _options = {
   'places': [
     'Kozhikode', 'Kochi', 'Bangalore', 'Malappuram', 'Thrissur', 'Kannur', 'Palakkad', 'Kasaragod', //
     'Wayanad', 'Kollam', 'Alappuzha', 'Idukki', 'Kottayam', 'Pathanamthitta', 'Chennai', 'Dubai',
   ],
-  'sources': ['Instagram (Main)', 'WhatsApp', 'Meta Ads', 'Website', 'Other'],
+  'sources': ['Instagram', 'WhatsApp', 'Profile Awareness', 'Meta Ad'],
   'salespeople': [
     {'id': 'u2', 'name': 'Arjun'},
     {'id': 'u1', 'name': 'Sana Sales'},
@@ -226,14 +287,25 @@ const _options = {
 };
 
 class _Fake extends CeoSalesService {
-  _Fake({this.waiting = 2, this.failOverview = false}) : super(Dio());
-  final int waiting;
-  final bool failOverview;
-  final ranges = <ReportRange?>[];
+  _Fake({this.waiting = 2, this.failOverview = false, this.failSummary = false, this.leads = 486, this.leadsPrev = 450}) : super(Dio());
+  final int waiting, leads, leadsPrev;
+  final bool failOverview, failSummary;
   final filters = <SalesFilter>[];
   final periods = <SalesPeriod>[];
   final reportFilters = <SalesFilter>[];
-  int overviews = 0;
+  final reportPeriods = <SalesPeriod?>[];
+  final summaryFilters = <SalesFilter>[];
+  final summaryPeriods = <SalesPeriod>[];
+  int overviews = 0, summaries = 0;
+
+  @override
+  Future<CeoSalesSummary> summary({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.month}) async {
+    summaries += 1;
+    summaryFilters.add(filter);
+    summaryPeriods.add(period);
+    if (failSummary) throw Exception('offline');
+    return CeoSalesSummary.fromJson(_summary(period: period, filtered: !filter.isEmpty, leads: leads, leadsPrev: leadsPrev));
+  }
 
   @override
   Future<CeoSalesOverview> overview({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.week}) async {
@@ -245,10 +317,10 @@ class _Fake extends CeoSalesService {
   }
 
   @override
-  Future<CeoSalesReports> reports({ReportRange? range, SalesFilter filter = const SalesFilter()}) async {
-    ranges.add(range);
+  Future<CeoSalesReports> reports({SalesPeriod? period, ReportRange? range, SalesFilter filter = const SalesFilter()}) async {
+    reportPeriods.add(period);
     reportFilters.add(filter);
-    return CeoSalesReports.fromJson(range?.from == null ? _reports() : _reports(from: _ymd(range!.from!), to: _ymd(range.to!)));
+    return CeoSalesReports.fromJson(_reports(from: '2026-12-01', to: '2026-12-31'));
   }
 
   @override
@@ -273,10 +345,13 @@ Future<_Fake> _pump(WidgetTester t, {double width = 1280, double height = 1800, 
   return f;
 }
 
-Future<void> _reportsTab(WidgetTester t) async {
-  await t.tap(find.text('Reports'));
+Future<void> _tab(WidgetTester t, int i) async {
+  await t.tap(find.byKey(Key('ceoSalesTab_$i')));
   await t.pumpAndSettle();
 }
+
+Future<void> _leadsTab(WidgetTester t) => _tab(t, 1);
+Future<void> _revenueTab(WidgetTester t) => _tab(t, 2);
 
 Finder _in(String key, Finder f) => find.descendant(of: find.byKey(Key(key)), matching: f);
 
@@ -293,9 +368,144 @@ void main() {
     expect(replyTime(24 * 60 + 180), '1 d 3 h');
   });
 
-  group('Overview', () {
+  test('money where room is short, a change in per cent, round axis steps, what a column is', () {
+    expect(rupeesCompact(1850000), '₹18.5L');
+    expect(rupeesCompact(12500000), '₹1.25Cr');
+    expect(rupeesCompact(85000), '₹85,000');
+    expect(rupeesCompact(950), '₹950');
+    expect(rupeesCompact(-640000), '-₹6.4L');
+    expect(changePct(24, 21), 14.3);
+    expect(changePct(5, 0), isNull, reason: 'nothing before');
+    expect(changePct(9, 10), -10);
+    expect(niceStep(6), 6);
+    expect(niceStep(0.3, whole: true), 1, reason: 'a count never steps by a fraction');
+    expect(niceStep(1.4, whole: true), 2);
+    expect(niceStep(4.95), 5);
+    expect(pctText(16.0), '16');
+    expect(pctText(16.94), '16.9');
+    expect(periodShort('month'), 'MTD');
+    expect(periodShort('7d'), 'last 7 days');
+    SummaryBucket b(String key, String from, String to) => SummaryBucket(key: key, label: key, from: from, to: to);
+    expect(bucketWord([b('w1', '2026-12-01', '2026-12-07')]), 'Weekly');
+    expect(bucketWord([b('2026-12-07', '2026-12-07', '2026-12-07')]), 'Daily');
+    expect(bucketWord([b('2026-07', '2026-07-01', '2026-07-31')]), 'Monthly');
+    expect(SalesPeriod.month.toQuery(), {'period': 'month'});
+    expect(const SalesPeriod('last_month').toQuery(), {'period': 'last_month'});
+  });
+
+  test('the summary as the server sends it; no target when none is set', () {
+    final s = CeoSalesSummary.fromJson(_summary());
+    expect((s.periodKey, s.leads, s.conversions, s.conversionPct, s.revenue), ('month', 486, 82, 16.9, 1850000.0));
+    expect(s.buckets.where((b) => b.future).length, 3);
+    expect([for (final x in s.sources) x.label], ['Instagram', 'WhatsApp', 'Profile Awareness', 'Meta Ad']);
+    expect(s.target?.monthLabel, 'Dec 2026');
+    expect(s.insights.first.tone, 'good');
+    expect(s.asOf, isNotNull);
+    expect(CeoSalesSummary.fromJson(_summary(target: false)).target, isNull);
+  });
+
+  group('Overview (the mockup)', () {
+    testWidgets('this month to start with: the four figures, each against the period before', (t) async {
+      final f = await _pump(t);
+      expect(f.summaryPeriods.single.key, 'month');
+      expect(f.overviews, 0, reason: 'Lead Analytics is asked for only when it is opened');
+      expect(_in('ceoSalesPeriod', find.text('This month')), findsOneWidget);
+      expect(_in('ceoSalesPeriod', find.text('1 Dec – 31 Dec')), findsOneWidget);
+      expect(_in('kpiLeadsToday', find.text('Leads Today')), findsOneWidget);
+      expect(_in('kpiLeadsToday', find.text('24')), findsOneWidget);
+      expect(_in('kpiLeadsToday', find.text('14.3% vs yesterday')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.text('Leads MTD')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.text('486')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.text('8% vs last month')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.byIcon(Icons.arrow_upward_rounded)), findsOneWidget);
+      expect(_in('kpiConversions', find.text('82')), findsOneWidget);
+      expect(_in('kpiConversions', find.text('16.9% conversion rate')), findsOneWidget);
+      expect(_in('kpiRevenue', find.text('Revenue MTD')), findsOneWidget);
+      expect(_in('kpiRevenue', find.text('₹18.5L')), findsOneWidget);
+      expect(_in('kpiRevenue', find.text('10% vs last month')), findsOneWidget);
+      expect(find.byKey(const Key('ceoSalesUpdated')), findsOneWidget);
+      final tops = {for (final k in ['kpiLeadsToday', 'kpiLeadsPeriod', 'kpiConversions', 'kpiRevenue']) t.getRect(find.byKey(Key(k))).top};
+      expect(tops, hasLength(1), reason: 'one row on a laptop, as the mockup');
+    });
+
+    testWidgets('fewer leads than before: the arrow points down, in red', (t) async {
+      await _pump(t, fake: _Fake(leads: 400, leadsPrev: 500));
+      expect(_in('kpiLeadsPeriod', find.text('20% vs last month')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.byIcon(Icons.arrow_downward_rounded)), findsOneWidget);
+    });
+
+    testWidgets('leads vs conversions and the conversion-rate trend: the weeks so far drawn, the weeks to come named only', (t) async {
+      await _pump(t);
+      expect(_in('ceoSalesLeadsVsConversions', find.text('Weekly Leads vs Conversions')), findsOneWidget);
+      final combo = t.widget<CustomPaint>(find.byKey(const Key('ceoSalesComboChart'))).painter! as LeadsConversionsPainter;
+      expect(combo.buckets, hasLength(5));
+      expect(combo.countMax, greaterThanOrEqualTo(120));
+      expect(combo.countMax % 4, 0, reason: 'four whole steps');
+      expect(combo.pctMax, greaterThanOrEqualTo(16.7));
+      final trend = t.widget<CustomPaint>(find.byKey(const Key('ceoSalesTrendChart'))).painter! as ConversionTrendPainter;
+      expect(trend.pctMax, lessThanOrEqualTo(100));
+      // what a screen reader hears: the weeks so far, not the weeks to come
+      final heard = t.getSemantics(find.byKey(const Key('ceoSalesComboChart'))).label;
+      expect(heard, contains('Week 1: 120 leads, 20 conversions (16.7%)'));
+      expect(heard, isNot(contains('Week 3')));
+      expect(_in('ceoSalesConversionTrend', find.text('Booked leads ÷ leads, 16.9% this month')), findsOneWidget);
+    });
+
+    testWidgets('revenue today, this week and this month against the same days before; the month\'s target', (t) async {
+      await _pump(t);
+      expect(_in('revToday', find.text('₹85,000')), findsOneWidget);
+      expect(_in('revToday', find.text('15%')), findsOneWidget);
+      expect(_in('revWeek', find.text('₹4,20,000')), findsOneWidget);
+      expect(_in('revWeek', find.text('12%')), findsOneWidget);
+      expect(_in('revMonth', find.text('₹18,50,000')), findsOneWidget);
+      expect(_in('revMonth', find.text('10%')), findsOneWidget);
+      expect(_in('ceoSalesTarget', find.text('Dec 2026 target ₹25L · 74% sold (26% of the month gone)')), findsOneWidget);
+      final bars = t.widget<CustomPaint>(find.byKey(const Key('ceoSalesRevenueChart'))).painter! as RevenueBarsPainter;
+      expect(bars.revenueMax, greaterThanOrEqualTo(350000));
+      expect(_in('ceoSalesRevenuePerf', find.text('Weekly revenue')), findsOneWidget);
+    });
+
+    testWidgets('the four lead sources: the donut with the total in the middle, each with its share', (t) async {
+      await _pump(t);
+      expect(_in('ceoSalesLeadSources', find.text('486')), findsOneWidget);
+      for (final (k, label, pct) in [
+        ('instagram', 'Instagram', '35%'),
+        ('whatsapp', 'WhatsApp', '30%'),
+        ('profile_awareness', 'Profile Awareness', '20%'),
+        ('meta_ads', 'Meta Ad', '15%'),
+      ]) {
+        expect(_in('source_$k', find.text(label)), findsOneWidget);
+        expect(_in('source_$k', find.text(pct)), findsOneWidget);
+      }
+      final donut = t.widget<CustomPaint>(find.byKey(const Key('ceoSalesDonut'))).painter! as SourceDonutPainter;
+      expect(donut.values, [170, 146, 97, 73]);
+    });
+
+    testWidgets('the insights, and View Detailed Report opens Revenue Analytics', (t) async {
+      await _pump(t);
+      expect(_in('ceoSalesInsights', find.text('Leads are up by 8% compared to last month.')), findsOneWidget);
+      expect(_in('ceoSalesInsights', find.byIcon(Icons.check_circle_rounded)), findsNWidgets(2));
+      await t.ensureVisible(find.byKey(const Key('ceoSalesDetails')));
+      await t.tap(find.byKey(const Key('ceoSalesDetails')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('ceoSalesTeamTable')), findsOneWidget);
+    });
+
+    testWidgets('refresh asks again; a failure offers Try again', (t) async {
+      final f = await _pump(t);
+      await t.tap(find.byKey(const Key('ceoSalesRefresh')));
+      await t.pumpAndSettle();
+      expect(f.summaries, 2);
+      await t.pumpWidget(const SizedBox());
+      await _pump(t, fake: _Fake(failSummary: true));
+      expect(find.text('Try again'), findsOneWidget);
+    });
+  });
+
+  group('Lead Analytics (what the Overview was)', () {
     testWidgets('the four figures, each with its chip', (t) async {
       await _pump(t);
+      await _leadsTab(t);
       expect(_in('kpiNewLeads', find.text('24')), findsOneWidget);
       expect(_in('kpiNewLeads', find.text('+6 vs yesterday')), findsOneWidget);
       expect(_in('kpiFirstReply', find.text('12 min')), findsOneWidget);
@@ -305,19 +515,13 @@ void main() {
       expect(_in('kpiAlerts', find.text('3')), findsOneWidget);
       expect(_in('kpiAlerts', find.text('2 follow-ups late')), findsOneWidget);
       expect(_in('kpiAlerts', find.text('1 lost to approve')), findsOneWidget);
-      expect(find.byKey(const Key('ceoSalesUpdated')), findsOneWidget);
+      final tops = {for (final k in ['kpiNewLeads', 'kpiFirstReply', 'kpiWaiting', 'kpiAlerts']) t.getRect(find.byKey(Key(k))).top};
+      expect(tops, hasLength(1));
     });
 
-    testWidgets('on a laptop the four figures are one row, as on the slide', (t) async {
+    testWidgets('leads by place, the most first, the longest bar the biggest', (t) async {
       await _pump(t);
-      final tops = [
-        for (final k in ['kpiNewLeads', 'kpiFirstReply', 'kpiWaiting', 'kpiAlerts']) t.getRect(find.byKey(Key(k))).top,
-      ];
-      expect(tops.toSet().length, 1);
-    });
-
-    testWidgets('leads this week by place, the most first, the longest bar the biggest', (t) async {
-      await _pump(t);
+      await _leadsTab(t);
       expect(_in('ceoSalesByPlace', find.text('Kozhikode')), findsOneWidget);
       expect(_in('ceoSalesByPlace', find.text('58')), findsOneWidget);
       expect(_in('ceoSalesByPlace', find.text('Not set')), findsOneWidget);
@@ -327,6 +531,7 @@ void main() {
 
     testWidgets('needs a person now: where and when (never a name), why it is urgent, how long — late in red', (t) async {
       await _pump(t);
+      await _leadsTab(t);
       expect(_in('waiting_w1', find.text('Malappuram: wedding in 79 days')), findsOneWidget);
       expect(_in('waiting_w1', find.text('Hot')), findsOneWidget);
       expect(_in('waiting_w1', find.text('47 min')), findsOneWidget);
@@ -341,46 +546,51 @@ void main() {
 
     testWidgets('nobody waiting says so', (t) async {
       await _pump(t, fake: _Fake(waiting: 0));
+      await _leadsTab(t);
       expect(_in('kpiWaiting', find.text('Nobody waiting')), findsOneWidget);
       expect(find.textContaining('Nobody is waiting'), findsOneWidget);
     });
 
-    testWidgets('the funnel this week, Booked in green, and the lost beside it', (t) async {
-      await _pump(t);
+    testWidgets('the funnel, the lost beside it; the four sources; days from lead to event (the undated said)', (t) async {
+      final f = await _pump(t);
+      await _leadsTab(t);
       for (final s in ['Leads', 'Contacted', 'Qualified', 'Booked']) {
         expect(_in('ceoSalesFunnel', find.text(s)), findsOneWidget);
       }
       expect(_in('ceoSalesFunnel', find.text('142')), findsOneWidget);
       expect(_in('ceoSalesFunnel', find.text('9 lost')), findsOneWidget);
+      for (final s in ['Instagram', 'WhatsApp', 'Meta Ad', 'Profile Awareness']) {
+        expect(_in('ceoSalesSources', find.text(s)), findsOneWidget);
+      }
+      expect(_in('ceoSalesSources', find.text('1,116')), findsOneWidget);
+      expect(_in('ceoSalesLeadTime', find.text('120 or more')), findsOneWidget);
+      expect(_in('ceoSalesLeadTime', find.text('11 leads gave no event date')), findsOneWidget);
+      expect(f.reportPeriods.last?.key, 'month', reason: 'the reports follow the dashboard\'s period');
     });
 
-    testWidgets('sales this week against the same days last week', (t) async {
-      await _pump(t);
-      expect(_in('weekBookings', find.text('7')), findsOneWidget);
-      expect(_in('weekBookings', find.text('vs 5')), findsOneWidget);
-      expect(_in('weekValue', find.text('₹2,45,000')), findsOneWidget);
-      expect(_in('weekValue', find.text('vs ₹2,60,000')), findsOneWidget);
-      expect(_in('weekAdvance', find.text('same as last week')), findsOneWidget);
-    });
-
-    testWidgets('refresh asks again; a failure offers Try again', (t) async {
-      final f = await _pump(t);
-      await t.tap(find.byKey(const Key('ceoSalesRefresh')));
-      await t.pumpAndSettle();
-      expect(f.overviews, 2);
-      await t.pumpWidget(const SizedBox());
+    testWidgets('a failure offers Try again', (t) async {
       await _pump(t, fake: _Fake(failOverview: true));
+      await _leadsTab(t);
       expect(find.text('Try again'), findsOneWidget);
     });
   });
 
-  group('Reports', () {
+  group('Revenue Analytics (what the Reports were)', () {
+    testWidgets('the period\'s sales against the period before, the totals', (t) async {
+      await _pump(t);
+      await _revenueTab(t);
+      expect(find.text('Sales this month'), findsOneWidget);
+      expect(_in('weekBookings', find.text('7')), findsOneWidget);
+      expect(_in('weekBookings', find.text('vs 5')), findsOneWidget);
+      expect(_in('weekValue', find.text('₹2,45,000')), findsOneWidget);
+      expect(_in('weekValue', find.text('vs ₹2,60,000')), findsOneWidget);
+      expect(_in('weekAdvance', find.text('same as last month')), findsOneWidget);
+      expect(find.text('1 Dec – 31 Dec: 1254 leads · 88 booked · 96 sales worth ₹34,56,000'), findsOneWidget);
+    });
+
     testWidgets('event days booked by month: seven months, the count over each, the year on the first', (t) async {
-      final f = await _pump(t);
-      await _reportsTab(t);
-      expect(f.ranges, [null], reason: 'the server\'s default: the last six months');
-      expect(find.byKey(const Key('ceoSalesRange')), findsOneWidget);
-      expect(find.text('1 Jul – 4 Dec 2026'), findsOneWidget);
+      await _pump(t);
+      await _revenueTab(t);
       for (final m in ['2026-12', '2027-01', '2027-06']) {
         expect(find.byKey(Key('eventMonth_$m')), findsOneWidget);
       }
@@ -394,42 +604,17 @@ void main() {
       expect(jan, greaterThan(dec));
     });
 
-    testWidgets('the team table: leads, contacted, booked, conversion, first reply', (t) async {
+    testWidgets('the team table: leads, contacted, booked, conversion, first reply; regions with their value', (t) async {
       await _pump(t);
-      await _reportsTab(t);
+      await _revenueTab(t);
       expect(_in('ceoSalesTeamTable', find.text('Sana Sales')), findsOneWidget);
       expect(_in('ceoSalesTeamTable', find.text('8.3%')), findsOneWidget);
       expect(_in('ceoSalesTeamTable', find.text('9 min')), findsOneWidget);
       expect(_in('ceoSalesTeamTable', find.text('31 min')), findsOneWidget);
       expect(_in('ceoSalesTeamTable', find.text('Unassigned')), findsOneWidget);
       expect(_in('ceoSalesTeamTable', find.text('Contacted')), findsOneWidget);
-    });
-
-    testWidgets('sources, days from lead to event (the undated said), regions with their value', (t) async {
-      await _pump(t);
-      await _reportsTab(t);
-      expect(_in('ceoSalesSources', find.text('1,116')), findsOneWidget);
-      expect(_in('ceoSalesLeadTime', find.text('120 or more')), findsOneWidget);
-      expect(_in('ceoSalesLeadTime', find.text('11 leads gave no event date')), findsOneWidget);
       expect(_in('ceoSalesRegions', find.text('Kozhikode')), findsOneWidget);
       expect(_in('ceoSalesRegions', find.text('₹29,00,000')), findsOneWidget);
-      expect(find.text('1254 leads · 88 booked · 96 sales worth ₹34,56,000'), findsOneWidget);
-    });
-
-    testWidgets('picking dates asks the server for them', (t) async {
-      final f = await _pump(t);
-      await _reportsTab(t);
-      await t.tap(find.byKey(const Key('ceoSalesRange')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Last month'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Show'));
-      await t.pumpAndSettle();
-      expect(f.ranges.length, 2);
-      final r = f.ranges.last!;
-      final now = DateTime.now();
-      expect(r.from, DateTime(now.year, now.month - 1, 1));
-      expect(find.byKey(const Key('ceoSalesRange')), findsOneWidget);
     });
   });
 
@@ -457,26 +642,30 @@ void main() {
       expect(SalesPeriod.week.toQuery(), {'period': 'week'});
     });
 
-    testWidgets('the sheet offers the choices; ticked ones go to both tabs as chips; × takes one off; Clear all', (t) async {
+    testWidgets('the sheet offers the choices; ticked ones go to all three tabs as chips; × takes one off; Clear all', (t) async {
       final f = await _pump(t);
       expect(find.byKey(const Key('ceoSalesActiveFilters')), findsNothing);
       await t.tap(find.byKey(const Key('ceoSalesFilters')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('ceoSalesFilterSheet')), findsOneWidget);
+      for (final s in ['Instagram', 'WhatsApp', 'Profile Awareness', 'Meta Ad']) {
+        expect(find.byKey(Key('opt_source_$s')), findsOneWidget, reason: 'the four sources only');
+      }
       await t.tap(find.byKey(const Key('opt_place_Kochi')));
       await t.tap(find.byKey(const Key('opt_salesperson_u1')));
       await t.pump();
       await t.tap(find.byKey(const Key('ceoFiltersApply')));
       await t.pumpAndSettle();
-      expect(f.filters.last.of(SalesFilterKind.place), {'Kochi'});
-      expect(f.filters.last.of(SalesFilterKind.salesperson), {'u1'});
+      expect(f.summaryFilters.last.of(SalesFilterKind.place), {'Kochi'});
+      expect(f.summaryFilters.last.of(SalesFilterKind.salesperson), {'u1'});
       expect(find.text('Place: Kochi'), findsOneWidget);
       expect(find.text('Salesperson: Sana Sales'), findsOneWidget);
       expect(find.text('Filters · 2'), findsOneWidget);
       expect(find.textContaining('Narrowed by your filters'), findsWidgets);
-      // the reports use them too
-      await _reportsTab(t);
+      // the other tabs use them too
+      await _revenueTab(t);
       expect(f.reportFilters.last.of(SalesFilterKind.salesperson), {'u1'});
+      expect(f.filters.last.of(SalesFilterKind.place), {'Kochi'});
       // × on one chip
       await t.tap(find.descendant(of: find.byKey(const Key('filterChip_place_Kochi')), matching: find.byIcon(Icons.close_rounded)));
       await t.pumpAndSettle();
@@ -485,6 +674,7 @@ void main() {
       await t.tap(find.byKey(const Key('ceoSalesClearFilters')));
       await t.pumpAndSettle();
       expect(f.reportFilters.last.isEmpty, isTrue);
+      expect(f.summaryFilters.last.isEmpty, isTrue);
       expect(find.byKey(const Key('ceoSalesActiveFilters')), findsNothing);
     });
 
@@ -509,6 +699,7 @@ void main() {
 
     testWidgets('a tap on a place filters by it, again takes it off; "Not set" = no place', (t) async {
       final f = await _pump(t);
+      await _leadsTab(t);
       await t.tap(_in('ceoSalesByPlace', find.text('Kochi')));
       await t.pumpAndSettle();
       expect(f.filters.last.of(SalesFilterKind.place), {'Kochi'});
@@ -522,9 +713,13 @@ void main() {
       expect(f.filters.last.of(SalesFilterKind.place), {kSalesNotSet});
     });
 
-    testWidgets('Reports: a tap on a salesperson (Unassigned = nobody), a source or a region filters by it', (t) async {
+    testWidgets('a tap on a source (Lead Analytics), a salesperson (Unassigned = nobody) or a region filters by it', (t) async {
       final f = await _pump(t);
-      await _reportsTab(t);
+      await _leadsTab(t);
+      await t.tap(_in('ceoSalesSources', find.text('WhatsApp')));
+      await t.pumpAndSettle();
+      expect(f.reportFilters.last.of(SalesFilterKind.source), {'WhatsApp'});
+      await _revenueTab(t);
       await t.tap(_in('ceoSalesTeamTable', find.text('Arjun')));
       await t.pumpAndSettle();
       expect(f.reportFilters.last.of(SalesFilterKind.salesperson), {'u2'});
@@ -533,42 +728,52 @@ void main() {
       await t.pumpAndSettle();
       expect(f.reportFilters.last.of(SalesFilterKind.salesperson), {'u2', kSalesNotSet});
       expect(find.text('Salesperson: Unassigned'), findsOneWidget);
-      await t.tap(_in('ceoSalesSources', find.text('WhatsApp')));
-      await t.pumpAndSettle();
-      expect(f.reportFilters.last.of(SalesFilterKind.source), {'WhatsApp'});
       await t.tap(_in('ceoSalesRegions', find.text('Karnataka')));
       await t.pumpAndSettle();
       expect(f.reportFilters.last.of(SalesFilterKind.place), {'Karnataka'});
-      expect(f.filters.last.of(SalesFilterKind.place), {'Karnataka'}, reason: 'the Overview too');
+      expect(f.summaryFilters.last.of(SalesFilterKind.place), {'Karnataka'}, reason: 'the Overview too');
     });
   });
 
   group('the period and more options', () {
-    testWidgets('this week by default; Today asks for today and the panels say so', (t) async {
+    testWidgets('one period for all three tabs: Today asks each for today and the panels say so; ⋮ → back to this month', (t) async {
       final f = await _pump(t);
-      expect(f.periods.last.key, 'week');
-      expect(_in('ceoSalesPeriod', find.text('This week')), findsOneWidget);
-      expect(find.text('30 Nov – 4 Dec · against the same days last week'), findsOneWidget);
+      await _leadsTab(t);
+      expect(f.periods.last.key, 'month');
       await t.tap(find.byKey(const Key('ceoSalesPeriod')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('period_today')));
       await t.pumpAndSettle();
       expect(f.periods.last.key, 'today');
-      expect(find.text('Sales today'), findsOneWidget);
+      expect(f.summaryPeriods.last.key, 'today');
+      expect(f.reportPeriods.last?.key, 'today');
       expect(find.text('Funnel today'), findsOneWidget);
       expect(find.text('The leads that came in today, by how far they have got'), findsOneWidget);
       expect(find.text('Leads today by place'), findsOneWidget);
+      await _revenueTab(t);
+      expect(find.text('Sales today'), findsOneWidget);
       expect(_in('weekAdvance', find.text('same as yesterday')), findsOneWidget);
-      expect(find.text('4 Dec · against yesterday'), findsOneWidget);
-      // ⋮ → back to this week
+      await _tab(t, 0);
+      expect(_in('kpiLeadsPeriod', find.text('Leads today')), findsOneWidget);
       await t.tap(find.byKey(const Key('ceoSalesMore')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('ceoSalesMenuWeek')));
+      await t.tap(find.byKey(const Key('ceoSalesMenuMonth')));
       await t.pumpAndSettle();
-      expect(f.periods.last.key, 'week');
+      expect(f.summaryPeriods.last.key, 'month');
     });
 
-    testWidgets('your own dates for the Overview', (t) async {
+    testWidgets('last month is a quick choice', (t) async {
+      final f = await _pump(t);
+      await t.tap(find.byKey(const Key('ceoSalesPeriod')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('period_last_month')));
+      await t.pumpAndSettle();
+      expect(f.summaryPeriods.last.key, 'last_month');
+      expect(_in('kpiLeadsPeriod', find.text('Leads last month')), findsOneWidget);
+      expect(_in('kpiLeadsPeriod', find.text('8% vs the month before')), findsOneWidget);
+    });
+
+    testWidgets('your own dates for the dashboard', (t) async {
       final f = await _pump(t);
       await t.tap(find.byKey(const Key('ceoSalesPeriod')));
       await t.pumpAndSettle();
@@ -579,14 +784,17 @@ void main() {
       await t.tap(find.text('Show'));
       await t.pumpAndSettle();
       final now = DateTime.now();
-      expect(f.periods.last.key, 'custom');
-      expect(f.periods.last.from, DateTime(now.year, now.month - 1, 1));
-      expect(find.text('Sales in these dates'), findsOneWidget);
+      expect(f.summaryPeriods.last.key, 'custom');
+      expect(f.summaryPeriods.last.from, DateTime(now.year, now.month - 1, 1));
+      await _leadsTab(t);
       expect(find.text('The leads that came in these dates, by how far they have got'), findsOneWidget, reason: 'never "came in in"');
+      await _revenueTab(t);
+      expect(find.text('Sales in these dates'), findsOneWidget);
     });
 
     testWidgets('needs a person now: the first six, then Show all', (t) async {
       await _pump(t, fake: _Fake(waiting: 9));
+      await _leadsTab(t);
       expect(find.byKey(const Key('waiting_w6')), findsOneWidget);
       expect(find.byKey(const Key('waiting_w7')), findsNothing);
       expect(_in('ceoSalesWaiting', find.text('6 of 9')), findsOneWidget);
@@ -597,13 +805,17 @@ void main() {
       expect(_in('ceoSalesWaiting', find.text('6 of 9')), findsNothing);
     });
 
-    testWidgets('⋮ → Download Excel: both tabs and the filters in one workbook (the Reports fetched if not opened)', (t) async {
+    testWidgets('⋮ → Download Excel: the three tabs and the filters in one workbook (tabs not opened fetched)', (t) async {
       final saved = <(String, List<int>)>[];
       final f = await _pump(
         t,
         extra: [leadXlsxSaverProvider.overrideWithValue((String name, List<int> bytes) async => saved.add((name, bytes)))],
       );
-      await t.tap(_in('ceoSalesByPlace', find.text('Kochi')));
+      await t.tap(find.byKey(const Key('ceoSalesFilters')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('opt_place_Kochi')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('ceoFiltersApply')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('ceoSalesMore')));
       await t.pumpAndSettle();
@@ -613,23 +825,31 @@ void main() {
       expect(saved.single.$1, matches(RegExp(r'^ceo-sales-\d{4}-\d{2}-\d{2}\.xlsx$')));
       expect(f.reportFilters.last.of(SalesFilterKind.place), {'Kochi'});
       final book = Excel.decodeBytes(saved.single.$2);
-      expect(book.tables.keys, containsAll(['Overview', 'Reports', 'Filters']));
+      expect(book.tables.keys, containsAll(['Overview', 'Lead Analytics', 'Revenue Analytics', 'Filters']));
       String text(String sheet) => [
         for (final row in book.tables[sheet]!.rows)
           for (final c in row) '${c?.value ?? ''}',
       ].join('|');
-      expect(text('Overview'), contains('New leads today|24'));
-      expect(text('Overview'), contains('Malappuram'));
-      expect(text('Reports'), contains('Sana Sales'));
+      expect(text('Overview'), contains('Leads|486|450|8'));
+      expect(text('Overview'), contains('Week 1|2026-12-01|2026-12-07|120|20|16.7|350000'));
+      expect(text('Overview'), isNot(contains('Week 3')), reason: 'the weeks to come are left out');
+      expect(text('Overview'), contains('Meta Ad|73|15'));
+      expect(text('Lead Analytics'), contains('New leads today|24'));
+      expect(text('Lead Analytics'), contains('Malappuram'));
+      expect(text('Lead Analytics'), contains('Profile Awareness|7'));
+      expect(text('Revenue Analytics'), contains('Sana Sales'));
+      expect(text('Revenue Analytics'), contains('Bookings made|7|5'));
       expect(text('Filters'), contains('Place: Kochi'));
       expect(find.textContaining('Saved ceo-sales-'), findsOneWidget);
     });
 
     testWidgets('⋮ → Clear the filters is off until a filter is on', (t) async {
       await _pump(t);
+      await _leadsTab(t);
       await t.tap(find.byKey(const Key('ceoSalesMore')));
       await t.pumpAndSettle();
       expect(t.widget<PopupMenuItem<String>>(find.byKey(const Key('ceoSalesMenuClear'))).enabled, isFalse);
+      expect(t.widget<PopupMenuItem<String>>(find.byKey(const Key('ceoSalesMenuMonth'))).enabled, isFalse, reason: 'already this month');
       await t.tapAt(const Offset(5, 5));
       await t.pumpAndSettle();
       await t.tap(_in('ceoSalesByPlace', find.text('Kochi')));
@@ -643,50 +863,64 @@ void main() {
   });
 
   group('sizes', () {
-    for (final w in [360.0, 390.0, 820.0]) {
-      testWidgets('${w.toInt()} wide: both tabs lay out with no overflow', (t) async {
-        await _pump(t, width: w, height: 2400);
+    for (final w in [360.0, 390.0, 820.0, 1100.0, 1440.0]) {
+      testWidgets('${w.toInt()} wide: all three tabs lay out with no overflow', (t) async {
+        await _pump(t, width: w, height: 2600);
         expect(t.takeException(), isNull);
-        await _reportsTab(t);
+        await _leadsTab(t);
+        expect(t.takeException(), isNull);
+        await _revenueTab(t);
         expect(t.takeException(), isNull);
       });
     }
 
-    testWidgets('Overview | Reports is a small switch as wide as its words, not a bar across the screen', (t) async {
-      await _pump(t);
-      expect(t.getSize(find.byKey(const Key('ceoSalesTabs'))).width, lessThan(400), reason: 'the row is 1248 wide');
-      await _reportsTab(t);
-      expect(find.byKey(const Key('ceoSalesTeamTable')), findsOneWidget);
-      await t.tap(find.text('Overview'));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('kpiNewLeads')), findsOneWidget);
+    testWidgets('on a laptop: the tabs a small switch, the period beside them; the cards in rows as the mockup', (t) async {
+      await _pump(t, width: 1440);
+      expect(t.getSize(find.byKey(const Key('ceoSalesTabs'))).width, lessThan(1440 / 2), reason: 'not a bar across the screen');
+      final tabs = t.getRect(find.byKey(const Key('ceoSalesTabs'))), period = t.getRect(find.byKey(const Key('ceoSalesPeriod')));
+      expect(period.center.dy, closeTo(tabs.center.dy, 4), reason: 'one row');
+      final combo = t.getRect(find.byKey(const Key('ceoSalesLeadsVsConversions')));
+      final trend = t.getRect(find.byKey(const Key('ceoSalesConversionTrend')));
+      expect(trend.top, combo.top);
+      expect(combo.width, greaterThan(trend.width));
+      final rev = t.getRect(find.byKey(const Key('ceoSalesRevenuePerf')));
+      final src = t.getRect(find.byKey(const Key('ceoSalesLeadSources')));
+      final ins = t.getRect(find.byKey(const Key('ceoSalesInsights')));
+      expect({rev.top, src.top, ins.top}, hasLength(1));
+      expect(src.height, ins.height, reason: 'a row\'s cards as tall as the tallest');
     });
 
-    testWidgets('on a phone the tabs have the row: the time moves onto the refresh button', (t) async {
-      await _pump(t, width: 390, height: 2400);
+    testWidgets('on a phone: short tab names, the period on a row of its own, the time on the refresh button', (t) async {
+      await _pump(t, width: 390, height: 2600);
       expect(find.byKey(const Key('ceoSalesUpdated')), findsNothing);
       final tip = t.widget<IconButton>(find.byKey(const Key('ceoSalesRefresh'))).tooltip!;
       expect(tip, startsWith('Updated '));
-      expect(t.getRect(find.text('Reports')).right, lessThan(t.getRect(find.byKey(const Key('ceoSalesRefresh'))).left));
-      await _reportsTab(t);
+      expect(_in('ceoSalesTabs', find.text('Leads')), findsOneWidget);
+      expect(_in('ceoSalesTabs', find.text('Revenue')), findsOneWidget);
+      expect(t.getRect(find.byKey(const Key('ceoSalesTabs'))).right, lessThanOrEqualTo(t.getRect(find.byKey(const Key('ceoSalesFilters'))).left));
+      expect(t.getRect(find.byKey(const Key('ceoSalesPeriod'))).top, greaterThan(t.getRect(find.byKey(const Key('ceoSalesTabs'))).bottom));
+      // the four figures two by two, the cards one under another
+      final a = t.getRect(find.byKey(const Key('kpiLeadsToday'))), b = t.getRect(find.byKey(const Key('kpiLeadsPeriod')));
+      final c = t.getRect(find.byKey(const Key('kpiConversions')));
+      expect(a.top, b.top);
+      expect(c.top, greaterThan(a.bottom));
+      final src = t.getRect(find.byKey(const Key('ceoSalesLeadSources'))), ins = t.getRect(find.byKey(const Key('ceoSalesInsights')));
+      expect(ins.top, greaterThan(src.bottom));
+      await _revenueTab(t);
       expect(find.byKey(const Key('ceoSalesTeamTable')), findsOneWidget);
     });
 
-    testWidgets('on a phone the alerts chips go one under the other, neither cut short', (t) async {
+    testWidgets('on a phone the alerts chips go one under the other, neither cut short; the figures two by two', (t) async {
       await _pump(t, width: 390, height: 2400);
+      await _leadsTab(t);
       final a = t.getRect(find.text('2 follow-ups late')), b = t.getRect(find.text('1 lost to approve'));
       expect(b.top, greaterThan(a.top));
       final card = t.getRect(find.byKey(const Key('kpiAlerts')));
       expect(a.right, lessThanOrEqualTo(card.right));
       expect(b.right, lessThanOrEqualTo(card.right));
-    });
-
-    testWidgets('on a phone the four figures go two by two', (t) async {
-      await _pump(t, width: 390, height: 2400);
-      final a = t.getRect(find.byKey(const Key('kpiNewLeads'))), b = t.getRect(find.byKey(const Key('kpiFirstReply')));
-      final c = t.getRect(find.byKey(const Key('kpiWaiting')));
-      expect(a.top, b.top);
-      expect(c.top, greaterThan(a.bottom));
+      final x = t.getRect(find.byKey(const Key('kpiNewLeads'))), y = t.getRect(find.byKey(const Key('kpiFirstReply')));
+      expect(x.top, y.top);
+      expect(t.getRect(find.byKey(const Key('kpiWaiting'))).top, greaterThan(x.bottom));
     });
 
     for (final w in [360.0, 390.0]) {
@@ -698,21 +932,23 @@ void main() {
         expect(find.byType(BottomSheet), findsOneWidget);
         await t.tap(find.byKey(const Key('opt_place_Kozhikode')));
         await t.tap(find.byKey(const Key('opt_salesperson_u1')));
-        await t.tap(find.byKey(const Key('opt_source_Instagram (Main)')));
+        await t.tap(find.byKey(const Key('opt_source_Instagram')));
         await t.pump();
         await t.tap(find.byKey(const Key('ceoFiltersApply')));
         await t.pumpAndSettle();
-        expect(f.filters.last.count, 3);
+        expect(f.summaryFilters.last.count, 3);
         expect(find.text('3'), findsWidgets, reason: 'the count on the icon');
         expect(t.takeException(), isNull);
-        await _reportsTab(t);
+        await _leadsTab(t);
+        expect(t.takeException(), isNull);
+        await _revenueTab(t);
         expect(t.takeException(), isNull);
       });
     }
 
     testWidgets('a narrow team table drops Contacted and shortens the heads', (t) async {
       await _pump(t, width: 390, height: 2400);
-      await _reportsTab(t);
+      await _revenueTab(t);
       expect(_in('ceoSalesTeamTable', find.text('Contacted')), findsNothing);
       expect(_in('ceoSalesTeamTable', find.text('Conv.')), findsOneWidget);
     });

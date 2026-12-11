@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'package:nizan_crm/core/security/media_protection.dart';
 import 'package:nizan_crm/features/marketing/presentation/media/clip_player.dart';
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 
@@ -91,32 +92,42 @@ const _a = PlayItem(url: 'https://dl.test/a.mp4', title: 'Full film', byline: 'A
 const _b = PlayItem(url: 'https://dl.test/b.mp4', title: 'Reel', byline: 'Ashna');
 const _c = PlayItem(url: 'https://dl.test/c.mp4', title: 'Highlights', byline: 'Amina K');
 
-Future<void> _open(WidgetTester t, List<PlayItem> items, {int index = 0, Size size = const Size(1280, 800), Set<String>? failing, bool advance = false, String label = 'My Works'}) async {
+Future<void> _open(WidgetTester t, List<PlayItem> items, {int index = 0, Size size = const Size(1280, 800), Set<String>? failing, bool advance = false, String label = 'My Works', List overrides = const [], ProviderContainer? container}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   _Clip.made.clear();
   // a fresh app each time (a second open in one test must not find the first player still up)
-  await t.pumpWidget(ProviderScope(
-    key: UniqueKey(),
-    overrides: [
-      clipPlayerFactoryProvider.overrideWithValue((u) {
-        final c = _Clip(u.toString(), fails: failing?.contains(u.toString()) ?? false);
-        _Clip.made.add(c);
-        return c;
-      }),
-    ],
-    child: MaterialApp(
-      home: Builder(
-        builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => showVideoPlayer(c, items: items, index: index, label: label, advance: advance), child: const Text('open')))),
-      ),
+  final app = MaterialApp(
+    home: Builder(
+      builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => showVideoPlayer(c, items: items, index: index, label: label, advance: advance), child: const Text('open')))),
     ),
-  ));
+  );
+  await t.pumpWidget(container != null
+      ? UncontrolledProviderScope(key: UniqueKey(), container: container, child: app)
+      : ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            clipPlayerFactoryProvider.overrideWithValue((u) {
+              final c = _Clip(u.toString(), fails: failing?.contains(u.toString()) ?? false);
+              _Clip.made.add(c);
+              return c;
+            }),
+            ...overrides.cast(),
+          ],
+          child: app,
+        ));
   await t.tap(find.text('open'));
   await t.pumpAndSettle();
 }
 
 String _text(WidgetTester t, String key) => t.widget<Text>(find.byKey(Key(key))).data!;
+
+final _clips = clipPlayerFactoryProvider.overrideWithValue((u) {
+  final c = _Clip(u.toString());
+  _Clip.made.add(c);
+  return c;
+});
 
 /// The clip in front comes to its end.
 Future<void> _toTheEnd(WidgetTester t) async {
@@ -200,6 +211,7 @@ void main() {
       expect(find.byKey(const Key('clip_https://dl.test/a.mp4')), findsOneWidget);
       expect([_Clip.now.playing, _Clip.now.muted], [true, false]);
       expect(_text(t, 'player_who'), 'Nihala, Amina K');
+      expect(find.text('NA'), findsOneWidget, reason: 'the avatar: the names\' letters');
       expect(find.text('Bridal'), findsOneWidget, reason: 'the look');
       expect(_text(t, 'player_title'), 'Full film');
       expect(_text(t, 'player_byline'), 'Ashna');
@@ -211,6 +223,15 @@ void main() {
       expect(find.byKey(const Key('player_seek')), findsOneWidget, reason: 'only the thin bar at the bottom');
       expect(find.byKey(const Key('player_details')), findsNothing, reason: 'nothing to open: no Details');
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a credit line by part: the avatar takes the lead person\'s letters, never the part\'s', (t) async {
+      await _open(t, [
+        const PlayItem(url: 'https://dl.test/p.mp4', title: 'Reel', who: 'Makeup · Nihala P T   Hair · Anu', avatarName: 'Nihala P T'),
+      ]);
+      expect(_text(t, 'player_who'), 'Makeup · Nihala P T   Hair · Anu');
+      expect(find.text('NP'), findsOneWidget);
+      expect(find.text('M·'), findsNothing);
     });
 
     testWidgets('a tap pauses — the play mark and the time — and a tap plays again; a mouse click too', (t) async {
@@ -454,6 +475,32 @@ void main() {
       expect(playerTime(const Duration(seconds: 65)), '1:05');
       expect(playerTime(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
       expect(playerTime(Duration.zero), '0:00');
+    });
+  });
+
+  group('protected (an artist, a reviewer — media_protection.dart)', () {
+    testWidgets('her name over the video, under the buttons; none for Marketing', (t) async {
+      await _open(t, [_a, _b], overrides: [mediaProtectedProvider.overrideWithValue(true), viewerWatermarkProvider.overrideWithValue('Anu · 123456 · 9 Dec 2026')]);
+      expect(find.byKey(const Key('viewer_watermark')), findsOneWidget, reason: 'on the reel in front only');
+      expect(_text(t, 'viewer_watermark'), 'Anu · 123456 · 9 Dec 2026');
+      // a tap on it still pauses
+      await t.tapAt(t.getCenter(find.byKey(const Key('viewer_watermark'))));
+      await t.pumpAndSettle();
+      expect(_Clip.now.playing, isFalse);
+      await _open(t, [_a], overrides: [mediaProtectedProvider.overrideWithValue(false), viewerWatermarkProvider.overrideWithValue('')]);
+      expect(find.byKey(const Key('viewer_watermark')), findsNothing);
+    });
+
+    testWidgets('the iPhone starts recording the screen: it stops and is covered; Marketing\'s goes on', (t) async {
+      for (final protectedFor in [true, false]) {
+        final c = ProviderContainer(overrides: [_clips, mediaProtectedProvider.overrideWithValue(protectedFor)]);
+        addTearDown(c.dispose);
+        await _open(t, [_a], container: c);
+        expect(_Clip.now.playing, isTrue);
+        c.read(screenCapturedProvider.notifier).debugSet(true);
+        await t.pumpAndSettle();
+        expect([_Clip.now.playing, find.byKey(const Key('secure_cover')).evaluate().length], protectedFor ? [false, 1] : [true, 0], reason: '$protectedFor');
+      }
     });
   });
 

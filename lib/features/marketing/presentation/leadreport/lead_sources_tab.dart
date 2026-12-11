@@ -6,13 +6,13 @@ import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/presentation/leadreport/lead_report_widgets.dart';
 import 'package:nizan_crm/features/marketing/services/lead_report_service.dart';
 
-/// Lead Report → Sources: where the leads came from. Sources are the CRM's own lead sources (Instagram's two pages, Meta Ads, WhatsApp,
-/// YouTube, Website, and Reference / Walk-in / Other under "Others"). A campaign's spend and cost per lead are the Campaigns hub's for the
+/// Lead Report → Sources: where the leads came from — the four lead sources (2026-12-08: Instagram, WhatsApp, Profile Awareness, Meta Ad;
+/// older YouTube, website, reference and walk-in leads under Profile Awareness). A campaign's spend and cost per lead are the Campaigns hub's for the
 /// same dates and brand: the ad spend of the days in the range ÷ the campaign's leads of the range; no spend recorded shows "—".
 class LeadSourcesTab extends ConsumerWidget {
   const LeadSourcesTab({super.key});
 
-  static const _icons = {'instagram': Icons.camera_alt_outlined, 'meta_ads': Icons.campaign_outlined, 'whatsapp': Icons.chat_outlined, 'youtube': Icons.smart_display_outlined, 'website': Icons.language_rounded, 'others': Icons.more_horiz_rounded};
+  static const _icons = {'instagram': Icons.camera_alt_outlined, 'meta_ads': Icons.campaign_outlined, 'whatsapp': Icons.chat_outlined, 'profile_awareness': Icons.visibility_outlined};
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => LrAsync<SourcesData>(

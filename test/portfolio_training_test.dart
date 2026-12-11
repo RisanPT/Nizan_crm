@@ -143,6 +143,7 @@ class _Fake extends PortfolioService {
     String day = '',
     String title = '',
     ItemOutcome outcome = ItemOutcome.approved,
+    List<Credit>? credits,
   }) async {
     calls.add('dropbox:$bookingId:$day:${links.length}');
     lastOutcome = outcome;
@@ -182,6 +183,7 @@ class _Fake extends PortfolioService {
     required int size,
     String title = '',
     ItemOutcome outcome = ItemOutcome.approved,
+    List<Credit>? credits,
   }) async {
     calls.add('edited:$bookingId:$day:$name:$size');
     lastOutcome = outcome;

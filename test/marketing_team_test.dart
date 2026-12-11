@@ -639,6 +639,16 @@ void main() {
       expect(fake.savedLogs, isEmpty, reason: 'no reason given yet');
     });
 
+    testWidgets('a manager who is not on the team: the form opens on a team member, with no "Myself" (not Access denied)', (tester) async {
+      final fake = _FakeTeam()..setupJson = {..._setup(manager: true, self: false), 'onTeam': false};
+      await openForm(tester, fake: fake);
+      expect(find.descendant(of: _k('log_member'), matching: find.text('Preethi')), findsOneWidget, reason: 'the member the form is open for');
+      await _tapV(tester, 'log_member');
+      await tester.pumpAndSettle();
+      expect(find.text('Myself'), findsNothing);
+      expect(find.text('Ashique'), findsWidgets);
+    });
+
     testWidgets('a member sees no "Logging for" box', (tester) async {
       await openForm(tester);
       expect(_k('log_member'), findsNothing);

@@ -42,4 +42,27 @@ void main() {
       expect(j['region'], 'Ernakulam');
     });
   });
+
+  group('Competitor type and daily watch', () {
+    test('parses the Type (tier) and the latest Daily EOD watch', () {
+      final c = Competitor.fromJson({
+        '_id': '1',
+        'name': 'Glam Studio',
+        'category': 'Bridal',
+        'tier': 'aspirational',
+        'latestWatch': {'id': 'w1', 'date': '2026-12-10', 'authorName': 'Saeeda', 'followers': 20000, 'engagementRate': 2, 'postsPerWeek': 7, 'reviewCount': null},
+      });
+      expect([c.category, c.tier], ['Bridal', 'aspirational']);
+      expect(c.latestWatch!.date, '2026-12-10');
+      expect(c.latestWatch!.followers, 20000);
+      expect(c.latestWatch!.reviewCount, isNull);
+      expect(c.toJson()['tier'], 'aspirational');
+    });
+
+    test('an older competitor has no type and no watch', () {
+      final c = Competitor.fromJson({'_id': '1', 'name': 'X'});
+      expect(c.tier, '');
+      expect(c.latestWatch, isNull);
+    });
+  });
 }

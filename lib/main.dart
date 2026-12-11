@@ -76,7 +76,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _sub = Alarm.ringing.listen((alarmSet) {
         final active = alarmSet.alarms.isEmpty ? null : alarmSet.alarms.first;
         if (mounted) setState(() => _ringing = active);

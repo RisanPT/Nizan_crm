@@ -271,10 +271,11 @@ class _LogActivityFormState extends ConsumerState<LogActivityForm> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 key: const Key('log_member'),
-                initialValue: _memberId,
+                // not on the team: the form opened on a team member (there is no "Myself")
+                initialValue: _memberId ?? (s.self ? null : s.memberId),
                 decoration: const InputDecoration(labelText: 'Logging for', border: OutlineInputBorder(), isDense: true),
                 items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Myself')),
+                  if (s.onTeam) const DropdownMenuItem<String?>(value: null, child: Text('Myself')),
                   for (final m in s.members) DropdownMenuItem<String?>(value: m.id, child: Text(m.name)),
                 ],
                 onChanged: (v) => setState(() {

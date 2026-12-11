@@ -19,6 +19,7 @@ import 'package:nizan_crm/features/hr/presentation/screens/attendance_detail_scr
 import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/complete_onboarding_dialog.dart';
 import 'package:nizan_crm/features/hr/audit/change_history_card.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
+import 'package:nizan_crm/features/portfolio/presentation/skills_chips.dart';
 
 final staffIncrementsProvider = FutureProvider.family.autoDispose<List<SalaryIncrement>, String>((ref, employeeId) {
   return ref.watch(employeeServiceProvider).getIncrements(employeeId);
@@ -710,6 +711,15 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                     ] else ...[
                       _buildInfoRow(Icons.work_outline, 'Specialization', _employee.specialization.isEmpty ? 'General' : _employee.specialization, crmColors),
                       const SizedBox(height: 16),
+                      // Makeup / Hair / Saree draping: the parts her portfolio is credited by
+                      if (isArtist || isAssistant) ...[
+                        PortfolioSkillsRow(
+                          employeeId: _employee.id,
+                          skills: _employee.skills,
+                          onSaved: (s) => setState(() => _employee = _employee.copyWith(skills: s)),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                     ],
                     _buildInfoRow(Icons.phone_outlined, 'Phone', _employee.phone.isEmpty ? 'Not provided' : _employee.phone, crmColors),
                     const SizedBox(height: 16),

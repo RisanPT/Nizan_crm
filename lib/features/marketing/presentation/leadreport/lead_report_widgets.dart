@@ -33,15 +33,15 @@ Color leadQualityColor(String quality) => switch (quality) {
       _ => Mkt.grey,
     };
 
-/// The source groups of the Sources screen, in the server's order (the keys are the All Leads `source` filter).
-const kLeadSourceGroups = [('instagram', 'Instagram'), ('meta_ads', 'Meta Ads'), ('whatsapp', 'WhatsApp'), ('youtube', 'YouTube'), ('website', 'Website'), ('others', 'Others')];
+/// The source groups of the Sources screen — the four lead sources (2026-12-08), in the server's order (the keys are the All Leads
+/// `source` filter). Older leads' sources are counted in one of them (YouTube, reference, walk-in, the website form → Profile Awareness).
+const kLeadSourceGroups = [('instagram', 'Instagram'), ('whatsapp', 'WhatsApp'), ('profile_awareness', 'Profile Awareness'), ('meta_ads', 'Meta Ad')];
 
 Color sourceGroupColor(String key) => switch (key) {
       'instagram' => Mkt.pink,
       'meta_ads' => Mkt.blue,
       'whatsapp' => Mkt.good,
-      'youtube' => Mkt.bad,
-      'website' => Mkt.teal,
+      'profile_awareness' => Mkt.teal,
       _ => Mkt.grey,
     };
 

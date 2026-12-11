@@ -1,4 +1,4 @@
-// Layout checks for the Marketing EOD screen (all eight tabs) and the Sales
+// Layout checks for the Marketing EOD screen (all nine tabs) and the Sales
 // EOD dialog at phone (390px) and desktop (1440px) widths, with long names
 // and big numbers. A RenderFlex overflow shows up as an exception, so each
 // step asserts `tester.takeException()` is null.
@@ -11,6 +11,7 @@ import 'package:nizan_crm/core/models/auth_session.dart';
 import 'package:nizan_crm/core/models/crm_user.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
+import 'package:nizan_crm/features/marketing/data/daily_report_models.dart';
 import 'package:nizan_crm/features/marketing/data/marketing_eod_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/screens/marketing_eod_screen.dart';
 import 'package:nizan_crm/features/marketing/services/marketing_eod_service.dart';
@@ -19,6 +20,8 @@ import 'package:nizan_crm/features/sales/presentation/widgets/sales_eod_dialog.d
 import 'package:nizan_crm/features/sales/services/sales_eod_service.dart';
 import 'package:nizan_crm/services/user_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fakes/daily_eod_fake.dart';
 
 const _desktop = Size(1440, 1400);
 const _phone = Size(390, 1400);
@@ -256,6 +259,9 @@ Future<void> _pumpMarketing(WidgetTester tester, Size size, {String initialTab =
         marketingIndividualDashboardProvider.overrideWith((ref, q) async => _dash()),
         marketingTeamSummaryProvider.overrideWith((ref, m) async => _team()),
         marketingMissedEodsProvider.overrideWith((ref, m) async => _missed()),
+        dailyReportProvider.overrideWith((ref, q) async => DailyReportPayload.fromJson(dailyPayloadJson(pages: const ['social', 'production']))),
+        dailyReportsTeamProvider.overrideWith((ref, d) async => TeamDailyReports.fromJson(teamDailyJson())),
+        dailyReportSetupProvider.overrideWith((ref) async => ReportSetup.fromJson(reportSetupJson())),
       ],
       child: MaterialApp(theme: AppTheme.lightTheme, home: MarketingEodScreen(initialTab: initialTab)),
     ),
@@ -411,23 +417,25 @@ Future<void> _pumpSalesEod(WidgetTester tester, Size size) async {
 void main() {
   testWidgets('a link with ?tab=setup (the sidebar\'s Setup) opens on Setup', (tester) async {
     await _pumpMarketing(tester, _desktop, initialTab: 'setup');
-    expect(tester.widget<TabBarView>(find.byType(TabBarView).first).controller!.index, 6, reason: 'Setup is the seventh tab');
+    expect(tester.widget<TabBarView>(find.byType(TabBarView).first).controller!.index, 7, reason: 'Setup is the eighth tab');
     expect(tester.widget<MktTabPills>(find.byType(MktTabPills)).selected, 'setup');
   });
 
-  testWidgets('an unknown ?tab= opens on the first tab', (tester) async {
+  testWidgets('an unknown ?tab= opens on the first tab — the Daily EOD', (tester) async {
     await _pumpMarketing(tester, _desktop, initialTab: 'nope');
     expect(tester.widget<TabBarView>(find.byType(TabBarView).first).controller!.index, 0);
+    expect(tester.widget<MktTabPills>(find.byType(MktTabPills)).selected, 'daily');
   });
 
   for (final (label, size) in [('desktop 1440', _desktop), ('phone 390', _phone)]) {
     group(label, () {
       testWidgets('marketing EOD: every tab lays out without overflow', (tester) async {
         await _pumpMarketing(tester, size);
-        _check(tester, 'EOD Entry tab');
-        await _scrollThrough(tester, 'EOD Entry tab');
+        _check(tester, 'Daily EOD tab');
+        await _scrollThrough(tester, 'Daily EOD tab');
 
         for (final tab in [
+          'Log Activity',
           'My Dashboard',
           'Team Dashboards',
           'Team Summary',

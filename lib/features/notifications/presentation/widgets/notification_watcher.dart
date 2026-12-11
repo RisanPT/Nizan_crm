@@ -185,10 +185,26 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.replay_rounded;
       case 'artist_work_accepted':
         return Icons.check_circle_rounded;
+      case 'portfolio_submitted':
+        return Icons.video_library_rounded;
+      case 'portfolio_sent_back':
+        return Icons.lock_rounded;
+      case 'portfolio_approved':
+        return Icons.check_circle_rounded;
+      case 'portfolio_posted':
+        return Icons.campaign_rounded;
+      case 'story_removed':
+        return Icons.hide_image_rounded;
       case 'training_assigned':
         return Icons.school_rounded;
       case 'training_needed':
         return Icons.assignment_late_rounded;
+      case 'reel_review_assigned':
+        return Icons.star_rate_rounded;
+      case 'reel_review_due':
+        return Icons.alarm_rounded;
+      case 'reel_reviewed':
+        return Icons.reviews_rounded;
       case 'manpower_request':
         return Icons.group_add_rounded;
       case 'manpower_update':

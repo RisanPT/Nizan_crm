@@ -31,8 +31,20 @@ class CeoSalesService {
     }
   }
 
-  /// The reports over [range] (null = the server's default: the last six months), narrowed by [filter].
-  Future<CeoSalesReports> reports({ReportRange? range, SalesFilter filter = const SalesFilter()}) async {
+  /// The Overview after the user's mockup (2026-12-08) for [period], narrowed by [filter].
+  Future<CeoSalesSummary> summary({SalesFilter filter = const SalesFilter(), SalesPeriod period = SalesPeriod.month}) async {
+    try {
+      return CeoSalesSummary.fromJson(
+        _map(await _dio.get('/ceo/sales/summary', queryParameters: {...period.toQuery(), ...filter.toQuery()}, options: _repeat)),
+      );
+    } catch (e) {
+      throw AppException(e, action: 'load the sales overview');
+    }
+  }
+
+  /// The reports for [period] (the dashboard's one period) — or over [range] (null = the server's default: the last six months) —
+  /// narrowed by [filter].
+  Future<CeoSalesReports> reports({SalesPeriod? period, ReportRange? range, SalesFilter filter = const SalesFilter()}) async {
     try {
       final from = range?.from, to = range?.to;
       return CeoSalesReports.fromJson(
@@ -40,8 +52,9 @@ class CeoSalesService {
           await _dio.get(
             '/ceo/sales/reports',
             queryParameters: {
-              'from': ?(from == null ? null : _ymd.format(from)),
-              'to': ?(to == null ? null : _ymd.format(to)),
+              if (period != null) ...period.toQuery(),
+              if (period == null) 'from': ?(from == null ? null : _ymd.format(from)),
+              if (period == null) 'to': ?(to == null ? null : _ymd.format(to)),
               ...filter.toQuery(),
             },
             options: _repeat,
@@ -68,8 +81,15 @@ final ceoSalesServiceProvider = Provider<CeoSalesService>((ref) => CeoSalesServi
 /// The CEO's filters — both tabs, kept while the app is open.
 final ceoSalesFilterProvider = StateProvider<SalesFilter>((ref) => const SalesFilter());
 
-/// The Overview's period (this week until the CEO picks another).
-final ceoSalesPeriodProvider = StateProvider<SalesPeriod>((ref) => SalesPeriod.week);
+/// The dashboard's period — one for all three tabs (this month until the CEO picks another, as the mockup).
+final ceoSalesPeriodProvider = StateProvider<SalesPeriod>((ref) => SalesPeriod.month);
+
+/// The Overview (the mockup): KPIs, leads vs conversions, revenue, the four lead sources, insights.
+final ceoSalesSummaryProvider = FutureProvider.autoDispose<CeoSalesSummary>(
+  (ref) =>
+      ref.watch(ceoSalesServiceProvider).summary(filter: ref.watch(ceoSalesFilterProvider), period: ref.watch(ceoSalesPeriodProvider)),
+  retry: (_, _) => null,
+);
 
 final ceoSalesOverviewProvider = FutureProvider.autoDispose<CeoSalesOverview>(
   (ref) =>
@@ -82,10 +102,8 @@ final ceoSalesOptionsProvider = FutureProvider.autoDispose<SalesFilterOptions>(
   retry: (_, _) => null,
 );
 
-/// The dates the Reports tab is for (null = the last six months, the server's default).
-final ceoSalesRangeProvider = StateProvider<ReportRange?>((ref) => null);
-
+/// Lead Analytics' sources and lead times, Revenue Analytics' team, regions and event days — for the dashboard's period.
 final ceoSalesReportsProvider = FutureProvider.autoDispose<CeoSalesReports>(
-  (ref) => ref.watch(ceoSalesServiceProvider).reports(range: ref.watch(ceoSalesRangeProvider), filter: ref.watch(ceoSalesFilterProvider)),
+  (ref) => ref.watch(ceoSalesServiceProvider).reports(period: ref.watch(ceoSalesPeriodProvider), filter: ref.watch(ceoSalesFilterProvider)),
   retry: (_, _) => null,
 );

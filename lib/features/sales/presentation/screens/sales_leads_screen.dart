@@ -184,57 +184,37 @@ const List<String> kEventTypes = [
   'Other',
 ];
 
-/// Canonical lead source options. Default is WhatsApp (Organic).
-const String kDefaultLeadSource = 'WhatsApp (Organic)';
+/// The four lead sources (the user, 2026-12-08) — the only ones a lead can be given. Default is WhatsApp.
+/// Older leads keep the source they were saved with; it shows here (and in every report) as one of the four — the same rule as the
+/// backend's utils/marketingLeadStages.js normalizeLeadSource.
+const String kDefaultLeadSource = 'WhatsApp';
 
 const List<String> kLeadSources = [
-  'WhatsApp (Organic)',
-  'IG Leads — Main Page',
-  'IG Leads — Kerala Page',
-  'Paid Ads Leads',
-  'Trial Campaign Leads',
-  'YouTube',
-  'Reference',
-  'Walk-in',
-  'Website',
-  'Other',
+  'Instagram',
+  'WhatsApp',
+  'Profile Awareness',
+  'Meta Ad',
 ];
 
 const List<String> kLeadSourceFilters = ['All', ...kLeadSources];
 
-/// Coerce raw or legacy lead source to a known valid source, or 'Other'.
+/// Any source text (one of the four, an older spelling, or what a paste found) → one of the four:
+/// both Instagram pages → Instagram · paid ads, trial campaigns, Meta / Facebook → Meta Ad · WhatsApp (and nothing) → WhatsApp ·
+/// YouTube, reference, walk-in, the website form and anything else → Profile Awareness.
 String coerceLeadSource(String? s) {
   if (s == null || s.trim().isEmpty) return kDefaultLeadSource;
   final trimmed = s.trim();
   if (kLeadSources.contains(trimmed)) return trimmed;
   final lower = trimmed.toLowerCase();
-  if (lower.contains('whatsapp') || lower == 'wa') {
-    return 'WhatsApp (Organic)';
-  }
-  if (lower.contains('kerala')) {
-    return 'IG Leads — Kerala Page';
-  }
-  if (lower.contains('trial')) {
-    return 'Trial Campaign Leads';
-  }
-  // Whole word "ad"/"ads" — a bare contains('ad') also matched "leads"
-  // (e.g. a legacy "Instagram Leads" source became Paid Ads).
-  if (lower.contains('paid') || RegExp(r'\bads?\b').hasMatch(lower)) {
-    return 'Paid Ads Leads';
-  }
-  if (lower.contains('main') || lower == 'instagram' || lower == 'ig') {
-    return 'IG Leads — Main Page';
-  }
-  if (lower.contains('youtube')) return 'YouTube';
-  if (lower.contains('reference') || lower.contains('referral')) return 'Reference';
-  if (lower.contains('walk')) return 'Walk-in';
-  if (RegExp(r'\bweb ?(site|form)\b').hasMatch(lower)) return 'Website';
-  return 'Other';
-}
-
-bool _isKnownSource(String? s) {
-  if (s == null) return false;
-  return kLeadSources.contains(s);
+  if (lower.contains('whatsapp') || lower == 'wa') return 'WhatsApp';
+  if (lower.contains('awareness')) return 'Profile Awareness';
+  final instagram = RegExp(r'\b(ig|instagram)\b').hasMatch(lower) || lower.contains('ig leads');
+  // Whole word "ad"/"ads" — a bare contains('ad') also matched "leads" (a legacy "Instagram Leads" became Paid Ads).
+  final ad = lower.contains('paid') || RegExp(r'\bads?\b').hasMatch(lower);
+  if (instagram && ad) return 'Meta Ad';
+  if (instagram) return 'Instagram';
+  if (ad || lower.contains('trial') || lower.contains('meta') || lower.contains('facebook')) return 'Meta Ad';
+  return 'Profile Awareness';
 }
 
 /// Map a possibly-legacy status onto a selectable one so a status dropdown
@@ -1222,11 +1202,6 @@ class _LeadForm extends HookConsumerWidget {
         ? coerceLeadSource(initialSrc)
         : kDefaultLeadSource;
     final selectedSource   = useState(coercedInitialSrc);
-    final customSourceCtrl = useTextEditingController(
-      text: (coercedInitialSrc == 'Other' && initialSrc != null && !kLeadSources.contains(initialSrc))
-          ? initialSrc
-          : '',
-    );
     // Marketing campaign this lead is attributed to (drives campaign ROI).
     final selectedCampaignId = useState<String?>(initialLead?.campaignId);
     final locationCtrl  = useTextEditingController(text: initialLead?.location ?? pre?.location ?? '');
@@ -1268,12 +1243,6 @@ class _LeadForm extends HookConsumerWidget {
     final isPasting     = useState(false);
     final sampleIndex   = useState(0);
 
-    // Fix source dropdown: if the stored value isn't a known option, use 'Other'
-    if (!_isKnownSource(selectedSource.value) && selectedSource.value != 'Other') {
-      customSourceCtrl.text = selectedSource.value;
-      selectedSource.value = 'Other';
-    }
-
     // ── smart paste ──────────────────────────────────────
     Future<void> smartPaste() async {
       isPasting.value = true;
@@ -1294,9 +1263,7 @@ class _LeadForm extends HookConsumerWidget {
         if (parsed.location.isNotEmpty) locationCtrl.text = parsed.location;
         if (parsed.pincode.isNotEmpty && !linkedToBooking) pincodeCtrl.text = parsed.pincode;
         if (parsed.source.isNotEmpty) {
-          final matched = coerceLeadSource(parsed.source);
-          selectedSource.value = matched;
-          if (matched == 'Other') customSourceCtrl.text = parsed.source;
+          selectedSource.value = coerceLeadSource(parsed.source);
         }
         if (parsed.leadType.isNotEmpty) leadTypeCtrl.text = parsed.leadType;
         if (parsed.remarks.isNotEmpty)  remarksCtrl.text  = parsed.remarks;
@@ -1350,8 +1317,9 @@ class _LeadForm extends HookConsumerWidget {
           'name': nameCtrl.text,
           'phone': normalizePhone(phoneCtrl.text),
           'priority': priority.value,
-          'source': selectedSource.value == 'Other'
-              ? customSourceCtrl.text.trim()
+          // an older lead's own source, left as it was, is sent back unchanged (the server keeps it; reports read it as one of the four)
+          'source': initialSrc != null && initialSrc.isNotEmpty && selectedSource.value == coercedInitialSrc
+              ? initialSrc
               : selectedSource.value,
           'campaignId': selectedCampaignId.value,
           // Server keeps an existing tag unless removal is explicit.
@@ -1424,7 +1392,6 @@ class _LeadForm extends HookConsumerWidget {
           referralCtrl.clear();
           creativeCtrl.clear();
           remarksCtrl.clear();
-          customSourceCtrl.clear();
           leadTypeCtrl.text = 'Individual';
           eventType.value = 'Wedding';
           selectedSource.value = 'Instagram';
@@ -1656,29 +1623,11 @@ class _LeadForm extends HookConsumerWidget {
               .map((s) => DropdownMenuItem(value: s, child: Text(s, overflow: TextOverflow.ellipsis)))
               .toList(),
           onChanged: (v) {
-            if (v != null) {
-              selectedSource.value = v;
-              if (v != 'Other') customSourceCtrl.clear();
-            }
+            if (v != null) selectedSource.value = v;
           },
         ),
         desktopWidth: 220,
       ),
-
-      // Custom Source
-      if (selectedSource.value == 'Other')
-        responsiveField(
-          TextFormField(
-            controller: customSourceCtrl,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Specify Source',
-              prefixIcon: Icon(Icons.edit_outlined),
-              hintText: 'e.g. Google Ads',
-            ),
-          ),
-          desktopWidth: 180,
-        ),
 
       // Campaign attribution — revenue from this lead's booking rolls up to
       // the chosen campaign's ROI.

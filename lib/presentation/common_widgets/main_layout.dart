@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reels_home_screen.dart' show reelsMenuOpenProvider;
 import 'package:nizan_crm/features/ceo/services/decision_service.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/app_role.dart';
@@ -47,7 +48,7 @@ int marketingTabIndex(String location) {
 int artistTabIndex(String location) {
   if (location == '/') return 0;
   if (location == '/works') return 1;
-  if (location.startsWith('/portfolio')) return 2;
+  if (location.startsWith('/portfolio') && location != '/portfolio-submissions') return 2; // the CD's list is under Artist Gallery
   if (location == '/finance') return 3;
   return 4;
 }
@@ -280,6 +281,23 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
     // Honour the active workspace: a dual-role artist who has switched to the
     // inventory workspace drives the inventory-manager shell, and vice-versa.
     final role = ref.watch(effectiveRoleProvider);
+    // The artist's first screen, Reels: only the video and its ☰, which opens this menu as a drawer (phone AND desktop); no app bar, no
+    // bottom bar, no sidebar beside it. While the menu is open the video waits (reels_home_screen.dart).
+    final onReels = GoRouterState.of(context).uri.path == '/reels';
+    void menuChanged(bool open) => ref.read(reelsMenuOpenProvider.notifier).state = open;
+    if (onReels) {
+      return Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: Colors.black,
+        onDrawerChanged: menuChanged,
+        drawer: Drawer(
+          width: (MediaQuery.sizeOf(context).width * 0.85).clamp(0.0, 288.0),
+          backgroundColor: context.crmColors.sidebar,
+          child: SafeArea(bottom: false, child: _buildSidebar()),
+        ),
+        body: NotificationWatcher(child: widget.child),
+      );
+    }
 
     if (isMobile) {
       // Pushed detail screens (canPop) carry their own AppBar with a back

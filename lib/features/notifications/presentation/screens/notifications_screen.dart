@@ -458,9 +458,29 @@ _TypeMeta _typeMeta(String type) {
       return const _TypeMeta(Icons.replay_rounded, Color(0xFFB45309));
     case 'artist_work_accepted':
       return const _TypeMeta(Icons.check_circle_outline_rounded, Color(0xFF15803D));
+    // an artist's video for the Creative Director: sent in (to the CD) / sent back to re-edit (to her) / approved into Reels (to her)
+    case 'portfolio_submitted':
+      return const _TypeMeta(Icons.video_library_outlined, Color(0xFF1D4ED8));
+    case 'portfolio_sent_back':
+      return const _TypeMeta(Icons.lock_outline_rounded, Color(0xFFB91C1C));
+    case 'portfolio_approved':
+      return const _TypeMeta(Icons.check_circle_outline_rounded, Color(0xFF15803D));
+    // Marketing posted her approved video on Instagram (to its artists)
+    case 'portfolio_posted':
+      return const _TypeMeta(Icons.campaign_outlined, Color(0xFFC13584));
+    // her story was taken down by the Creative Director / admin, and why (opens her Portfolio)
+    case 'story_removed':
+      return const _TypeMeta(Icons.hide_image_outlined, Color(0xFFB91C1C));
     // a training set for them / one they give — opens My Training
     case 'training_assigned':
       return const _TypeMeta(Icons.school_outlined, Color(0xFF7C3AED));
+    // the review panel: a reel to rate / one due soon (opens Reels to review); her reel was rated (opens her Reviews)
+    case 'reel_review_assigned':
+      return const _TypeMeta(Icons.star_rate_rounded, Color(0xFF7C3AED));
+    case 'reel_review_due':
+      return const _TypeMeta(Icons.alarm_rounded, Color(0xFFB45309));
+    case 'reel_reviewed':
+      return const _TypeMeta(Icons.reviews_outlined, Color(0xFF15803D));
     // HR: a photo / video was rejected, someone on it needs a training — opens Artist Training
     case 'training_needed':
       return const _TypeMeta(Icons.assignment_late_outlined, Color(0xFFB45309));

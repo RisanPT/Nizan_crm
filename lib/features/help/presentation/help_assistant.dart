@@ -21,7 +21,10 @@ const _kBotName = 'Team N';
 /// exactly as before.
 class HelpAssistantOverlay extends ConsumerStatefulWidget {
   final Widget child;
-  const HelpAssistantOverlay({super.key, required this.child});
+
+  /// No tab (and no "Need help?") over this screen — the artist's Reels, where only the video and its menu show.
+  final bool hidden;
+  const HelpAssistantOverlay({super.key, required this.child, this.hidden = false});
 
   @override
   ConsumerState<HelpAssistantOverlay> createState() =>
@@ -133,7 +136,8 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
     return Stack(
       children: [
         NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
-        Positioned.fill(
+        if (!widget.hidden)
+          Positioned.fill(
           child: LayoutBuilder(
             builder: (context, box) {
               // Room to move: below the top bar, above the mobile bottom navigation bar.
