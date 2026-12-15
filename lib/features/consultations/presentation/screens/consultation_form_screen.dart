@@ -120,6 +120,14 @@ class _ConsultationFormScreenState extends ConsumerState<ConsultationFormScreen>
       if (ok != true) return;
     }
 
+    // A lead/admin books for the stylist shown in the form (the first stylist
+    // when they are not one themselves) — never silently for themselves.
+    final isLead = ref.read(effectiveAccessProvider).canSeeConsultationReports;
+    final stylists = ref.read(consultationStylistsProvider).value ?? const <ConsultationStylist>[];
+    final stylistId = isLead
+        ? _ownerId(stylists, ref.read(authSessionProvider)?.userId ?? '')
+        : _stylistId;
+
     setState(() => _saving = true);
     try {
       final created = await ref.read(consultationServiceProvider).create(
@@ -127,7 +135,7 @@ class _ConsultationFormScreenState extends ConsumerState<ConsultationFormScreen>
             leadId: _clientId == null ? lead?.id : null,
             scheduledAt: _when,
             durationMins: _duration,
-            stylistId: _stylistId,
+            stylistId: stylistId,
             mode: _mode,
             meetingLink: _mode == 'Video' ? _link.text.trim() : '',
             location: _mode == 'In-person' ? _location.text.trim() : '',
@@ -196,7 +204,8 @@ class _ConsultationFormScreenState extends ConsumerState<ConsultationFormScreen>
       _section(crm, 'Client', Icons.person_outline, _clientSection(crm, client, lead)),
       _section(crm, 'When', Icons.event_outlined, _whenSection(crm, dayCalls, clashes)),
       _section(crm, 'Meeting', Icons.videocam_outlined, _meetingSection(crm)),
-      if (isLead && stylists.length > 1)
+      // Shown even with one stylist, so a lead/admin sees who the call goes to.
+      if (isLead && stylists.isNotEmpty)
         _section(
           crm,
           'Stylist',
@@ -530,7 +539,8 @@ class _ConsultationFormScreenState extends ConsumerState<ConsultationFormScreen>
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: _when,
-                        firstDate: now.subtract(const Duration(days: 60)),
+                        // Old calls can be entered for any past date (backlog entry).
+                        firstDate: DateTime(2020),
                         lastDate: now.add(const Duration(days: 365 * 2)),
                       );
                       if (picked != null) {

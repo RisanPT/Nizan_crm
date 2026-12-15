@@ -54,6 +54,9 @@ class Review {
   final bool complaint, compliment, followUpRequired, reviewPosted, referralOpportunity;
   final String managerComments;
 
+  // Team N website — staff approved this testimonial for the public site.
+  final bool showOnWebsite;
+
   const Review({
     required this.id,
     this.bookingNumber = '',
@@ -107,9 +110,14 @@ class Review {
     this.reviewPosted = false,
     this.referralOpportunity = false,
     this.managerComments = '',
+    this.showOnWebsite = false,
   });
 
   bool get isSubmitted => status == 'submitted';
+
+  /// Same rule as the backend: submitted, a testimonial, and marketing consent.
+  bool get canShowOnWebsite =>
+      isSubmitted && marketingConsent && testimonial.trim().isNotEmpty;
 
   /// The link reached the client (sent by staff or the automatic send).
   bool get wasSent => manualSentAt != null || autoSendStatus == 'sent';
@@ -235,5 +243,6 @@ class Review {
         reviewPosted: j['reviewPosted'] == true,
         referralOpportunity: j['referralOpportunity'] == true,
         managerComments: (j['managerComments'] ?? '').toString(),
+        showOnWebsite: j['showOnWebsite'] == true,
       );
 }

@@ -52,7 +52,10 @@ Color hrDepartmentColor(String d, CrmTheme crm) {
 }
 
 class HrLmsScreen extends ConsumerStatefulWidget {
-  const HrLmsScreen({super.key});
+  const HrLmsScreen({super.key, this.initialTab});
+
+  /// `?tab=training` / `reports` opens that tab (the Artist Head's shortcut, 2026-12-14).
+  final String? initialTab;
 
   @override
   ConsumerState<HrLmsScreen> createState() => _HrLmsScreenState();
@@ -62,16 +65,29 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   late TabController _tabController;
   int _activeTabIndex = 0;
 
+  static const _tabByName = {'courses': 8, 'training': 9, 'reports': 10, 'paths': 11};
+
   @override
   void initState() {
     super.initState();
     // 0–7: orientation + older tabs; 8–11: Training & LMS (2026-12-04).
-    _tabController = TabController(length: 12, vsync: this);
+    _activeTabIndex = _tabByName[widget.initialTab] ?? 0;
+    _tabController = TabController(length: 12, vsync: this, initialIndex: _activeTabIndex);
     _tabController.addListener(() {
       if (_tabController.index != _activeTabIndex && mounted) {
         setState(() => _activeTabIndex = _tabController.index);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant HrLmsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final want = _tabByName[widget.initialTab];
+    if (widget.initialTab != oldWidget.initialTab && want != null) {
+      _tabController.index = want;
+      setState(() => _activeTabIndex = want);
+    }
   }
 
   @override
@@ -87,7 +103,9 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
     final canManage = access.isFullAccess ||
         access.isDepartmentHead ||
         access.has('lms', false) ||
-        access.canSeeStaff;
+        access.canSeeStaff ||
+        // The Artist Head assigns most trainings (2026-12-14).
+        access.canSeeArtistHead;
     // Course catalogue and orientation PLAN documents are company master data:
     // HR only (the server refuses department heads). Heads still assign
     // orientation and sign off days for their own team.

@@ -127,6 +127,13 @@ class ServicesManagementScreen extends HookConsumerWidget {
                   ),
                   16.w,
                   OutlinedButton.icon(
+                    key: const Key('servicesCoupons'),
+                    onPressed: () => context.go('/services/coupons'),
+                    icon: const Icon(Icons.local_offer_outlined, size: 18),
+                    label: const Text('Coupons'),
+                  ),
+                  16.w,
+                  OutlinedButton.icon(
                     onPressed: () => context.go('/services/regions'),
                     icon: const Icon(Icons.location_on_outlined, size: 18),
                     label: const Text('Geographics'),
@@ -161,6 +168,14 @@ class ServicesManagementScreen extends HookConsumerWidget {
                     size: 18,
                   ),
                   label: const Text('Add-ons'),
+                ),
+              ),
+              16.w,
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => context.go('/services/coupons'),
+                  icon: const Icon(Icons.local_offer_outlined, size: 18),
+                  label: const Text('Coupons'),
                 ),
               ),
               16.w,

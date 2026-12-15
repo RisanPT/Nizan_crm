@@ -11,10 +11,8 @@ import 'package:nizan_crm/features/bookings/data/booking.dart';
 /// automated WhatsApp), from the booking details page.
 ///
 /// The document is the Booking Confirmation — the same one the WhatsApp icon
-/// on the Bookings list sends. On web it is the exact "Print → Client
-/// confirmation" page (rendered to PDF on the server); on mobile / Windows,
-/// where that print page doesn't exist, the app's own PDF of the same
-/// confirmation is attached instead.
+/// on the Bookings list sends: the exact "Print → Client PDF" page, rendered
+/// to PDF on the server, on every platform (web, Windows, mobile).
 
 bool isBookingCancelled(Booking b) =>
     const ['cancelled', 'canceled', 'rejected'].contains(b.status.toLowerCase());

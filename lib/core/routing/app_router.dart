@@ -25,6 +25,7 @@ import 'package:nizan_crm/features/bookings/presentation/screens/manage_booking_
 import '../../presentation/screens/add_service_screen.dart';
 import '../../presentation/screens/geographic_management_screen.dart';
 import '../../presentation/screens/addon_services_management_screen.dart';
+import '../../presentation/screens/coupons_management_screen.dart';
 import '../../presentation/screens/package_detail_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/booking_requests_screen.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/accounts_budget_screen.dart';
@@ -727,21 +728,45 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final isLoadingRoute = path == '/auth/loading';
       final isLoginRoute = path == '/login';
 
+      // The page the user was on before being sent to loading/login, so a
+      // browser refresh (or a session restore) returns them to it instead of
+      // the role's landing page.
+      String? returnTo;
+      if (isLoadingRoute || isLoginRoute) {
+        returnTo = state.uri.queryParameters['from'];
+      } else if (path != '/') {
+        returnTo = state.uri.toString();
+      }
+      String withFrom(String target) => returnTo == null
+          ? target
+          : '$target?from=${Uri.encodeComponent(returnTo)}';
+
       if (auth.isInitializing) {
-        return isLoadingRoute ? null : '/auth/loading';
+        return isLoadingRoute ? null : withFrom('/auth/loading');
       }
 
       if (!auth.isAuthenticated) {
-        return isLoginRoute ? null : '/login';
+        return isLoginRoute ? null : withFrom('/login');
       }
 
       final access = Access.of(auth.session);
       final inventoryAccess = auth.session?.inventoryAccess ?? false;
       final inventoryManage = auth.session?.inventoryManage ?? false;
 
-      // After login, land on a page the role can actually open (respecting its
-      // configured home when accessible, else the first reachable section).
+      // After login / session restore: go back to the page the user was on if
+      // their role may open it; otherwise land on a page the role can open
+      // (respecting its configured home when accessible).
       if (isLoadingRoute || isLoginRoute) {
+        final back = returnTo == null ? null : Uri.tryParse(returnTo);
+        if (back != null &&
+            back.path.startsWith('/') &&
+            back.path != '/auth/loading' &&
+            back.path != '/login' &&
+            isRouteAllowed(back.path, access,
+                inventoryAccess: inventoryAccess,
+                inventoryManage: inventoryManage)) {
+          return returnTo;
+        }
         return landingRouteFor(access,
             inventoryAccess: inventoryAccess, inventoryManage: inventoryManage);
       }
@@ -783,6 +808,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Service Regions';
           } else if (state.uri.path == '/services/addons') {
             title = 'Add-on Services';
+          } else if (state.uri.path == '/services/coupons') {
+            title = 'Coupons';
           } else if (state.uri.path == '/staff') {
             title = 'Staff Management';
           } else if (state.uri.path == '/hr/slots') {
@@ -1213,6 +1240,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const AddonServicesManagementScreen(),
           ),
           GoRoute(
+            path: '/services/coupons',
+            builder: (context, state) => const CouponsManagementScreen(),
+          ),
+          GoRoute(
             path: '/staff',
             builder: (context, state) => const StaffManagementScreen(),
           ),
@@ -1325,7 +1356,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/hr/lms',
-            builder: (context, state) => const HrLmsScreen(),
+            builder: (context, state) => HrLmsScreen(initialTab: state.uri.queryParameters['tab']),
           ),
           GoRoute(
             path: '/hr/grievance',

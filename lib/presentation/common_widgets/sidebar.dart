@@ -352,6 +352,14 @@ class Sidebar extends ConsumerWidget {
                           currentPath.startsWith('/artist-head/artist'),
                       onTap: () => context.go('/artist-head/artists'),
                     ),
+                    // The Artist Head assigns trainings (2026-12-14).
+                    _SidebarItem(
+                      icon: Icons.school_outlined,
+                      title: 'Training',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/hr/lms',
+                      onTap: () => context.go('/hr/lms?tab=training'),
+                    ),
                   ],
                   if (session?.inventoryAccess ?? false) ...[
                     _SidebarItem(
@@ -2390,6 +2398,15 @@ class Sidebar extends ConsumerWidget {
           isCollapsed: isCollapsed,
           isSelected: currentPath.startsWith('/artist-head/artist'),
           onTap: () => context.go('/artist-head/artists'),
+        ),
+        // The Artist Head assigns trainings (2026-12-14).
+        _SidebarItem(
+          key: const Key('sidebar_artist_head_training'),
+          icon: Icons.school_outlined,
+          title: 'Training',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/hr/lms',
+          onTap: () => context.go('/hr/lms?tab=training'),
         ),
       ],
     ];

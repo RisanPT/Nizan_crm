@@ -1,6 +1,7 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/convert_to_booking_sheet.dart';
 
 /// True when [lead] is in a stage that can still be converted into a booking.
 /// Already-Converted, Lost, or pending-lost leads shouldn't offer conversion.
@@ -40,9 +41,22 @@ String leadToBookingRoute(Lead lead, {bool another = false}) {
   return Uri(path: '/booking/add', queryParameters: params).toString();
 }
 
-/// Opens the pre-filled Add Booking screen for converting [lead].
+/// "Convert to booking": a sheet offering to send the client her booking
+/// confirmation form (a pending booking is made from what she submits) or to
+/// open the pre-filled Add Booking screen and fill it yourself.
 void convertLeadToBooking(BuildContext context, Lead lead) {
-  context.push(leadToBookingRoute(lead));
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) => ConvertToBookingSheet(
+      lead: lead,
+      onFillMyself: () {
+        Navigator.pop(sheet);
+        context.push(leadToBookingRoute(lead));
+      },
+    ),
+  );
 }
 
 /// Opens the same pre-filled Add Booking screen for an already-converted

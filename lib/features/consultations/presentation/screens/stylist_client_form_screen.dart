@@ -176,6 +176,16 @@ class _ClientFormState extends ConsumerState<_ClientForm> {
     }
     if (!teamNNew && !(_formKey.currentState?.validate() ?? false)) return;
 
+    // A new client made by a lead/admin goes to the stylist shown in the form
+    // (the first stylist when they are not one themselves).
+    final isLead = ref.read(effectiveAccessProvider).canSeeConsultationReports;
+    final newOwner = _stylistId ??
+        (isLead
+            ? _defaultOwner(
+                ref.read(consultationStylistsProvider).value ?? const <ConsultationStylist>[],
+                ref.read(authSessionProvider)?.userId ?? '')
+            : null);
+
     setState(() => _saving = true);
     final service = ref.read(stylistClientServiceProvider);
     try {
@@ -190,10 +200,10 @@ class _ClientFormState extends ConsumerState<_ClientForm> {
           from: _picked!,
           requiredCalls: _requiredCalls,
           notes: _notes.text,
-          stylistId: _stylistId,
+          stylistId: newOwner,
         );
       } else {
-        saved = await service.createNizan(_details(), stylistId: _stylistId);
+        saved = await service.createNizan(_details(), stylistId: newOwner);
       }
       ref.refreshData.consultations();
       if (!mounted) return;
@@ -520,13 +530,18 @@ class _ClientFormState extends ConsumerState<_ClientForm> {
     );
   }
 
+  /// Who a new client goes to: me when I am in the stylist list, else the
+  /// first stylist (an admin is not a stylist), else me.
+  static String _defaultOwner(List<ConsultationStylist> stylists, String myId) =>
+      stylists.isEmpty || stylists.any((s) => s.id == myId) ? myId : stylists.first.id;
+
   // ── Series + ownership ────────────────────────────────────────────────────
   Widget _seriesFields(CrmTheme crm) {
     final access = ref.watch(effectiveAccessProvider);
     final isLead = access.canSeeConsultationReports;
     final stylists = isLead ? (ref.watch(consultationStylistsProvider).value ?? const <ConsultationStylist>[]) : const <ConsultationStylist>[];
     final myId = ref.watch(authSessionProvider)?.userId ?? '';
-    final owner = _stylistId ?? _existing?.stylistId ?? myId;
+    final owner = _stylistId ?? _existing?.stylistId ?? _defaultOwner(stylists, myId);
 
     return _card(crm, 'Consultation calls', [
       Row(
@@ -558,7 +573,8 @@ class _ClientFormState extends ConsumerState<_ClientForm> {
           ),
         ],
       ),
-      if (isLead && stylists.length > 1) ...[
+      // Shown even with one stylist, so a lead/admin sees whose client it is.
+      if (isLead && stylists.isNotEmpty) ...[
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: stylists.any((s) => s.id == owner) ? owner : null,

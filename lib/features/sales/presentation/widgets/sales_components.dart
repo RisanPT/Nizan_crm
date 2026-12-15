@@ -1376,7 +1376,7 @@ class _ConfirmationWhatsApp extends StatelessWidget {
       enabled: html != null && !cancelled,
       disabledReason: cancelled
           ? 'Cancelled booking — nothing to confirm'
-          : 'Send booking confirmations from the web CRM',
+          : 'Confirmation not available',
       buildDocument: () async => WhatsAppDocument(
         html: html,
         filename: 'Booking_Confirmation_${booking.displayBookingNumber}.pdf',
