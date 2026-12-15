@@ -9,6 +9,7 @@ import 'package:nizan_crm/core/error/app_error_view.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/hr/leave/data/leave_models.dart';
 import 'package:nizan_crm/features/hr/leave/presentation/widgets/leave_common.dart';
+import 'package:nizan_crm/features/hr/leave/presentation/widgets/leave_pay_review.dart';
 import 'package:nizan_crm/features/hr/leave/service/leave_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 
@@ -134,6 +135,8 @@ class LeaveOverviewTab extends ConsumerWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
+          // emergency leaves (approved at once) whose pay HR still settles
+          const PayReviewStrip(),
           Wrap(
             spacing: 12,
             runSpacing: 12,

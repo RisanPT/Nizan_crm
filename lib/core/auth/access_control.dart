@@ -29,6 +29,13 @@ class Access {
   /// team, granting the Artist Head dashboard on top of their artist role.
   final bool artistHead;
 
+  /// Mirrors [AuthSession.creativeDirector] — the "Also Creative Director" switch: the Creative Director dashboard and the creative
+  /// side of Marketing (Creative Portfolio, Socials), never campaigns, Meta or reports.
+  final bool creativeDirector;
+
+  /// Mirrors [AuthSession.reelReviewer] — on the reel review panel (any department): "Reels to review".
+  final bool reelReviewer;
+
   /// The raw role key (e.g. 'finance_head'), for the few screens that belong
   /// to one specific role rather than to an [AppRole] group.
   final String roleKey;
@@ -37,6 +44,8 @@ class Access {
       {this.configuredHomeRoute = '',
       this.isDepartmentHead = false,
       this.artistHead = false,
+      this.creativeDirector = false,
+      this.reelReviewer = false,
       this.roleKey = ''});
 
   factory Access.of(AuthSession? session) {
@@ -50,6 +59,8 @@ class Access {
       // opened HRMS to e.g. fleet / inventory / marketing logins by name.
       isDepartmentHead: session?.isDepartmentHead ?? false,
       artistHead: session?.artistHead ?? false,
+      creativeDirector: session?.creativeDirector ?? false,
+      reelReviewer: session?.reelReviewer ?? false,
       roleKey: session?.role.trim().toLowerCase() ?? '',
     );
   }
@@ -284,8 +295,9 @@ class Access {
   /// sees everyone's figures (the server decides the same way — backend utils/crmAccess.js).
   bool get isCrmHead => role == AppRole.crm && (roleKey == 'crm_manager' || isDepartmentHead);
 
-  /// The CRM Head's dashboard (team figures, assigning work, reports): the head, management, and the leaders (read-only).
-  bool get canSeeCrmDashboard => isFullAccess || isCeo || isCrmHead;
+  /// The CRM Head's dashboard (team figures, assigning work, reports): the head and management.
+  // not the CEO / Executive Director: the user took the CRM out of the leadership login (2026-12-04)
+  bool get canSeeCrmDashboard => isFullAccess || isCrmHead;
 
   /// The CRM work screens (my work, cases): the CRM team, plus everyone who sees the dashboard.
   bool get canSeeCrmWork => isCrmTeam || canSeeCrmDashboard;
@@ -312,10 +324,71 @@ class Access {
   /// May read a booking's artist allocation (who has it, or why it waits): the allocation's readers and the salespeople.
   bool get canSeeBookingAllocation => canSeeAllocation || role == AppRole.sales;
 
+  /// Add Booking's "Artist" step: the salespeople choose (or change) the artist while making the booking; CRM, the Artist Head and
+  /// managers too. (The server re-checks every choice — backend utils/allocationAccess.js.)
+  bool get canPickArtistAtBooking => canAllocateArtists || role == AppRole.sales;
+
+  /// Booking intelligence (backend utils/bookingIntelAccess.js): the day levels, the dead slots and the date chip on leads — the
+  /// people who sell, fill and plan artist slots.
+  bool get canSeeBookingIntel => isFullAccess || isCeo || isCrmTeam || role == AppRole.artistHead || role == AppRole.sales || role == AppRole.marketingAdmin || isHrRole;
+
+  /// Work the dead slots and the "Leads for open dates" list.
+  bool get canActOnBookingIntel => isFullAccess || isCrmTeam || _isArtistHeadProper || role == AppRole.sales || role == AppRole.marketingAdmin;
+
+  /// Change the booking-intelligence rules, alerts and auspicious days.
+  bool get canEditBookingIntel => isFullAccess || isCrmHead || _isArtistHeadProper || roleKey == 'sales_manager' || roleKey == 'salesmanager';
+
+  /// May change who works a booking on Manage Booking. The user's rule (2026-12-01): a salesperson chooses the artist only AT BOOKING
+  /// TIME — after that, CRM / the Artist Head / managers (the server refuses a salesperson's change: ARTIST_EDIT_NOT_ALLOWED).
+  bool get canEditBookingArtists => role != AppRole.sales;
+
   /// Artist Head dashboard — only the dedicated artist_head role, or an artist flagged
   /// as also-head.
   bool get canSeeArtistHead =>
       role == AppRole.artistHead || artistHead;
+
+  /// The artists' portfolio (her works — finished on Instagram, raw in Dropbox —, colleagues' work, her reviews): an artist or
+  /// assistant login (backend utils/portfolioAccess.js isPortfolioArtist; the server also needs her linked artist profile).
+  bool get canSeePortfolio => role == AppRole.artist;
+
+  /// May write the Artist Head's review of the artists' work and read every kind of review (backend canHeadReview): the Artist Head,
+  /// the Creative Director, management.
+  bool get canReviewArtists => isFullAccess || _isArtistHeadProper || creativeDirector; // not the regional head: the server refuses her
+
+  /// The Creative Director dashboard: the Creative Director, Marketing managers / admins, and leadership (read-only).
+  bool get canSeeCreativeDirector =>
+      creativeDirector || isFullAccess || isCeo || roleKey == 'marketing_admin' || roleKey == 'marketing_manager';
+
+  /// The creative screens of Marketing (Creative Portfolio, Socials and its posts): Marketing, or the Creative Director — whose own
+  /// role may have no Marketing access at all (an artist).
+  bool get canSeeCreativeWork => canManageMarketing || creativeDirector;
+
+  /// Adds finished works to the Artist Gallery — from Instagram (Meta) or from Dropbox links — and takes Dropbox works out (backend
+  /// artistGalleryController mayManageGallery): ONLY the Creative Director and admin / management (the owner's rule, 2026-12-03).
+  /// Marketing sees the gallery but does not add to it.
+  bool get canManageArtistGallery => isFullAccess || creativeDirector;
+
+  /// Ready to post — the approved videos Marketing posts on Instagram, marking each posted (its link) or not posting (backend
+  /// readyToPostController mayPostWork): Marketing, the Creative Director, admin / management; never leadership (they post nothing).
+  bool get canPostArtistWork => (canManageArtistGallery || canSeeCreativeWork) && !isCeo;
+
+  /// Sets what an artist / assistant does on a work (Makeup / Hair / Saree draping — her portfolio is credited by part; backend
+  /// portfolioAccess.maySetSkills): the Creative Director, management, the Artist Head and HR.
+  bool get canSetArtistSkills => canManageArtistGallery || _isArtistHeadProper || isHrRole;
+
+  /// The reel review panel (backend controllers/reelReviewController.js). Who reviews — everyone, chosen departments and people, left
+  /// out, paused — is the Creative Director's (and management's) alone.
+  bool get canManageReviewPanel => canManageArtistGallery;
+
+  /// Sends reels (old ones too) to the panel, to random or hand-picked reviewers: the Creative Director, management, the Artist Head.
+  bool get canSendReelReviews => canManageArtistGallery || canReviewArtists;
+
+  /// The panel's results, with each reviewer's name: those who send, and leadership (read only).
+  bool get canSeePanelResults => canSendReelReviews || isCeo;
+
+  /// The Artist Gallery (every artist's finished work): those who add to it, the reviewers (the Artist Head), Marketing (view only) and
+  /// the CEO / Executive Director (view only — the user, 2026-12-04: "CEO needs show the portfolio"; backend isGalleryViewer).
+  bool get canSeeArtistGallery => canManageArtistGallery || canReviewArtists || canSeeCreativeWork || isCeo;
 
   /// The CEO login: sees the whole company and changes nothing but its decisions (the server enforces it —
   /// backend middleware/ceoGuard.js). This flag only tidies the screens: it never grants anything.

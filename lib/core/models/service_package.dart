@@ -136,19 +136,36 @@ class QuoteInclusions {
       {'technique': technique, 'products': products, 'included': included};
 }
 
-/// Booking advance rule (same in New booking, Edit booking and the Bridal Quote):
-///  • the package's own advance (Services → Packages), whatever the district;
-///    none set → 15% of the price, at least ₹5,000 (never above the price);
-///  • with add-ons: 15% of package + add-ons (before discount, travel not
-///    counted) when that is higher than the package's advance.
+/// Booking advance rule (same in New booking, Edit booking and the Bridal Quote), worked out by itself:
+///  • 15% of the amount — package + add-ons, before discount, travel not
+///    counted — e.g. ₹60,000 → ₹9,000; every add-on ticked raises it;
+///  • never below ₹5,000 (the company's minimum: ₹26,500 → 15% is ₹3,975,
+///    the advance is ₹5,000). A package's own "advance" in Services →
+///    Packages does not change it;
+///  • never above the amount itself (a ₹4,000 service asks ₹4,000);
+///  • several packages (a multi-day programme): each package's advance is
+///    added up, and the whole is again at least 15% of the programme and
+///    at least ₹5,000 — see [programmeAdvance].
 const kAdvancePercent = 15;
 const kMinAdvance = 5000.0;
 
-double defaultAdvanceForPrice(double price) {
-  if (price <= 0) return 0;
-  final pct = (price * kAdvancePercent / 100).roundToDouble();
-  final a = pct < kMinAdvance ? kMinAdvance : pct;
-  return a > price ? price : a;
+/// The advance for an [amount] (package + add-ons). [own]: an advance it may not go below (a programme's packages' advances
+/// added up). See the rule above.
+double advanceForAmount(double amount, {double own = 0}) {
+  if (amount <= 0) return 0;
+  final pct = (amount * kAdvancePercent / 100).roundToDouble();
+  var a = pct < kMinAdvance ? kMinAdvance : pct;
+  if (own > a) a = own;
+  return a > amount ? amount : a;
+}
+
+/// A programme of several packages: the [dayAdvances] (each package's advance) added up, never below 15% of the programme's
+/// [total] (all packages + add-ons) nor ₹5,000, never above the total.
+double programmeAdvance({required List<double> dayAdvances, required double total}) {
+  if (total <= 0) return 0;
+  final sum = dayAdvances.fold<double>(0, (s, a) => s + a);
+  final a = advanceForAmount(total, own: sum);
+  return a;
 }
 
 class ServicePackage {
@@ -179,13 +196,9 @@ class ServicePackage {
       quoteInclusions ?? QuoteInclusions.builtInFor(name);
 
   /// Advance for this package at [price] (the price quoted / booked) with
-  /// [addons] worth of add-ons. See [defaultAdvanceForPrice] for the rule.
-  double bookingAdvance({required double price, double addons = 0}) {
-    final base = advanceAmount > 0 ? advanceAmount : defaultAdvanceForPrice(price);
-    if (addons <= 0) return base;
-    final pct = ((price + addons) * kAdvancePercent / 100).roundToDouble();
-    return pct > base ? pct : base;
-  }
+  /// [addons] worth of add-ons: 15% of both, at least ₹5,000, never above the
+  /// two together ([advanceForAmount]).
+  double bookingAdvance({required double price, double addons = 0}) => advanceForAmount(price + (addons > 0 ? addons : 0));
 
   double effectivePriceForRegion(String? regionId) {
     if (regionId == null || regionId.isEmpty) return price;

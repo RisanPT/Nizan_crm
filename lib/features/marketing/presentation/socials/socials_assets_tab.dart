@@ -170,6 +170,7 @@ class AssetCard extends ConsumerWidget {
           AssetMenu(asset: asset, manager: manager),
         ]),
         Text([if (asset.page.isNotEmpty) asset.page else asset.portfolio, asset.brand == 'kerala' ? 'Kerala' : 'Main'].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
+        if (asset.celebrities.isNotEmpty) Text('★ ${asset.celebrities.join(', ')}', key: Key('asset_celebs_${asset.id}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, weight: FontWeight.w700, color: Mkt.pink)),
         // the work it came from — day, booking, client, artists — and the client's rating of it
         if (asset.work != null) WorkCardLines(work: asset.work!),
         if (onKeyword != null && asset.tags.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: AssetKeywordChips(asset: asset, onKeyword: onKeyword!)),
@@ -205,6 +206,7 @@ class AssetRows extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(12.5, weight: FontWeight.w700)),
+                  if (a.celebrities.isNotEmpty) Text('★ ${a.celebrities.join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, weight: FontWeight.w700, color: Mkt.pink)),
                   Text([assetKindLabel(a.kind), if (a.page.isNotEmpty) a.page else a.portfolio, a.brand == 'kerala' ? 'Kerala' : 'Main', if (a.owner.isNotEmpty) a.owner, if (a.createdAt != null) DateFormat('d MMM yyyy').format(a.createdAt!)].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
                   if (a.work != null) WorkCardLines(work: a.work!, compact: true),
                   if (onKeyword != null && a.tags.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: AssetKeywordChips(asset: a, onKeyword: onKeyword!, max: 5)),

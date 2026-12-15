@@ -20,9 +20,12 @@ class MetaIgService {
     }
   }
 
-  Future<MetaIgRun> syncNow(int days) async {
+  /// → the run, or null when the server answered "still syncing" (202): it goes on there and the status shows it.
+  Future<MetaIgRun?> syncNow(int days) async {
     try {
-      return MetaIgRun.fromJson(((_map(await _dio.post('/meta/ig/sync', data: {'days': days})))['run'] as Map).cast<String, dynamic>());
+      final res = await _dio.post('/meta/ig/sync', data: {'days': days});
+      if (res.statusCode == 202) return null;
+      return MetaIgRun.fromJson((_map(res)['run'] as Map).cast<String, dynamic>());
     } catch (e) {
       throw AppException(e, action: 'sync with Instagram');
     }

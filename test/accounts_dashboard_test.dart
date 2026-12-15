@@ -508,11 +508,12 @@ void main() {
       expect(find.text('Company income, expenses and dues · ${DateFormat('MMMM yyyy').format(now)}'), findsOneWidget);
     });
 
-    testWidgets('"Custom range" opens the date range picker', (tester) async {
+    testWidgets('"Custom range" opens the app\'s range calendar (not the full-window stock picker)', (tester) async {
       await open(tester);
       await tester.tap(find.byKey(const Key('period_custom')));
       await tester.pumpAndSettle();
-      expect(find.byType(DateRangePickerDialog), findsOneWidget);
+      expect(find.byKey(const Key('rangeCal')), findsOneWidget);
+      expect(find.byType(DateRangePickerDialog), findsNothing);
     });
 
     testWidgets('Download Report offers a PDF and a CSV', (tester) async {

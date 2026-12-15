@@ -602,7 +602,7 @@ void main() {
       expect(_in('co_pending_a1', 'Marketing · ₹20,000'), findsOneWidget);
       expect(_in('co_review_c1', 'Bridal reel'), findsOneWidget);
       expect(_in('co_review_c1', 'Socials'), findsOneWidget);
-      expect(_in('co_review_as1', 'Creative Portfolio'), findsOneWidget);
+      expect(_in('co_review_as1', 'Portfolio Management'), findsOneWidget);
       expect(_k('co_review_go_c1'), findsOneWidget);
       expect(find.text('4 waiting for a decision · 3 posts and assets in review'), findsOneWidget);
       await _tap(tester, _k('co_pending_review_a1'));
@@ -1094,7 +1094,7 @@ void main() {
     testWidgets('content awaiting review comes from posts and assets in review, with a Review button for each', (tester) async {
       await _pump(tester, tab: 'approvals');
       expect(find.text('Content awaiting review'), findsOneWidget);
-      expect(find.text('1 posts in Socials · 1 assets in the Creative Portfolio'), findsOneWidget);
+      expect(find.text('1 posts in Socials · 1 assets in Portfolio Management'), findsOneWidget);
       expect(_in('co_ap_review_c1', 'Bridal reel'), findsOneWidget);
       expect(_in('co_ap_review_as1', 'Final cut – bridal'), findsOneWidget);
       expect(_k('co_ap_review_go_c1'), findsOneWidget);

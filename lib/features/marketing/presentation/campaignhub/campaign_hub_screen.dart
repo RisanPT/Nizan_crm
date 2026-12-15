@@ -10,12 +10,13 @@ import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_leads_
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_overview_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_performance_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_reports_tab.dart';
+import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_revenue_tab.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/presentation/team/team_filter_bar.dart';
 import 'package:nizan_crm/features/marketing/services/team_service.dart';
 
-/// The seven screens of the Campaigns hub, in the order the marketing team's document draws them (the keys are `?tab=` and the sidebar's
-/// sub-items — they are fixed).
+/// The screens of the Campaigns hub: the seven the marketing team's document draws, in its order, and Revenue & ROI (2026-12-08) before
+/// the reports (the keys are `?tab=` and the sidebar's sub-items — they are fixed).
 const kHubTabs = [
   ('overview', 'Overview', Icons.home_outlined),
   ('campaigns', 'All Campaigns', Icons.list_alt_rounded),
@@ -23,6 +24,7 @@ const kHubTabs = [
   ('creatives', 'Creatives & Ads', Icons.image_outlined),
   ('budget', 'Budget & Spend', Icons.account_balance_wallet_outlined),
   ('leads', 'Leads & Conversions', Icons.filter_alt_outlined),
+  ('revenue', 'Revenue & ROI', Icons.currency_rupee_rounded),
   ('reports', 'Reports & Insights', Icons.insights_outlined),
 ];
 
@@ -119,6 +121,7 @@ class _CampaignHubScreenState extends ConsumerState<CampaignHubScreen> with Sing
               const HubAdsTab(),
               const HubBudgetTab(),
               const HubLeadsTab(),
+              const HubRevenueTab(),
               const HubReportsTab(),
             ],
           ),

@@ -4,10 +4,14 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/utils/rupees.dart';
 import 'package:nizan_crm/features/marketing/data/portfolio_models.dart';
+import 'package:nizan_crm/features/marketing/data/shoot_cost_models.dart' show kShootCostStateChips;
 import 'package:nizan_crm/features/marketing/data/socials_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart' show TeamRefusal;
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
+import 'package:nizan_crm/features/marketing/presentation/portfolio/contacts_widgets.dart' show ShootVendorsList;
+import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_cost_panel.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/portfolio_widgets.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_board.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/shoot_editor.dart';
@@ -92,16 +96,19 @@ class _ListCardState extends ConsumerState<_ListCard> {
         TextField(
           key: const Key('pf_search'),
           controller: _search,
-          onChanged: (v) => _set(PlannerQuery(status: q.status, q: v)),
+          onChanged: (v) => _set(q.copyWith(q: v)),
           style: mktText(13),
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded, size: 18), hintText: 'Search shoot plan…', isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 10), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Mkt.border)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Mkt.primary))),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-          for (final f in const [('all', 'All'), ('planned', 'Planned'), ('in_production', 'In Production'), ('post_production', 'Post'), ('completed', 'Completed')]) Padding(padding: const EdgeInsets.only(right: 6), child: MktFilterChip(key: Key('pf_status_${f.$1}'), label: f.$2, selected: q.status == f.$1, onTap: () => _set(PlannerQuery(status: f.$1, q: q.q)))),
-        ])),
+        // the chips wrap onto a second line rather than scroll out of sight
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final f in const [('all', 'All'), ('planned', 'Planned'), ('in_production', 'In Production'), ('post_production', 'Post'), ('completed', 'Completed')]) MktFilterChip(key: Key('pf_status_${f.$1}'), label: f.$2, selected: q.status == f.$1, onTap: () => _set(q.copyWith(status: f.$1))),
+          // celebrity shoots only (any status) — Portfolio Management → Celebrities
+          MktFilterChip(key: const Key('pf_celebrity_only'), label: '★ Celebrity', selected: q.celebrity, onTap: () => _set(q.copyWith(celebrity: !q.celebrity))),
+        ]),
         const SizedBox(height: 8),
-        if (d.items.isEmpty) const MktEmpty('No shoot plan in this period. Use New Shoot Plan.', icon: Icons.videocam_outlined, height: 130),
+        if (d.items.isEmpty) MktEmpty(q.celebrity ? 'No celebrity shoot in this period.' : 'No shoot plan in this period. Use New Shoot Plan.', icon: Icons.videocam_outlined, height: 130),
         for (final s in d.items)
           InkWell(
             key: Key('pf_plan_${s.id}'),
@@ -116,9 +123,16 @@ class _ListCardState extends ConsumerState<_ListCard> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(12.5, weight: FontWeight.w800)),
+                    Row(children: [
+                      if (s.celebrity) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(Icons.star_rounded, key: Key('pf_plan_star_${s.id}'), size: 14, color: Mkt.pink)),
+                      Expanded(child: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(12.5, weight: FontWeight.w800))),
+                    ]),
+                    if (s.celebrities.isNotEmpty) Text(s.celebrities.map((c) => c.name).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, weight: FontWeight.w700, color: Mkt.pink)),
                     Text([if (s.category.isNotEmpty) s.category, s.shootType].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
                     Row(children: [const Icon(Icons.event_outlined, size: 11, color: Mkt.inkSoft), const SizedBox(width: 4), Flexible(child: Text(shootDay(s.shootDate, pattern: 'd MMM yyyy'), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)))]),
+                    // where its cost stands with the Finance Head
+                    if (s.costState != 'none')
+                      Text('${rupees(s.costTotal.toDouble())} · ${kShootCostStateChips[s.costState] ?? s.costState}', key: Key('pf_plan_cost_${s.id}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, weight: FontWeight.w700, color: shootCostColor(s.costState))),
                   ]),
                 ),
                 const SizedBox(width: 6),
@@ -130,9 +144,9 @@ class _ListCardState extends ConsumerState<_ListCard> {
         Row(children: [
           Flexible(child: Text(d.total == 0 ? 'No shoots' : 'Showing $from–$to of ${d.total}', key: const Key('pf_showing'), maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(11, color: Mkt.inkSoft))),
           const Spacer(),
-          IconButton(key: const Key('pf_prev'), visualDensity: VisualDensity.compact, onPressed: d.page > 1 ? () => _set(PlannerQuery(status: q.status, q: q.q, page: d.page - 1)) : null, icon: const Icon(Icons.chevron_left_rounded, size: 20)),
+          IconButton(key: const Key('pf_prev'), visualDensity: VisualDensity.compact, onPressed: d.page > 1 ? () => _set(q.copyWith(page: d.page - 1)) : null, icon: const Icon(Icons.chevron_left_rounded, size: 20)),
           Text('${d.page} / $pages', style: mktText(11.5, weight: FontWeight.w700)),
-          IconButton(key: const Key('pf_next'), visualDensity: VisualDensity.compact, onPressed: d.page < pages ? () => _set(PlannerQuery(status: q.status, q: q.q, page: d.page + 1)) : null, icon: const Icon(Icons.chevron_right_rounded, size: 20)),
+          IconButton(key: const Key('pf_next'), visualDensity: VisualDensity.compact, onPressed: d.page < pages ? () => _set(q.copyWith(page: d.page + 1)) : null, icon: const Icon(Icons.chevron_right_rounded, size: 20)),
         ]),
       ]),
     );
@@ -140,9 +154,9 @@ class _ListCardState extends ConsumerState<_ListCard> {
 }
 
 // the order of the views on a shoot (Content Plan comes right after the Brief)
-enum _Part { brief, plan, moodboard, storyboard, camera, crew, approvals }
+enum _Part { brief, plan, moodboard, storyboard, camera, crew, cost, approvals }
 
-/// The open shoot: header with its status, seven views (Brief, Content Plan, Moodboard, Storyboard, Camera Movement, Crew & Logistics, Approvals), milestones
+/// The open shoot: header with its status, eight views (Brief, Content Plan, Moodboard, Storyboard, Camera Movement, Crew & Logistics, Cost & Approval, Approvals), milestones
 /// and progress.
 class ShootDetailCard extends ConsumerStatefulWidget {
   const ShootDetailCard({super.key, required this.id});
@@ -155,14 +169,17 @@ class ShootDetailCard extends ConsumerStatefulWidget {
 class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
   _Part _part = _Part.brief;
 
-  static const _labels = {_Part.brief: 'Brief', _Part.plan: 'Content Plan', _Part.moodboard: 'Moodboard', _Part.storyboard: 'Storyboard', _Part.camera: 'Camera Movement', _Part.crew: 'Crew & Logistics', _Part.approvals: 'Approvals'};
+  static const _labels = {_Part.brief: 'Brief', _Part.plan: 'Content Plan', _Part.moodboard: 'Moodboard', _Part.storyboard: 'Storyboard', _Part.camera: 'Camera Movement', _Part.crew: 'Crew & Logistics', _Part.cost: 'Cost & Approval', _Part.approvals: 'Approvals'};
 
   Future<void> _setStatus(ShootDetail d, String status) async {
     try {
       await ref.read(marketingPortfolioServiceProvider).saveShoot({'status': status}, id: d.summary.id);
       refreshPortfolio(ref);
     } on TeamRefusal catch (r) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.message)));
+      if (!mounted) return;
+      // held for its cost: open Cost & Approval, where it is sent
+      if (d.cost.state != 'none' && !d.cost.mayProduce && r.status == 409) setState(() => _part = _Part.cost);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.message)));
     } catch (e) {
       if (mounted) showErrorSnackBar(context, e);
     }
@@ -215,9 +232,18 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
               if (s.time.isNotEmpty) _fact(Icons.schedule_rounded, s.time),
               if (s.location.isNotEmpty) _fact(Icons.place_outlined, s.location),
               _fact(Icons.groups_2_outlined, '${s.crewCount} crew'),
+              if (s.celebrities.isNotEmpty) KeyedSubtree(key: const Key('pf_celebrities'), child: MktChip('★ ${s.celebrities.map((c) => c.name).join(', ')}', color: Mkt.pink)),
               if (d.booking != null) KeyedSubtree(key: const Key('pf_booking'), child: _fact(Icons.event_note_outlined, 'Work: ${d.booking!.label}${d.booking!.eventDate == null ? '' : ' (${shootDay(d.booking!.eventDate!, pattern: 'd MMM')})'}')),
               if (s.rescheduleCount > 0) _fact(Icons.update_rounded, 'Rescheduled ${s.rescheduleCount}×'),
               if (s.delayed) const MktChip('Delayed', color: Mkt.bad),
+              // where the cost stands — opens Cost & Approval
+              if (d.cost.state != 'none')
+                InkWell(
+                  key: const Key('pf_cost_chip'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => setState(() => _part = _Part.cost),
+                  child: MktChip('${rupees(d.cost.total.toDouble())} · ${kShootCostStateChips[d.cost.state] ?? d.cost.label}', color: shootCostColor(d.cost.state)),
+                ),
             ]),
             const SizedBox(height: 10),
             // every view stays in sight: the chips wrap onto a second line rather than scroll away
@@ -230,6 +256,7 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
               _Part.camera => ShootCameraMovement(detail: d),
               _Part.plan => _Plan(d: d),
               _Part.crew => _Crew(d: d),
+              _Part.cost => ShootCostPanel(detail: d),
               _Part.approvals => _Approvals(d: d),
             },
             const SizedBox(height: 12),
@@ -328,6 +355,8 @@ class _Crew extends StatelessWidget {
       if (d.crew.isEmpty) const MktEmpty('No crew assigned yet — choose them in Edit plan.', icon: Icons.groups_2_outlined, height: 80) else
         for (final c in d.crew)
           Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [MktAvatar(c.name, size: 28), const SizedBox(width: 10), Expanded(child: Text(c.name, style: mktText(12.5, weight: FontWeight.w700))), if (c.role.isNotEmpty) MktChip(c.role, color: Mkt.primary)])),
+      const SizedBox(height: 10),
+      ShootVendorsList(detail: d),
       const SizedBox(height: 10),
       ShootLogisticsCard(detail: d),
     ]);

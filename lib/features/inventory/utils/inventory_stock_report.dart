@@ -9,40 +9,85 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/utils/branded_pdf.dart';
 import 'package:nizan_crm/core/utils/file_saver.dart';
+import 'package:nizan_crm/core/utils/report_range.dart';
+import 'package:nizan_crm/core/widgets/report_range_dialog.dart';
 import 'package:nizan_crm/features/inventory/controllers/inventory_controller.dart';
 import 'package:nizan_crm/features/inventory/data/inventory_product.dart';
+import 'package:nizan_crm/features/inventory/data/purchase.dart';
+import 'package:nizan_crm/features/inventory/utils/inventory_report_helpers.dart';
 
 /// Inventory stock report (PDF, A4 landscape, Team N branding):
 ///  1. Summary — totals: products, in stock, low stock, out of stock, units,
-///     stock value.
-///  2. Category summary — the same counts per category.
+///     stock value, and period emergency out-of-stock expense.
+///  2. Category summary — counts per category + Emergency Purchased items for
+///     the selected weekly/monthly period.
 ///  3. In Stock — detailed list of every product with quantity > 0
-///     (low-stock items flagged).
-///  4. Out of Stock — detailed list of every product with quantity ≤ 0.
+///     (low-stock items flagged) + period emergency purchases.
+///  4. Out of Stock — detailed list of every product with quantity ≤ 0 + period
+///     emergency purchases.
+///  5. Emergency Out-of-Stock Purchases Summary — dedicated section and total
+///     expense spent on emergency purchases in the selected period.
 ///
 /// Status rule matches the app: Out = qty ≤ 0, Low = qty ≤ low-stock level.
 /// Web → browser download; mobile → share sheet.
 
-/// Button handler shared by the Stock List and Inventory Reports screens.
-Future<void> exportInventoryStockReport(BuildContext context, WidgetRef ref) async {
+/// Button handler shared by the Dashboard, Stock List and Inventory Reports screens.
+Future<void> exportInventoryStockReport(
+  BuildContext context,
+  WidgetRef ref, {
+  ReportRange? initialRange,
+  bool askRange = true,
+}) async {
+  var range =
+      initialRange ?? reportRangeFor(ReportPreset.thisMonth, DateTime.now());
+  if (askRange) {
+    final picked = await showReportRangeDialog(
+      context,
+      title: 'Inventory Stock Report',
+      subtitle:
+          'Choose the week, month or dates for emergency out-of-stock purchases.',
+      initial: range,
+      presets: inventoryReportPresets(allowAll: true),
+      allowAll: true,
+    );
+    if (picked == null || !context.mounted) return;
+    range = picked;
+  }
+
   final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(const SnackBar(content: Text('Preparing stock report…')));
+  messenger.showSnackBar(
+    const SnackBar(content: Text('Preparing stock report…')),
+  );
   try {
     final products = await ref.read(inventoryProductsProvider.future);
+    List<Purchase> purchases;
+    try {
+      purchases = await ref.read(purchasesProvider.future);
+    } catch (_) {
+      purchases = const <Purchase>[];
+    }
     final now = DateTime.now();
-    final bytes = await buildInventoryStockReportPdf(products, now: now);
+    final bytes = await buildInventoryStockReportPdf(
+      products,
+      purchases: purchases,
+      range: range,
+      now: now,
+    );
     await saveFileBytes(
-      'Inventory_Stock_Report_${DateFormat('yyyy-MM-dd').format(now)}.pdf',
+      'Inventory_Stock_Report_${range.fileTag}.pdf',
       bytes,
       mime: 'application/pdf',
     );
     final out = products.where((p) => p.quantity <= 0).length;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(
-            'Stock report downloaded · ${products.length - out} in stock, $out out of stock'),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Stock report downloaded (${range.label}) · ${products.length - out} in stock, $out out of stock',
+          ),
+        ),
+      );
   } catch (e) {
     messenger.hideCurrentSnackBar();
     if (context.mounted) showErrorSnackBar(context, e);
@@ -66,9 +111,13 @@ const _green = PdfColor.fromInt(0xFF047857);
 
 Future<Uint8List> buildInventoryStockReportPdf(
   List<InventoryProduct> products, {
+  List<Purchase> purchases = const [],
+  ReportRange? range,
   DateTime? now,
 }) async {
   now ??= DateTime.now();
+  final activeRange = range ?? ReportRange.all();
+  final emergency = summarizeEmergencyPurchases(purchases, activeRange);
   final today = DateTime(now.year, now.month, now.day);
   final sorted = [...products]
     ..sort((a, b) {
@@ -130,28 +179,30 @@ Future<Uint8List> buildInventoryStockReportPdf(
       );
 
   // Detailed product list. Returned as a splittable Table (not wrapped in a
-  // Column) so long lists flow across pages.
+  // Column) so long lists flow across pages. Includes Emergency Purchased column
+  // filtered strictly to [activeRange].
   pw.Widget productTable(List<InventoryProduct> list) {
     const headers = [
-      '#', 'Product', 'Brand', 'Shade', 'Category', 'Type', 'Barcode',
-      'Qty', 'Min', 'Unit Price', 'Stock Value', 'Expiry', 'Status', 'Updated',
+      '#', 'Product', 'Brand', 'Shade', 'Category', 'Barcode',
+      'Qty', 'Min', 'Unit Price', 'Stock Value', 'Expiry', 'Status',
+      'Emergency Purchased', 'Updated',
     ];
-    const right = {0, 7, 8, 9, 10};
+    const right = {0, 6, 7, 8, 9};
     final widths = <int, pw.TableColumnWidth>{
-      0: const pw.FixedColumnWidth(22),
-      1: const pw.FlexColumnWidth(3.2),
-      2: const pw.FlexColumnWidth(1.6),
-      3: const pw.FlexColumnWidth(1.2),
-      4: const pw.FlexColumnWidth(1.3),
-      5: const pw.FlexColumnWidth(1.3),
-      6: const pw.FlexColumnWidth(1.7),
-      7: const pw.FixedColumnWidth(30),
-      8: const pw.FixedColumnWidth(32),
+      0: const pw.FixedColumnWidth(20),
+      1: const pw.FlexColumnWidth(2.8),
+      2: const pw.FlexColumnWidth(1.4),
+      3: const pw.FlexColumnWidth(1.1),
+      4: const pw.FlexColumnWidth(1.2),
+      5: const pw.FlexColumnWidth(1.5),
+      6: const pw.FixedColumnWidth(28),
+      7: const pw.FixedColumnWidth(28),
+      8: const pw.FixedColumnWidth(52),
       9: const pw.FixedColumnWidth(58),
-      10: const pw.FixedColumnWidth(64),
-      11: const pw.FixedColumnWidth(62),
-      12: const pw.FixedColumnWidth(58),
-      13: const pw.FixedColumnWidth(58),
+      10: const pw.FixedColumnWidth(56),
+      11: const pw.FixedColumnWidth(52),
+      12: const pw.FlexColumnWidth(2.1),
+      13: const pw.FixedColumnWidth(54),
     };
     if (list.isEmpty) {
       return pw.Container(
@@ -186,6 +237,7 @@ Future<Uint8List> buildInventoryStockReportPdf(
                 : status == 'Low Stock'
                     ? _amber
                     : _green;
+            final emItems = emergency.forProduct(p);
             return pw.TableRow(
               decoration: pw.BoxDecoration(color: i.isEven ? PdfColors.grey100 : PdfColors.white),
               children: [
@@ -194,7 +246,6 @@ Future<Uint8List> buildInventoryStockReportPdf(
                 cell(p.brand),
                 cell(p.shade),
                 cell(p.category),
-                cell(p.productType),
                 cell(p.barcode, size: 7.5),
                 cell('${p.quantity}', align: pw.Alignment.centerRight, bold: true, color: statusColor),
                 cell('${p.lowStockThreshold}', align: pw.Alignment.centerRight),
@@ -205,6 +256,11 @@ Future<Uint8List> buildInventoryStockReportPdf(
                   color: expired ? _red : null,
                 ),
                 cell(status, bold: true, color: statusColor),
+                cell(
+                  formatEmergencyProductCell(emItems),
+                  bold: emItems.isNotEmpty,
+                  color: emItems.isNotEmpty ? _red : PdfColors.grey600,
+                ),
                 cell(p.updatedAt == null ? '-' : dateFmt.format(p.updatedAt!)),
               ],
             );
@@ -213,7 +269,7 @@ Future<Uint8List> buildInventoryStockReportPdf(
     );
   }
 
-  // Category summary rows.
+  // Category summary rows (with period-filtered emergency out-of-stock purchases).
   final byCat = <String, List<InventoryProduct>>{};
   for (final p in sorted) {
     byCat.putIfAbsent(p.category.trim().isEmpty ? 'Other' : p.category, () => []).add(p);
@@ -223,6 +279,8 @@ Future<Uint8List> buildInventoryStockReportPdf(
       () {
         final ps = e.value;
         final inS = ps.where((p) => p.quantity > 0).toList();
+        final catEmergency = emergency.forCategory(e.key);
+        final catExp = emergency.expenseForCategory(e.key);
         return [
           e.key,
           '${ps.length}',
@@ -231,12 +289,16 @@ Future<Uint8List> buildInventoryStockReportPdf(
           '${ps.length - inS.length}',
           '${inS.fold<int>(0, (a, p) => a + p.quantity)}',
           _money(inS.fold<double>(0, (a, p) => a + p.quantity * p.price)),
-        ];
+          formatEmergencyCategoryCell(catEmergency),
+          catExp > 0 ? _money(catExp) : '-',
+        ].map(pdfSafe).toList();
       }(),
     [
       'TOTAL', '${sorted.length}', '${inStock.length}', '$lowCount',
       '${outStock.length}', '$units', _money(value),
-    ],
+      '${emergency.entries.length} item${emergency.entries.length == 1 ? '' : 's'} (${emergency.totalUnits} units)',
+      _money(emergency.totalExpense),
+    ].map(pdfSafe).toList(),
   ];
 
   doc.addPage(pw.MultiPage(
@@ -254,7 +316,7 @@ Future<Uint8List> buildInventoryStockReportPdf(
                 child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
                   pw.Text('Inventory Stock Report',
                       style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: kPdfBrand)),
-                  pw.Text(pdfSafe('In stock & out of stock - as of ${DateFormat('d MMM yyyy, h:mm a').format(now!)}'),
+                  pw.Text(pdfSafe('Period: ${activeRange.label} - as of ${DateFormat('d MMM yyyy, h:mm a').format(now!)}'),
                       style: const pw.TextStyle(fontSize: 10.5, color: PdfColors.grey700)),
                 ]),
               ),
@@ -292,20 +354,26 @@ Future<Uint8List> buildInventoryStockReportPdf(
         statBox('Out of stock', '${outStock.length}', _red),
         statBox('Units in stock', '$units', kPdfBrand),
         statBox('Stock value', _money(value), kPdfBrand),
+        statBox('Emergency spend', _money(emergency.totalExpense), _red),
       ]),
 
-      sectionTitle('Category Summary', 'products and stock per category'),
+      sectionTitle('Category Summary', 'products, stock and emergency purchases (${activeRange.label})'),
       pw.TableHelper.fromTextArray(
-        headers: const ['Category', 'Products', 'In Stock', 'Low Stock', 'Out of Stock', 'Units', 'Stock Value'],
+        headers: const [
+          'Category', 'Products', 'In Stock', 'Low Stock', 'Out of Stock',
+          'Units', 'Stock Value', 'Emergency Purchased', 'Emergency Expense',
+        ],
         data: catRows,
         border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-        headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9, color: kPdfBrand),
+        headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5, color: kPdfBrand),
         headerDecoration: const pw.BoxDecoration(color: kPdfBrandLt),
-        cellStyle: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey900),
+        cellStyle: const pw.TextStyle(fontSize: 8, color: PdfColors.grey900),
         oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
         cellAlignments: {
           0: pw.Alignment.centerLeft,
           for (var c = 1; c < 7; c++) c: pw.Alignment.centerRight,
+          7: pw.Alignment.centerLeft,
+          8: pw.Alignment.centerRight,
         },
       ),
 
@@ -319,6 +387,89 @@ Future<Uint8List> buildInventoryStockReportPdf(
       pw.NewPage(),
       sectionTitle('Out of Stock - ${outStock.length} products', 'quantity 0 - need restocking'),
       productTable(outStock),
+
+      pw.NewPage(),
+      sectionTitle(
+        'Emergency Out-of-Stock Purchases (${activeRange.label})',
+        '${emergency.entries.length} emergency item${emergency.entries.length == 1 ? '' : 's'} across ${emergency.totalBills} bill${emergency.totalBills == 1 ? '' : 's'}',
+      ),
+      if (emergency.entries.isEmpty)
+        pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey300, width: 0.5)),
+          child: pw.Text(
+            pdfSafe('No emergency out-of-stock purchases recorded in ${activeRange.label}.'),
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+          ),
+        )
+      else
+        pw.TableHelper.fromTextArray(
+          headers: const ['#', 'Date', 'Product', 'Brand', 'Shade', 'Category', 'Vendor / Invoice', 'Qty', 'Expense'],
+          data: [
+            for (var idx = 0; idx < emergency.entries.length; idx++)
+              () {
+                final e = emergency.entries[idx];
+                final refTxt = [
+                  if (e.supplier.isNotEmpty) e.supplier,
+                  if (e.invoiceNo.isNotEmpty) '#${e.invoiceNo}',
+                ].join(' · ');
+                return [
+                  '${idx + 1}',
+                  dateFmt.format(e.date),
+                  e.item.name,
+                  e.item.brand.isEmpty ? '-' : e.item.brand,
+                  e.item.shade.isEmpty ? '-' : e.item.shade,
+                  e.item.category,
+                  refTxt.isEmpty ? '-' : refTxt,
+                  '${e.item.quantity}',
+                  _money(e.expense),
+                ].map(pdfSafe).toList();
+              }(),
+            [
+              '',
+              '',
+              'TOTAL EMERGENCY EXPENSE (${activeRange.label})',
+              '',
+              '',
+              '',
+              '${emergency.totalBills} bill${emergency.totalBills == 1 ? '' : 's'}',
+              '${emergency.totalUnits}',
+              _money(emergency.totalExpense),
+            ],
+          ],
+          border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5, color: kPdfBrand),
+          headerDecoration: const pw.BoxDecoration(color: kPdfBrandLt),
+          cellStyle: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey900),
+          oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
+          cellAlignments: {
+            0: pw.Alignment.centerRight,
+            7: pw.Alignment.centerRight,
+            8: pw.Alignment.centerRight,
+          },
+        ),
+      pw.SizedBox(height: 12),
+      pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: pw.BoxDecoration(
+          color: kPdfBrandLt,
+          borderRadius: pw.BorderRadius.circular(6),
+          border: pw.Border.all(color: kPdfBrand, width: 0.8),
+        ),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              pdfSafe('Total Emergency Purchase Expense (${activeRange.label})'),
+              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: kPdfBrand),
+            ),
+            pw.Text(
+              pdfSafe(_money(emergency.totalExpense)),
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _red),
+            ),
+          ],
+        ),
+      ),
     ],
   ));
   return doc.save();

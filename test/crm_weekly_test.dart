@@ -181,9 +181,9 @@ String _text(WidgetTester t, String key) => t.widget<Text>(find.byKey(Key(key)))
 void main() {
   group('who opens the weekly report', () {
     AuthSession s(String role) => AuthSession(token: 't', userId: 'u', name: role, email: '$role@x', role: role, permissions: const ['clients', 'bookings']);
-    test('the CRM Head and leadership — not a member, not sales', () {
+    test('the CRM Head and management — not a member, not sales, and no longer the CEO (CRM taken out of their login, 2026-12-04)', () {
       expect(isRouteAllowed('/crm/weekly', Access.of(s('crm_manager'))), isTrue);
-      expect(isRouteAllowed('/crm/weekly', Access.of(s('ceo'))), isTrue);
+      expect(isRouteAllowed('/crm/weekly', Access.of(s('ceo'))), isFalse);
       expect(isRouteAllowed('/crm/weekly', Access.of(s('crm'))), isFalse);
       expect(isRouteAllowed('/crm/weekly', Access.of(s('sales'))), isFalse);
     });

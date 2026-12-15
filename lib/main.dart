@@ -88,7 +88,7 @@ class _MyAppState extends ConsumerState<MyApp> {
           options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 120)));
       return res.data ?? const <int>[];
     };
-    if (!kIsWeb) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _sub = Alarm.ringing.listen((alarmSet) {
         final active = alarmSet.alarms.isEmpty ? null : alarmSet.alarms.first;
         if (mounted) setState(() => _ringing = active);

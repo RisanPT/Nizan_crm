@@ -52,6 +52,7 @@ class _InventoryPurchaseScreenState
   bool _gstEnabled = false;
   double _gstRate = 18;
   bool _interState = false;
+  bool _isEmergency = false;
 
   @override
   void initState() {
@@ -117,6 +118,8 @@ class _InventoryPurchaseScreenState
             category: found.category,
             quantity: 1,
             unitCost: found.price,
+            isEmergency: _isEmergency,
+            wasOutOfStock: found.isOut,
           ),
         );
       } else {
@@ -231,6 +234,7 @@ class _InventoryPurchaseScreenState
             gstRate: _gstEnabled ? _gstRate : 0,
             gstAmount: _gstAmount,
             interState: _gstEnabled && _interState,
+            isEmergency: _isEmergency || _items.any((i) => i.isEmergency),
           );
       ref.refreshData.purchases();
       if (mounted) {
@@ -528,6 +532,47 @@ class _InventoryPurchaseScreenState
               },
             ),
           ),
+          12.h,
+          Container(
+            decoration: BoxDecoration(
+              color: _isEmergency
+                  ? crm.destructive.withValues(alpha: 0.06)
+                  : crm.input.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _isEmergency
+                    ? crm.destructive.withValues(alpha: 0.45)
+                    : crm.border,
+              ),
+            ),
+            child: SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              dense: true,
+              value: _isEmergency,
+              onChanged: (v) => setState(() {
+                _isEmergency = v;
+                for (var i = 0; i < _items.length; i++) {
+                  _items[i] = _items[i].copyWith(isEmergency: v);
+                }
+              }),
+              secondary: Icon(
+                Icons.flash_on_rounded,
+                color: _isEmergency ? crm.destructive : crm.textSecondary,
+              ),
+              title: Text(
+                'Emergency Out-of-Stock Purchase',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: _isEmergency ? crm.destructive : crm.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                'Mark if bought urgently for items that went out of stock',
+                style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -659,6 +704,8 @@ class _InventoryPurchaseScreenState
           quantity: it.quantity,
           unitCost: it.unitCost,
           stockIn: false,
+          isEmergency: it.isEmergency,
+          wasOutOfStock: it.wasOutOfStock,
           expiry: it.expiry,
         ),
       );
@@ -732,6 +779,10 @@ class _InventoryPurchaseScreenState
                   ],
                 ),
               ),
+              if (it.isEmergency || _isEmergency) ...[
+                6.w,
+                invBadge('EMERGENCY', crm.destructive),
+              ],
               if (!it.stockIn) ...[6.w, invBadge('EXPENSE', crm.accent)],
               IconButton(
                 tooltip: 'Edit item',
@@ -1538,6 +1589,8 @@ class _InventoryPurchaseScreenState
           : '',
     );
     var stockIn = existing?.stockIn ?? true;
+    var isEmergency = existing?.isEmergency ?? _isEmergency;
+    final wasOutOfStock = existing?.wasOutOfStock ?? false;
     // A stock-in line keeps its own category (built-in, custom or legacy);
     // an expense line's free-text category only seeds 'Prep' if the user
     // switches it to stock-in.
@@ -1665,6 +1718,22 @@ class _InventoryPurchaseScreenState
                       style: const TextStyle(fontSize: 11.5),
                     ),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: isEmergency,
+                    onChanged: (v) => setLocal(() => isEmergency = v),
+                    title: Text(
+                      wasOutOfStock
+                          ? 'Emergency purchase (out of stock)'
+                          : 'Emergency out-of-stock purchase',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    subtitle: const Text(
+                      'Include in period emergency purchase report',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -1783,6 +1852,8 @@ class _InventoryPurchaseScreenState
                     quantity: int.tryParse(qtyCtrl.text.trim()) ?? 1,
                     unitCost: double.tryParse(costCtrl.text.trim()) ?? 0,
                     stockIn: stockIn,
+                    isEmergency: isEmergency,
+                    wasOutOfStock: wasOutOfStock,
                   ),
                 );
               },

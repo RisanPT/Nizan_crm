@@ -8,6 +8,8 @@ class PurchaseItem {
   final int quantity;
   final double unitCost;
   final bool stockIn; // false => expense-only line (not added to inventory)
+  final bool isEmergency; // true => bought urgently for an out-of-stock item
+  final bool wasOutOfStock; // true => item had 0 stock right before purchase
   final DateTime? expiry;
 
   const PurchaseItem({
@@ -20,12 +22,20 @@ class PurchaseItem {
     this.quantity = 1,
     this.unitCost = 0,
     this.stockIn = true,
+    this.isEmergency = false,
+    this.wasOutOfStock = false,
     this.expiry,
   });
 
   double get subtotal => quantity * unitCost;
 
-  PurchaseItem copyWith({int? quantity, double? unitCost, bool? stockIn}) =>
+  PurchaseItem copyWith({
+    int? quantity,
+    double? unitCost,
+    bool? stockIn,
+    bool? isEmergency,
+    bool? wasOutOfStock,
+  }) =>
       PurchaseItem(
         productId: productId,
         name: name,
@@ -36,6 +46,8 @@ class PurchaseItem {
         quantity: quantity ?? this.quantity,
         unitCost: unitCost ?? this.unitCost,
         stockIn: stockIn ?? this.stockIn,
+        isEmergency: isEmergency ?? this.isEmergency,
+        wasOutOfStock: wasOutOfStock ?? this.wasOutOfStock,
         expiry: expiry,
       );
 
@@ -51,6 +63,8 @@ class PurchaseItem {
         quantity: (json['quantity'] as num?)?.toInt() ?? 1,
         unitCost: (json['unitCost'] as num?)?.toDouble() ?? 0,
         stockIn: json['stockIn'] as bool? ?? true,
+        isEmergency: json['isEmergency'] as bool? ?? false,
+        wasOutOfStock: json['wasOutOfStock'] as bool? ?? false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +77,8 @@ class PurchaseItem {
         'quantity': quantity,
         'unitCost': unitCost,
         'stockIn': stockIn,
+        'isEmergency': isEmergency,
+        'wasOutOfStock': wasOutOfStock,
         'expiry': ?expiry?.toIso8601String(),
       };
 }
@@ -112,6 +128,7 @@ class Purchase {
   // Payments made against grandTotal.
   final double amountPaid;
   final List<PurchasePayment> payments;
+  final bool isEmergency;
 
   const Purchase({
     required this.id,
@@ -132,7 +149,31 @@ class Purchase {
     this.interState = false,
     this.amountPaid = 0,
     this.payments = const [],
+    this.isEmergency = false,
   });
+
+  /// Line items bought urgently/as an emergency for out-of-stock items.
+  List<PurchaseItem> get emergencyItems {
+    final flagged = items.where((i) => i.isEmergency).toList();
+    if (flagged.isNotEmpty) return flagged;
+    return isEmergency ? items : const [];
+  }
+
+  bool get hasEmergencyItems => isEmergency || items.any((i) => i.isEmergency);
+
+  /// Proportional expense (including GST when applicable) of [item] on this bill.
+  double expenseForItem(PurchaseItem item) {
+    if (total <= 0) return item.subtotal;
+    return item.subtotal * (grandTotal / total);
+  }
+
+  /// Total expense amount spent on emergency-purchased items in this bill.
+  double get emergencyExpense {
+    final em = emergencyItems;
+    if (em.isEmpty) return 0;
+    if (em.length == items.length) return grandTotal;
+    return em.fold<double>(0, (a, i) => a + expenseForItem(i));
+  }
 
   int get unitCount => items.fold(0, (a, i) => a + i.quantity);
 
@@ -203,6 +244,8 @@ class Purchase {
       payments: rawPayments
           .map((e) => PurchasePayment.fromJson(e as Map<String, dynamic>))
           .toList(),
+      isEmergency: json['isEmergency'] as bool? ??
+          rawItems.any((e) => e is Map && (e['isEmergency'] as bool? ?? false)),
     );
   }
 }

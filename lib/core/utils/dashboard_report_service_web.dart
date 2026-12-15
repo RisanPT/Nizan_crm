@@ -893,6 +893,9 @@ Future<void> downloadLeadsReport({
   List<CrmUser> users = const [],
   String? periodLabel,
   String? fileTag,
+
+  /// The Advanced filters on, in words ("Hot · Not booked · Event: 1 Dec 2026 – 31 Dec 2026"), said in the header; null = none.
+  String? filtersNote,
 }) async {
   if (_cachedLogoBytes == null) {
     final logoData = await rootBundle.load('assets/images/teamn_logo.png');
@@ -949,7 +952,7 @@ Future<void> downloadLeadsReport({
           ),
           pw.SizedBox(height: 4),
           pw.Text(
-            'Filters applied - Status: $statusFilter | Source: $sourceFilter${searchQuery.isNotEmpty ? " | Search: '$searchQuery'" : ""}${periodLabel != null ? " | Dates: $periodLabel" : ""}',
+            'Filters applied - Status: $statusFilter | Source: $sourceFilter${searchQuery.isNotEmpty ? " | Search: '$searchQuery'" : ""}${periodLabel != null ? " | Dates: $periodLabel" : ""}${filtersNote != null && filtersNote.isNotEmpty ? " | $filtersNote" : ""}',
             style: const pw.TextStyle(
               fontSize: 10,
               color: PdfColors.blueGrey600,

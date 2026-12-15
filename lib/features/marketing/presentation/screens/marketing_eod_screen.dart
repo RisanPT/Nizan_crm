@@ -11,12 +11,18 @@ import '../../services/marketing_eod_service.dart';
 import '../../utils/marketing_eod_pdf.dart';
 import '../widgets/marketing_eod_panels.dart';
 import '../team/team_activity_tab.dart' show MyDayPanel;
+import '../eod/daily_eod_panel.dart';
+import '../eod/report_pages_panel.dart';
 
 class MarketingEodScreen extends ConsumerStatefulWidget {
-  const MarketingEodScreen({super.key, this.initialTab = ''});
+  const MarketingEodScreen({super.key, this.initialTab = '', this.initialDate, this.initialMemberId});
 
   /// The tab to open on (`/marketing/eod?tab=setup` — the sidebar's "Setup" link); else the first.
   final String initialTab;
+
+  /// The Daily EOD to open (`?tab=daily&date=2026-12-10&member=…` — a blocker notice links here).
+  final String? initialDate;
+  final String? initialMemberId;
 
   @override
   ConsumerState<MarketingEodScreen> createState() => _MarketingEodScreenState();
@@ -29,8 +35,9 @@ class _MarketingEodScreenState extends ConsumerState<MarketingEodScreen>
   late String _selectedMonth; // YYYY-MM
   String? _selectedMemberId; // For manager viewing other members
 
-  /// The eight tabs, in the order the [TabBarView] below lays them out.
+  /// The nine tabs, in the order the [TabBarView] below lays them out.
   static const _tabSpecs = [
+    MktTabSpec('daily', 'Daily EOD', Icons.assignment_outlined),
     MktTabSpec('log', 'Log Activity', Icons.edit_calendar_outlined),
     MktTabSpec('mine', 'My Dashboard', Icons.person_outline),
     MktTabSpec('team', 'Team Dashboards', Icons.people_outline),
@@ -98,6 +105,7 @@ class _MarketingEodScreenState extends ConsumerState<MarketingEodScreen>
                       controller: _tabController,
                       physics: const NeverScrollableScrollPhysics(),
                       children: [
+                        DailyEodPanel(initialDate: widget.initialDate, initialMemberId: widget.initialMemberId),
                         const MyDayPanel(),
                         _buildIndividualDashboardTab(isMobile, forSelf: true),
                         canViewTeam
@@ -920,6 +928,7 @@ class _MarketingEodScreenState extends ConsumerState<MarketingEodScreen>
             ),
             const SizedBox(height: 12),
             EodSettingsPanel(setup: setup),
+            const EodReportPagesPanel(),
             EodTargetsPanel(setup: setup, month: _selectedMonth),
             EodCataloguePanel(setup: setup),
             EodRoleProfilesPanel(setup: setup, month: _selectedMonth),

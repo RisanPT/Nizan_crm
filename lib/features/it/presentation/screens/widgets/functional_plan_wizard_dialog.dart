@@ -292,7 +292,7 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
 
   /// The first thing to put right before the plan can be made, with the step it is on; null when it is ready.
   ({String message, int step})? _problem() {
-    if (_tasks.isEmpty) return (message: 'Please add at least one task before generating the Gratt plan.', step: 2);
+    if (_tasks.isEmpty) return (message: 'Please add at least one task before generating the Gantt plan.', step: 2);
     final used = _phases.where((p) => _tasks.any((t) => t.phaseId == p.id));
     if (used.any((p) => p.name.trim().isEmpty)) return (message: 'Give every phase a name.', step: 1);
     if (_tasks.any((t) => t.title.trim().isEmpty)) return (message: 'Give every task and sub-task a title.', step: 2);
@@ -829,12 +829,12 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Functional Plan & Gratt Auto-Scheduler',
+                  'Functional Plan & Gantt Auto-Scheduler',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: crm.textPrimary),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Define department scope, phases, deliverables, and auto-sequence the interactive Gratt chart.',
+                  'Define department scope, phases, deliverables, and auto-sequence the interactive Gantt chart.',
                   style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
                 ),
               ],
@@ -847,7 +847,7 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
   }
 
   Widget _buildStepIndicator(CrmTheme crm) {
-    final steps = ['Scope & Lead', 'Phases & WBS', 'Tasks & Team', 'Dependencies & Gratt'];
+    final steps = ['Scope & Lead', 'Phases & WBS', 'Tasks & Team', 'Dependencies & Gantt'];
 
     // the step you are on is the filled pill; the ones done are ticked green
     Widget pill(int i, {required bool stretch}) {
@@ -2435,7 +2435,7 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Dependencies & Gratt Auto-Schedule',
+                    'Dependencies & Gantt Auto-Schedule',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: crm.textPrimary),
                   ),
                   const SizedBox(height: 4),
@@ -2786,7 +2786,7 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
   // -------------------------------------------------------------
   Widget _buildFooter(CrmTheme crm) {
     // where the next button goes
-    const nextLabels = ['Next: Phases & WBS', 'Next: Tasks & Team', 'Next: Dependencies & Gratt'];
+    const nextLabels = ['Next: Phases & WBS', 'Next: Tasks & Team', 'Next: Dependencies & Gantt'];
     final outlined = OutlinedButton.styleFrom(
       foregroundColor: crm.textPrimary,
       side: BorderSide(color: crm.border),
@@ -2847,7 +2847,7 @@ class _FunctionalPlanWizardDialogState extends ConsumerState<FunctionalPlanWizar
                           ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                           : const Icon(Icons.check_circle_outline, size: 18),
                       label: Text(
-                        _busy ? 'Generating Plan…' : (hasCycle ? 'Resolve Loops to Generate' : 'Generate Gratt Plan'),
+                        _busy ? 'Generating Plan…' : (hasCycle ? 'Resolve Loops to Generate' : 'Generate Gantt Plan'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     );

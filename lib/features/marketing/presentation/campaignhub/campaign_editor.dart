@@ -4,13 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/marketing/data/campaign_hub_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart';
+import 'package:nizan_crm/features/marketing/presentation/campaignhub/campaign_targeting.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_forms.dart';
 import 'package:nizan_crm/features/marketing/presentation/campaignhub/hub_widgets.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/services/campaign_hub_service.dart';
 import 'package:nizan_crm/features/marketing/services/team_service.dart';
 
-/// Create a campaign, or change [campaign]: name, brand, platform, objective, status, dates, budget, Meta ID. The budget is the campaign's
+/// Create a campaign, or change [campaign]: name, brand, platform, objective, status, dates, budget, Meta ID, and what it aims at (districts,
+/// pincodes, cultures, a festival — campaign_targeting.dart). The budget is the campaign's
 /// TOTAL budget (Budget & Spend reads spend against it); leave it blank for "No budget set". A NEW campaign's brand starts at
 /// [defaultBrand] — Kerala unless told otherwise (the ads run only on the Kerala account); editing keeps the campaign's own brand.
 /// Returns the saved campaign.
@@ -39,6 +41,7 @@ class _CampaignFormState extends ConsumerState<_CampaignForm> {
   late String _status = widget.campaign?.status ?? 'active';
   late DateTime? _start = DateTime.tryParse(widget.campaign?.startDate ?? '');
   late DateTime? _end = DateTime.tryParse(widget.campaign?.endDate ?? '');
+  late TargetingDraft _targets = TargetingDraft.of(widget.campaign?.targets);
   bool _saving = false;
   String? _error;
 
@@ -69,12 +72,8 @@ class _CampaignFormState extends ConsumerState<_CampaignForm> {
       setState(() => _error = 'A budget must be an amount in rupees (or blank for none).');
       return;
     }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
     final editing = widget.campaign != null;
-    final body = <String, dynamic>{
+    final withAims = withTargets(<String, dynamic>{
       'title': _title.text.trim(),
       'brand': _brand,
       'platform': _platform,
@@ -87,7 +86,16 @@ class _CampaignFormState extends ConsumerState<_CampaignForm> {
       'notes': _notes.text.trim(),
       if (editing || _start != null) 'startDate': _start == null ? null : TeamFilter.day(_start!),
       if (editing || _end != null) 'endDate': _end == null ? null : TeamFilter.day(_end!),
-    };
+    }, _targets);
+    if (withAims.error != null) {
+      setState(() => _error = withAims.error);
+      return;
+    }
+    final body = withAims.body!;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final saved = await ref.read(marketingCampaignHubServiceProvider).saveCampaign(body, id: widget.campaign?.id);
       refreshCampaignHub(ref);
@@ -148,6 +156,8 @@ class _CampaignFormState extends ConsumerState<_CampaignForm> {
         TextField(key: const Key('cmp_audience'), controller: _audience, decoration: hubDec('Audience (optional)', hint: 'Brides 22–35, Kerala')),
         const SizedBox(height: 10),
         TextField(key: const Key('cmp_notes'), controller: _notes, minLines: 2, maxLines: 4, decoration: hubDec('Notes')),
+        const SizedBox(height: 12),
+        CampaignTargetingFields(value: _targets, onChanged: (v) => setState(() => _targets = v), brand: _brand, start: _start, end: _end),
       ],
     );
   }

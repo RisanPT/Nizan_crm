@@ -521,6 +521,7 @@ class TeamManagementScreen extends HookConsumerWidget {
                                     selEmployeeId.isEmpty ? null : selEmployeeId,
                               );
                             } else {
+                              // only what this form shows: the login's flags and its place stay as they are ('' unlinks the employee)
                               await svc.updateUser(
                                 id: user.id,
                                 name: name,
@@ -528,8 +529,8 @@ class TeamManagementScreen extends HookConsumerWidget {
                                 role: selectedRole,
                                 active: active,
                                 password: password.isNotEmpty ? password : null,
-                                employeeId:
-                                    selEmployeeId.isEmpty ? null : selEmployeeId,
+                                employeeId: selEmployeeId,
+                                keepUnsent: true,
                               );
                             }
                             ref.refreshData.crmUsers();
@@ -639,12 +640,14 @@ class TeamManagementScreen extends HookConsumerWidget {
                 onEdit: () => openMemberDialog(user),
                 onToggleActive: () async {
                   try {
+                    // only Active changes: the employee, the place and the flags stay as they are
                     await ref.read(userServiceProvider).updateUser(
                           id: user.id,
                           name: user.name,
                           email: user.email,
                           role: user.role,
                           active: !user.active,
+                          keepUnsent: true,
                         );
                     ref.refreshData.crmUsers();
                   } catch (e) {

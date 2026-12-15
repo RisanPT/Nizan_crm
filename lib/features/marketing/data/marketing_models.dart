@@ -125,7 +125,8 @@ class Competitor {
   final String regionId;
   final String region;
   final String website;
-  final String category;
+  final String category; // Bridal / Party / Academy (older free-text values are kept)
+  final String tier; // direct / aspirational / emerging — the "Type"; '' = not set
   final String instagram;
   final String facebook;
   final String youtube;
@@ -133,6 +134,9 @@ class Competitor {
   final bool active;
   final String notes;
   final CompetitorSnapshot? latestSnapshot;
+
+  /// The newest Competitor watch from a Daily EOD (null when nobody has watched it yet).
+  final CompetitorLatestWatch? latestWatch;
 
   const Competitor({
     required this.id,
@@ -142,6 +146,7 @@ class Competitor {
     this.region = '',
     this.website = '',
     this.category = '',
+    this.tier = '',
     this.instagram = '',
     this.facebook = '',
     this.youtube = '',
@@ -149,6 +154,7 @@ class Competitor {
     this.active = true,
     this.notes = '',
     this.latestSnapshot,
+    this.latestWatch,
   });
 
   int get score => latestSnapshot?.score ?? 0;
@@ -166,6 +172,7 @@ class Competitor {
       region: json['region'] as String? ?? '',
       website: json['website'] as String? ?? '',
       category: json['category'] as String? ?? '',
+      tier: json['tier'] as String? ?? '',
       instagram: json['instagram'] as String? ?? '',
       facebook: json['facebook'] as String? ?? '',
       youtube: json['youtube'] as String? ?? '',
@@ -175,6 +182,7 @@ class Competitor {
       latestSnapshot: (snap is Map<String, dynamic>)
           ? CompetitorSnapshot.fromJson(snap)
           : null,
+      latestWatch: json['latestWatch'] is Map ? CompetitorLatestWatch.fromJson((json['latestWatch'] as Map).cast<String, dynamic>()) : null,
     );
   }
 
@@ -185,6 +193,7 @@ class Competitor {
     'region': region,
     'website': website,
     'category': category,
+    'tier': tier,
     'instagram': instagram,
     'facebook': facebook,
     'youtube': youtube,
@@ -192,6 +201,35 @@ class Competitor {
     'active': active,
     'notes': notes,
   };
+}
+
+/// The newest Competitor watch on a competitor (GET /marketing/competitors → latestWatch).
+class CompetitorLatestWatch {
+  const CompetitorLatestWatch({
+    required this.id,
+    required this.date,
+    this.authorName = '',
+    this.followers,
+    this.postsPerWeek,
+    this.engagementRate,
+    this.reviewCount,
+    this.googleRating,
+  });
+  final String id;
+  final String date; // YYYY-MM-DD
+  final String authorName;
+  final num? followers, postsPerWeek, engagementRate, reviewCount, googleRating;
+
+  factory CompetitorLatestWatch.fromJson(Map<String, dynamic> j) => CompetitorLatestWatch(
+    id: j['id']?.toString() ?? '',
+    date: j['date']?.toString() ?? '',
+    authorName: j['authorName']?.toString() ?? '',
+    followers: j['followers'] as num?,
+    postsPerWeek: j['postsPerWeek'] as num?,
+    engagementRate: j['engagementRate'] as num?,
+    reviewCount: j['reviewCount'] as num?,
+    googleRating: j['googleRating'] as num?,
+  );
 }
 
 /// One row of the Weekly Growth Score ranking board.

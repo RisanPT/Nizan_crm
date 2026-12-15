@@ -250,14 +250,14 @@ void main() {
   });
 
   group('the Creative Portfolio screen', () {
-    testWidgets('has the four tabs the document draws, the Footage tab, Artist Quality, and the New Shoot Plan button', (tester) async {
+    testWidgets('has the four tabs the document draws, the Footage tab, Artist Quality, Celebrities, Vendors and the New Shoot Plan button', (tester) async {
       await _pump(tester);
       for (final t in kPortfolioTabs) {
         expect(_k('pf_tab_${t.$1}'), findsOneWidget, reason: t.$1);
       }
-      expect(kPortfolioTabs.map((t) => t.$1).toList(), ['planner', 'calendar', 'reports', 'gallery', 'footage', 'quality']);
+      expect(kPortfolioTabs.map((t) => t.$1).toList(), ['planner', 'calendar', 'reports', 'gallery', 'footage', 'quality', 'celebrities', 'vendors']);
       expect(_k('pf_new_shoot'), findsOneWidget);
-      expect(find.text('Creative Portfolio'), findsWidgets);
+      expect(find.text('Portfolio Management'), findsWidgets);
     });
 
     testWidgets('a tab can be opened from a link (?tab=…)', (tester) async {

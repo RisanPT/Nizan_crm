@@ -52,8 +52,11 @@ class MetaIgRun {
 
 /// An Instagram post no Socials post matched.
 class MetaIgUnmatched {
-  const MetaIgUnmatched({required this.mediaId, this.username = '', this.brand = 'main', this.contentType = 'post', this.caption = '', this.permalink = '', this.at, this.metrics = const {}});
+  const MetaIgUnmatched({required this.mediaId, this.username = '', this.brand = 'main', this.contentType = 'post', this.caption = '', this.permalink = '', this.at, this.metrics = const {}, this.handles = const []});
   final String mediaId, username, brand, contentType, caption, permalink;
+
+  /// the @handles in the WHOLE caption (the server sends only its start as [caption]) — who it is credited to once added or linked
+  final List<String> handles;
   final DateTime? at;
   final Map<String, int> metrics;
   String get brandLabel => _brand(brand);
@@ -67,6 +70,7 @@ class MetaIgUnmatched {
     permalink: _s(j['permalink']),
     at: _d(j['at']),
     metrics: _m(j['metrics']).map((k, v) => MapEntry(k, _i(v))),
+    handles: (j['handles'] as List? ?? const []).map(_s).where((h) => h.isNotEmpty).toList(),
   );
 }
 

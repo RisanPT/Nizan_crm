@@ -37,6 +37,7 @@ import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/features/accounts/data/food_allowance.dart' show TeamAmount;
 import 'package:nizan_crm/features/accounts/presentation/widgets/finance_list_widgets.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/list_common.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/meal_placement.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_day_timeline.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/expense_allocation_line.dart';
@@ -48,6 +49,7 @@ import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_list_kit.dart' show priorStretch;
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_by_work_view.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_collections_view.dart';
+import 'package:nizan_crm/features/accounts/presentation/widgets/collection_month_check_tab.dart';
 import 'package:nizan_crm/presentation/common_widgets/paginated_footer.dart';
 
 
@@ -137,7 +139,13 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     return '${d.day.toString().padLeft(2, '0')} ${months[d.month - 1]} ${d.year}';
   }
 
-  String _currency(double v) => '₹ ${v.toStringAsFixed(0)}';
+  // Indian grouping, as everywhere else in the app: ₹18,000 · ₹1,50,000
+  String _currency(double v) => rupeesWhole(v);
+
+  /// 'bank_transfer' → "Bank Transfer" (the add dialog's own names), never the stored code.
+  /// (A split payment is just "Cash + UPI" on a card — the dialog's long name does not fit the line.)
+  static String _payModeLabel(String mode) =>
+      mode == 'split' ? 'Cash + UPI' : _paymentModes.where((m) => m.$1 == mode).map((m) => m.$2).firstOrNull ?? mode;
 
 
 
@@ -155,9 +163,10 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     final isScopedToOwn = role.isScopedToOwnEntries;
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     final useDesktopLayout = !isMobile && !isTest;
-    // Desktop layout features 6 tabs: Overview, Collections, Expenses, By Work, Payouts, Reports.
+    // Desktop: Overview, Collections, Month check*, Expenses, By Work*, Payouts, Reports (* Accounts only).
+    // Phone: Collections, Expenses, By work*, Month check* (last, so the first three stay where they were on a narrow bar).
     final tabCtrl = useTabController(
-      initialLength: useDesktopLayout ? (canVerify ? 6 : 5) : (canVerify ? 3 : 2),
+      initialLength: useDesktopLayout ? (canVerify ? 7 : 5) : (canVerify ? 4 : 2),
     );
     useListenable(tabCtrl);
     final asyncBookings = ref.watch(bookingProvider);
@@ -2266,11 +2275,12 @@ class ArtistFinanceScreen extends HookConsumerWidget {
             onSort: (v) => set(q.refiltered(sort: v)),
             limit: q.limit,
             onLimit: (n) => set(q.refiltered(limit: n)),
+            compact: isMobile,
           ),
           12,
         ),
         box(
-          FinanceStatusChips(summary: summary, selected: q.statuses, onChanged: (st) => set(q.refiltered(statuses: st))),
+          FinanceStatusChips(summary: summary, selected: q.statuses, scroll: isMobile, onChanged: (st) => set(q.refiltered(statuses: st))),
           10,
         ),
         if (q.isFiltered)
@@ -2342,21 +2352,26 @@ class ArtistFinanceScreen extends HookConsumerWidget {
             ),
             12,
           ),
-        box(
-          Text(
-            financeTotalText(
-              total: data.totalItems,
-              amount: summary?.shownAmount,
-              noun: isColl ? 'collections' : 'expenses',
+        // the count and its total — not on a phone when there is nothing: the empty card under it says so
+        if (!(isMobile && data.totalItems == 0))
+          box(
+            Text(
+              financeTotalText(
+                total: data.totalItems,
+                amount: summary?.shownAmount,
+                noun: isColl ? 'collections' : 'expenses',
+              ),
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textSecondary),
             ),
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textSecondary),
+            12,
           ),
-          12,
-        ),
       ];
     }
 
-    Widget pager(FinancePage<dynamic> data, ValueNotifier<FinanceQuery> holder) => Padding(
+    // (nothing to page through on a phone: no "Page 1 of 1 · Showing 0–0 of 0" under the empty card)
+    Widget pager(FinancePage<dynamic> data, ValueNotifier<FinanceQuery> holder) => isMobile && data.totalItems == 0
+        ? const SizedBox(height: 24)
+        : Padding(
           padding: EdgeInsets.fromLTRB(isMobile ? 16 : 0, 8, isMobile ? 16 : 0, 24),
           child: PaginatedFooter(
             page: data.page,
@@ -2439,7 +2454,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                     (context, i) {
                       final c = pageItems[i];
                       final metadataStr = [
-                        c.paymentMode.toUpperCase(),
+                        _payModeLabel(c.paymentMode),
                         if (c.booking != null) c.booking!.service,
                         if (!isScopedToOwn && c.employee != null) c.employee!.name,
                       ].join(' • ');
@@ -3174,6 +3189,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
               currentRange: range.value,
               onSetPeriod: setPeriod,
               activeTabIndex: tabCtrl.index,
+              expensesTabIndex: canVerify ? 3 : 2,
               onAddExpense: () => addExpenseDialog(),
               onAddCollection: addCollectionDialog,
             ),
@@ -3245,6 +3261,13 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                     onViewReceipt: (url) => showImageDialog(url),
                     canVerify: canVerify,
                   ),
+                  if (canVerify)
+                    CollectionMonthCheckTab(
+                      from: collectionQuery.value.from,
+                      to: collectionQuery.value.to,
+                      // a month by name; any other stretch by its dates
+                      periodText: period.value == FinancePeriod.month ? periodText : '',
+                    ),
                   ArtistFinanceExpensesView(
                     data: expenseData,
                     query: expenseQuery.value,
@@ -3313,8 +3336,8 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     if (isMobile) 16.h else 0.h,
-                    // Title Header Block
-                    Container(
+                    // Title Header Block — a phone's top bar already says "Artist Finance"
+                    if (!isMobile) Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3337,234 +3360,96 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                         ],
                       ),
                     ),
-                    8.h,
-                    // Quick Actions Row
+                    if (!isMobile) 8.h,
+                    // The period first — it decides every number under it. On a phone, one line (the rest in a sheet).
+                    FinancePeriodBar(
+                      period: period.value,
+                      month: month.value,
+                      range: range.value,
+                      compact: isMobile,
+                      onMonth: (m) => setPeriod(FinancePeriod.month, newMonth: m),
+                      onRange: (r) => setPeriod(FinancePeriod.range, newRange: r),
+                      onAll: () => setPeriod(FinancePeriod.all),
+                    ),
+                    12.h,
+                    // What the period holds: collected (verified only) and what still waits — one card, two halves
+                    Container(
+                      key: const Key('financeSummaryCard'),
+                      decoration: BoxDecoration(
+                        color: crm.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: crm.border),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _SummaryHalf(
+                                icon: Icons.currency_rupee_rounded,
+                                tone: crm.primary,
+                                label: 'Total collected',
+                                value: _currency(totalCollected),
+                                valueColor: crm.textPrimary,
+                                note: '$verifiedCount verified',
+                                noteIcon: Icons.verified_outlined,
+                                noteColor: crm.success,
+                              ),
+                            ),
+                            VerticalDivider(width: 1, thickness: 1, color: crm.border),
+                            Expanded(
+                              child: _SummaryHalf(
+                                icon: Icons.hourglass_empty_rounded,
+                                tone: crm.warning,
+                                label: 'Pending',
+                                value: '$pendingCount',
+                                valueColor: pendingCount > 0 ? crm.warning : crm.textPrimary,
+                                note: '$pendingCollections ${pendingCollections == 1 ? 'collection' : 'collections'} · $pendingExpenses ${pendingExpenses == 1 ? 'expense' : 'expenses'}',
+                                noteIcon: Icons.access_time_rounded,
+                                noteColor: crm.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    12.h,
+                    // Add: two equal buttons — Collection the main one, Expense beside it (clearly a button, not a disabled one)
                     Row(
                       children: [
                         Expanded(
-                          child: InkWell(
-                            onTap: addExpenseDialog,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              decoration: BoxDecoration(
-                                color: crm.secondary.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: crm.border),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.receipt_long_outlined, color: crm.primary, size: 16),
-                                  8.w,
-                                  Text(
-                                    'EXPENSE',
-                                    style: TextStyle(
-                                      color: crm.primary,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          child: OutlinedButton.icon(
+                            key: const Key('addExpenseButton'),
+                            onPressed: addExpenseDialog,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Expense', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: crm.primary,
+                              backgroundColor: crm.surface,
+                              side: BorderSide(color: crm.primary.withValues(alpha: 0.45)),
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                             ),
                           ),
                         ),
                         10.w,
                         Expanded(
-                          child: InkWell(
-                            onTap: addCollectionDialog,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [crm.primary, crm.primary.withValues(alpha: 0.85)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: crm.primary.withValues(alpha: 0.2),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.add, color: Colors.white, size: 16),
-                                  8.w,
-                                  const Text(
-                                    'COLLECTION',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          child: FilledButton.icon(
+                            key: const Key('addCollectionButton'),
+                            onPressed: addCollectionDialog,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Collection', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: crm.primary,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                             ),
                           ),
                         ),
                       ],
-                    ),
-                    12.h,
-                    // Metrics Grid Row
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: crm.surface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: crm.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: crm.primary,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Icon(Icons.currency_rupee, size: 10, color: Colors.white),
-                                    ),
-                                    6.w,
-                                    Flexible(
-                                      child: Text(
-                                        'TOTAL COLLECTED',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          color: crm.textSecondary,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                8.h,
-                                Text(
-                                  _currency(totalCollected),
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: crm.textPrimary,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                6.h,
-                                Row(
-                                  children: [
-                                    Icon(Icons.verified_outlined, size: 10, color: crm.success),
-                                    4.w,
-                                    Flexible(
-                                      child: Text(
-                                        '$verifiedCount verified · $periodText',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: crm.success,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        12.w,
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: crm.surface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: crm.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: crm.warning,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Icon(Icons.hourglass_empty, size: 10, color: Colors.white),
-                                    ),
-                                    6.w,
-                                    Flexible(
-                                      child: Text(
-                                        'PENDING',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                          color: crm.textSecondary,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                8.h,
-                                Text(
-                                  '$pendingCount',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: crm.warning,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                6.h,
-                                Row(
-                                  children: [
-                                    Icon(Icons.access_time, size: 10, color: crm.warning),
-                                    4.w,
-                                    Flexible(
-                                      child: Text(
-                                        '$pendingCollections collections · $pendingExpenses expenses',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: crm.warning,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    12.h,
-                    FinancePeriodBar(
-                      period: period.value,
-                      month: month.value,
-                      range: range.value,
-                      onMonth: (m) => setPeriod(FinancePeriod.month, newMonth: m),
-                      onRange: (r) => setPeriod(FinancePeriod.range, newRange: r),
-                      onAll: () => setPeriod(FinancePeriod.all),
                     ),
                     12.h,
                   ]),
@@ -3598,37 +3483,37 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                             dividerColor: Colors.transparent,
                             labelColor: crm.primary,
                             unselectedLabelColor: crm.textSecondary,
-                            labelStyle: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              letterSpacing: 0.5,
-                            ),
+                            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                             tabs: [
-                              const Tab(text: 'COLLECTIONS'),
-                              const Tab(text: 'EXPENSES'),
+                              const Tab(text: 'Collections'),
+                              const Tab(text: 'Expenses'),
                               // short enough to fit a phone beside the other two
-                              if (canVerify) const Tab(text: 'BY WORK'),
+                              if (canVerify) const Tab(text: 'By work'),
+                              if (canVerify) const Tab(text: 'Month check'),
                             ],
                           ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.picture_as_pdf_outlined, color: crm.textSecondary, size: 20),
+                      // the report (PDF, Excel or CSV): named where there is room (an artist's two tabs), an icon beside three
+                      if (!canVerify)
+                        Tooltip(
+                          message: 'Generate Report',
+                          child: TextButton.icon(
+                            key: const Key('reportButton'),
                             onPressed: openReportDialog,
-                            style: IconButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                side: BorderSide(color: crm.border),
-                              ),
-                              padding: const EdgeInsets.all(8),
-                              minimumSize: const Size(36, 36),
-                            ),
-                            tooltip: 'Generate Report',
+                            icon: const Icon(Icons.file_download_outlined, size: 19),
+                            label: const Text('Report'),
+                            style: TextButton.styleFrom(foregroundColor: crm.primary, textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                           ),
-                        ],
-                      ),
+                        )
+                      else
+                        IconButton(
+                          key: const Key('reportButton'),
+                          icon: Icon(Icons.file_download_outlined, color: crm.primary, size: 21),
+                          onPressed: openReportDialog,
+                          tooltip: 'Generate Report',
+                        ),
                     ],
                   ),
                 ),
@@ -3667,6 +3552,13 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                   artists: artistOptionsFor(null),
                   inNestedScrollView: true,
                 ),
+              if (canVerify)
+                CollectionMonthCheckTab(
+                  from: collectionQuery.value.from,
+                  to: collectionQuery.value.to,
+                  periodText: period.value == FinancePeriod.month ? periodText : '',
+                  inNestedScrollView: true,
+                ),
             ],
           ),
         ),
@@ -3699,6 +3591,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     required DateTimeRange? currentRange,
     required Function(FinancePeriod, {DateTime? newMonth, DateTimeRange? newRange}) onSetPeriod,
     required int activeTabIndex,
+    required int expensesTabIndex,
     required VoidCallback onAddExpense,
     required VoidCallback onAddCollection,
   }) {
@@ -3756,7 +3649,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                   onSetPeriod(FinancePeriod.month, newMonth: m);
                 }),
                 _buildPeriodPills(context, currentPeriod, currentMonth, currentRange, onSetPeriod),
-                if (activeTabIndex == 2)
+                if (activeTabIndex == expensesTabIndex)
                   ElevatedButton.icon(
                     onPressed: onAddExpense,
                     icon: const Icon(Icons.add, size: 16),
@@ -3797,13 +3690,14 @@ class ArtistFinanceScreen extends HookConsumerWidget {
   ) {
     final label = DateFormat('MMM yyyy').format(currentMonth);
     return InkWell(
+      key: const Key('afMonthButton'),
       onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: currentMonth,
-          firstDate: DateTime(2020),
-          lastDate: DateTime(2035),
-          initialDatePickerMode: DatePickerMode.year,
+        // a month grid (year ‹ › + Jan…Dec), not a day calendar; next year is open for the Month check's forecast
+        final picked = await showMonthPicker(
+          context,
+          initial: currentMonth,
+          minYear: 2020,
+          maxYear: DateTime.now().year + 1,
         );
         if (picked != null) {
           onMonthSelected(DateTime(picked.year, picked.month));
@@ -3901,11 +3795,12 @@ class ArtistFinanceScreen extends HookConsumerWidget {
             label: customLabel,
             isSelected: isCustom,
             onTap: () async {
-              final picked = await showDateRangePicker(
-                context: context,
+              final picked = await showBrandedDateRangePicker(
+                context,
                 firstDate: DateTime(2020),
-                lastDate: DateTime(2035),
+                lastDate: DateTime(now.year + 1, 12, 31),
                 initialDateRange: currentRange,
+                helpText: 'Show entries between',
               );
               if (picked != null) {
                 onSetPeriod(FinancePeriod.range, newRange: picked);
@@ -3947,10 +3842,11 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     final tabs = [
       (0, 'Overview', Icons.grid_view_rounded),
       (1, 'Collections', Icons.layers_outlined),
-      (2, 'Expenses', Icons.receipt_long_outlined),
-      if (canVerify) (3, 'By Work', Icons.work_outline_rounded),
-      (canVerify ? 4 : 3, 'Payouts', Icons.payments_outlined),
-      (canVerify ? 5 : 4, 'Reports', Icons.bar_chart_rounded),
+      if (canVerify) (2, 'Month check', Icons.fact_check_outlined),
+      (canVerify ? 3 : 2, 'Expenses', Icons.receipt_long_outlined),
+      if (canVerify) (4, 'By Work', Icons.work_outline_rounded),
+      (canVerify ? 5 : 3, 'Payouts', Icons.payments_outlined),
+      (canVerify ? 6 : 4, 'Reports', Icons.bar_chart_rounded),
     ];
     // Wraps onto a second line on a narrow window rather than scrolling or overflowing.
     return Wrap(
@@ -4529,6 +4425,44 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
+/// One half of the summary card: a small coloured mark and its label, the figure, and a line under it.
+class _SummaryHalf extends StatelessWidget {
+  const _SummaryHalf({required this.icon, required this.tone, required this.label, required this.value, required this.valueColor, required this.note, required this.noteIcon, required this.noteColor});
+  final IconData icon, noteIcon;
+  final Color tone, valueColor, noteColor;
+  final String label, value, note;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(color: tone.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+              child: Icon(icon, size: 13, color: tone),
+            ),
+            const SizedBox(width: 7),
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textSecondary))),
+          ]),
+          const SizedBox(height: 8),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: valueColor, letterSpacing: -0.3)),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(noteIcon, size: 12, color: noteColor)),
+            const SizedBox(width: 4),
+            Expanded(child: Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: noteColor))),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
 class _FinanceEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -4658,15 +4592,16 @@ class _FinanceEntryCard extends StatelessWidget {
 
     if (status == 'verified' || status == 'approved') {
       statusColor = crm.success;
-      statusText = 'APPROVED';
+      // the same words as the status pills above the list
+      statusText = 'Verified';
       statusBg = crm.success.withValues(alpha: 0.12);
     } else if (status == 'rejected') {
       statusColor = crm.destructive;
-      statusText = 'REJECTED';
+      statusText = 'Rejected';
       statusBg = crm.destructive.withValues(alpha: 0.12);
     } else {
       statusColor = crm.warning;
-      statusText = 'PENDING';
+      statusText = 'Pending';
       statusBg = crm.warning.withValues(alpha: 0.12);
     }
 

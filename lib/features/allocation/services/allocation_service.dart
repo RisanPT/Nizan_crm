@@ -40,6 +40,26 @@ class AllocationService {
   Future<AllocationPreview> preview(Map<String, dynamic> draft) => _call('check the artist', () => _dio.post('/allocation/preview', data: draft), AllocationPreview.fromJson);
   Future<BookingAllocation> forBooking(String bookingId) => _call('load the suggestions', () => _dio.get('/allocation/booking/$bookingId'), BookingAllocation.fromJson);
 
+  /// Add Booking's "Artist" step: every team ranked for each package of the booking being made (nothing is saved). [draft]: { pincode,
+  /// districtId, selectedDates, bookingItems, assume: [{ unitKey, teamId }] — the teams already chosen, so later packages count them }.
+  Future<DraftCandidates> draftCandidates(Map<String, dynamic> draft) => _call('rank the artists', () => _dio.post('/allocation/draft-candidates', data: draft), DraftCandidates.fromJson);
+  /// One day's artists for the booking being made: every team's slots and where each booked work is (no client) — the venue's region
+  /// first ([districtId] / [pincode] of the venue).
+  Future<DayView> dayView(String day, {String districtId = '', String pincode = ''}) => _call(
+        'load the day\'s artists',
+        () => _dio.get('/allocation/day-view', queryParameters: {'date': day, if (districtId.isNotEmpty) 'districtId': districtId, if (pincode.isNotEmpty) 'pincode': pincode}),
+        DayView.fromJson,
+      );
+  /// A just-made booking's teams, for its maker choosing again (a team taken while the form was open) — sales too, only at booking time.
+  Future<BookingAllocation> pickOptions(String bookingId) => _call('load the teams', () => _dio.get('/allocation/booking/$bookingId/pick'), BookingAllocation.fromJson);
+  Future<Map<String, dynamic>> pickAtBooking({required String bookingId, String? updatedAt, required List<Map<String, dynamic>> picks, bool confirmConflicts = false}) => _call(
+        'choose the artist',
+        () => _dio.post('/allocation/booking/$bookingId/pick', data: {'bookingUpdatedAt': ?updatedAt, 'picks': picks}, options: confirmConflicts ? Options(headers: {'X-Confirm-Artist-Conflict': '1'}) : null),
+        (j) => j,
+      );
+  /// Leaves packages of a just-made booking for CRM (CRM is told).
+  Future<void> leaveForCrm(String bookingId, {List<String> unitKeys = const []}) => _call('leave it for CRM', () => _dio.post('/allocation/booking/$bookingId/leave', data: {'unitKeys': unitKeys}), (_) {});
+
   /// Gives packages of a booking to teams. [picks]: unitKey → (teamId, assistantIds?, overrideReason?). [confirmConflicts] answers
   /// "assign anyway" to a clash the server reported.
   Future<Map<String, dynamic>> confirm({required String bookingId, String? updatedAt, required List<Map<String, dynamic>> picks, String source = 'requests', bool confirmConflicts = false}) => _call(
@@ -62,6 +82,13 @@ final allocationSettingsProvider = FutureProvider.autoDispose<AllocationSettings
 final artistTeamsProvider = FutureProvider.autoDispose.family<TeamsPage, String>((ref, day) => ref.watch(allocationServiceProvider).teams(day: day, inactive: true), retry: (_, _) => null);
 final teamCandidatesProvider = FutureProvider.autoDispose<List<TeamCandidate>>((ref) => ref.watch(allocationServiceProvider).candidates(), retry: (_, _) => null);
 final bookingAllocationProvider = FutureProvider.autoDispose.family<BookingAllocation, String>((ref, id) => ref.watch(allocationServiceProvider).forBooking(id), retry: (_, _) => null);
+/// One day's artists for the Add Booking Artist step — keyed by (day, districtId, pincode).
+final dayViewProvider = FutureProvider.autoDispose.family<DayView, ({String day, String districtId, String pincode})>(
+  (ref, k) => ref.watch(allocationServiceProvider).dayView(k.day, districtId: k.districtId, pincode: k.pincode),
+  retry: (_, _) => null,
+);
+/// A just-made booking's teams for its maker choosing again ([AllocationSheet] in its at-booking mode).
+final pickOptionsProvider = FutureProvider.autoDispose.family<BookingAllocation, String>((ref, id) => ref.watch(allocationServiceProvider).pickOptions(id), retry: (_, _) => null);
 final dayBoardProvider = FutureProvider.autoDispose.family<DayBoard, String>((ref, day) => ref.watch(allocationServiceProvider).day(day), retry: (_, _) => null);
 final allocationMetricsProvider = FutureProvider.autoDispose<AllocationMetrics>((ref) => ref.watch(allocationServiceProvider).metrics(), retry: (_, _) => null);
 
@@ -71,6 +98,7 @@ void refreshAllocation(WidgetRef ref) {
   ref.invalidate(artistTeamsProvider);
   ref.invalidate(teamCandidatesProvider);
   ref.invalidate(bookingAllocationProvider);
+  ref.invalidate(pickOptionsProvider);
   ref.invalidate(dayBoardProvider);
   ref.invalidate(allocationMetricsProvider);
 }

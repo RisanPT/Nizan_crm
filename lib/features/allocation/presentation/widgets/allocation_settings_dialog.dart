@@ -22,6 +22,7 @@ class _SettingsDialogState extends ConsumerState<_SettingsDialog> {
   late bool _guard = widget.s.guard == 'on';
   late bool _auto = widget.s.autoAllocate == 'on';
   late String _extraWhen = widget.s.extraWhen;
+  late bool _base = widget.s.baseLocation == 'on';
   late final _cutoff = TextEditingController(text: widget.s.eveningCutoff);
   late final _travel = TextEditingController(text: '${widget.s.travelLimitMin}');
   late final _ready = TextEditingController(text: '${widget.s.readyBufferMin}');
@@ -54,6 +55,7 @@ class _SettingsDialogState extends ConsumerState<_SettingsDialog> {
         'defaultJobMin': int.tryParse(_job.text.trim()) ?? -1,
         'extrasPerDay': int.tryParse(_extras.text.trim()) ?? -1,
         'extraWhen': _extraWhen,
+        'baseLocation': _base ? 'on' : 'off',
       });
       refreshAllocation(ref);
       if (mounted) Navigator.pop(context, true);
@@ -134,6 +136,14 @@ class _SettingsDialogState extends ConsumerState<_SettingsDialog> {
                 DropdownMenuItem(value: 'day_full', child: Text('the whole day is full', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _extraWhen = v ?? 'half_full'),
+            ),
+            SwitchListTile(
+              key: const Key('alloc_base_location'),
+              contentPadding: EdgeInsets.zero,
+              value: _base,
+              onChanged: (v) => setState(() => _base = v),
+              title: const Text('Nearest base first'),
+              subtitle: const Text("The first work of an artist's day goes to the nearest free team, from each team's base (Artist Management). Set the bases first."),
             ),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, key: const Key('alloc_settings_error'), style: TextStyle(color: crm.destructive, fontWeight: FontWeight.w600))),
           ]),

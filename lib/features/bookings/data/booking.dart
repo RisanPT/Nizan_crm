@@ -192,6 +192,9 @@ class BookingItem {
   /// "HH:mm" 24-h string (e.g. "09:30"). Empty = inherit booking-level time.
   final String startTime;
   final String endTime;
+  /// Add Booking: the time of this package was marked "not fixed yet" — it has none (and does not take the booking's); the artist
+  /// allocation treats it as time not set. A time entered later wins over it.
+  final bool timeNotFixed;
   // Per-item travel. Empty/0 = inherit the booking-level travel fields.
   final String travelMode;
   final String travelTime;
@@ -222,6 +225,7 @@ class BookingItem {
     this.mapUrl = '',
     this.startTime = '',
     this.endTime = '',
+    this.timeNotFixed = false,
     this.travelMode = '',
     this.travelTime = '',
     this.travelDistanceKm = 0,
@@ -252,6 +256,7 @@ class BookingItem {
       mapUrl: json['mapUrl'] as String? ?? '',
       startTime: json['startTime'] as String? ?? '',
       endTime: json['endTime'] as String? ?? '',
+      timeNotFixed: json['timeNotFixed'] == true,
       travelMode: json['travelMode'] as String? ?? '',
       travelTime: json['travelTime'] as String? ?? '',
       travelDistanceKm: (json['travelDistanceKm'] as num?)?.toDouble() ?? 0,
@@ -281,6 +286,7 @@ class BookingItem {
       'mapUrl': mapUrl,
       'startTime': startTime,
       'endTime': endTime,
+      'timeNotFixed': timeNotFixed,
       'travelMode': travelMode,
       'travelTime': travelTime,
       'travelDistanceKm': travelDistanceKm,
@@ -306,6 +312,7 @@ class BookingItem {
     String? mapUrl,
     String? startTime,
     String? endTime,
+    bool? timeNotFixed,
     String? travelMode,
     String? travelTime,
     double? travelDistanceKm,
@@ -329,6 +336,7 @@ class BookingItem {
       mapUrl: mapUrl ?? this.mapUrl,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
+      timeNotFixed: timeNotFixed ?? this.timeNotFixed,
       travelMode: travelMode ?? this.travelMode,
       travelTime: travelTime ?? this.travelTime,
       travelDistanceKm: travelDistanceKm ?? this.travelDistanceKm,
@@ -596,6 +604,9 @@ class Booking {
   /// this save assigned / changed / removed the driver (one driver per artist
   /// per day). Only on the booking a save returns; not persisted, not sent.
   final DriverDayResult? driverDay;
+  /// Transient: what Add Booking's "Artist" step choice came to on save (backend `artistPick`: per package assigned / waiting for
+  /// the Artist Head / failed — choose again / left for CRM). Only on the booking a create returns; not persisted, not sent.
+  final Map<String, dynamic>? artistPick;
   /// 4-digit verification OTP generated for artists/assistants to share with the driver.
   final String? artistTripOtp;
   /// Timestamp when the driver successfully verified the OTP and started the trip.
@@ -677,6 +688,7 @@ class Booking {
     this.createdByName = '',
     this.reviewUrl = '',
     this.driverDay,
+    this.artistPick,
     this.serverCountsTowardSales,
     this.createdBy = '',
     this.artistTripOtp,
@@ -1119,6 +1131,7 @@ class Booking {
       createdByName: json['createdByName'] as String? ?? '',
       reviewUrl: json['reviewUrl'] as String? ?? '',
       driverDay: DriverDayResult.fromJson(json['driverDay']),
+      artistPick: json['artistPick'] is Map ? (json['artistPick'] as Map).cast<String, dynamic>() : null,
       serverCountsTowardSales: json['countsTowardSales'] as bool?,
       createdBy: json['createdBy'] is Map
           ? (json['createdBy']['_id'] as String? ?? '')

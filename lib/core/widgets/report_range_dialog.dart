@@ -21,6 +21,18 @@ List<ReportPreset> defaultReportPresets({bool allowAll = false}) => [
   ReportPreset.custom,
 ];
 
+/// Presets suited to Weekly / Monthly inventory reports.
+List<ReportPreset> inventoryReportPresets({bool allowAll = true}) => [
+  ReportPreset.thisWeek,
+  ReportPreset.lastWeek,
+  ReportPreset.thisMonth,
+  ReportPreset.lastMonth,
+  ReportPreset.last7,
+  ReportPreset.last30,
+  if (allowAll) ReportPreset.all,
+  ReportPreset.custom,
+];
+
 /// Asks which dates to download for. Returns the chosen days, or null when the person backs out.
 ///
 /// [initial] is what is chosen to begin with (the screen's own period, so "Download" matches what is on screen unless they change it).
@@ -130,6 +142,7 @@ class _ReportRangeDialogState extends State<ReportRangeDialog> {
       firstDate: widget.firstDate ?? DateTime(2020),
       lastDate: widget.lastDate ?? DateTime(today.year + 2, 12, 31),
       helpText: 'Download from – to',
+      now: _now,
     );
     if (picked == null || !mounted) return;
     setState(() {

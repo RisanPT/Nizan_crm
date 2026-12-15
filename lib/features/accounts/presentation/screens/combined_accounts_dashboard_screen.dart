@@ -11,6 +11,7 @@ import 'package:nizan_crm/features/accounts/data/accounts_dashboard_summary.dart
 import 'package:nizan_crm/features/accounts/data/dashboard_series.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/dashboard_charts.dart';
 import 'package:nizan_crm/features/finance/controllers/accounting_provider.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 
 final _iso = DateFormat('yyyy-MM-dd');
 
@@ -72,8 +73,8 @@ class _CombinedAccountsDashboardScreenState extends ConsumerState<CombinedAccoun
 
   Future<void> _pickCustom() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await showBrandedDateRangePicker(
+      context,
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12, 31),
       initialDateRange: _custom ?? _range,

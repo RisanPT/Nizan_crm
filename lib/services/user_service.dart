@@ -70,6 +70,8 @@ class UserService {
     bool inventoryManage = false,
     bool isDepartmentHead = false,
     bool artistHead = false,
+    // only sent when given: a save from a screen that does not show the switch (the Team screen) leaves it as it is
+    bool? creativeDirector,
     bool countInSalesTotals = true,
     String? employeeId,
     String? zoneId,
@@ -91,6 +93,7 @@ class UserService {
           'inventoryManage': inventoryManage,
           'isDepartmentHead': isDepartmentHead,
           'artistHead': artistHead,
+          'creativeDirector': ?creativeDirector,
           'countInSalesTotals': countInSalesTotals,
           if (employeeId != null && employeeId.isNotEmpty) 'employeeId': employeeId,
           if (zoneId != null && zoneId.isNotEmpty) 'zoneId': zoneId,
@@ -107,17 +110,21 @@ class UserService {
     }
   }
 
+  /// The login's flags (inventory, department head, Artist Head, Creative Director, sales totals) are sent ONLY when given: a screen
+  /// that does not show a flag leaves it null, and the server keeps what the login has (the Team screen used to send them all as
+  /// false and wipe them).
   Future<CrmUser> updateUser({
     required String id,
     required String name,
     required String email,
     required String role,
     required bool active,
-    bool inventoryAccess = false,
-    bool inventoryManage = false,
-    bool isDepartmentHead = false,
-    bool artistHead = false,
-    bool countInSalesTotals = true,
+    bool? inventoryAccess,
+    bool? inventoryManage,
+    bool? isDepartmentHead,
+    bool? artistHead,
+    bool? creativeDirector,
+    bool? countInSalesTotals,
     String? password,
     String? employeeId,
     String? zoneId,
@@ -125,6 +132,8 @@ class UserService {
     String? regionId,
     String? districtId,
     String? pincodeId,
+    // true: a null employee / place is left as the login has it (a screen that does not show them, e.g. the Team screen); '' clears
+    bool keepUnsent = false,
   }) async {
     try {
       final response = await _dio.put(
@@ -134,18 +143,19 @@ class UserService {
           'email': email,
           'role': role,
           'active': active,
-          'inventoryAccess': inventoryAccess,
-          'inventoryManage': inventoryManage,
-          'isDepartmentHead': isDepartmentHead,
-          'artistHead': artistHead,
-          'countInSalesTotals': countInSalesTotals,
+          'inventoryAccess': ?inventoryAccess,
+          'inventoryManage': ?inventoryManage,
+          'isDepartmentHead': ?isDepartmentHead,
+          'artistHead': ?artistHead,
+          'creativeDirector': ?creativeDirector,
+          'countInSalesTotals': ?countInSalesTotals,
           if (password != null && password.trim().isNotEmpty) 'password': password,
-          'employeeId': (employeeId != null && employeeId.isNotEmpty) ? employeeId : null,
-          'zoneId': (zoneId != null && zoneId.isNotEmpty) ? zoneId : null,
-          'stateId': (stateId != null && stateId.isNotEmpty) ? stateId : null,
-          'regionId': (regionId != null && regionId.isNotEmpty) ? regionId : null,
-          'districtId': (districtId != null && districtId.isNotEmpty) ? districtId : null,
-          'pincodeId': (pincodeId != null && pincodeId.isNotEmpty) ? pincodeId : null,
+          if (!keepUnsent || employeeId != null) 'employeeId': (employeeId != null && employeeId.isNotEmpty) ? employeeId : null,
+          if (!keepUnsent || zoneId != null) 'zoneId': (zoneId != null && zoneId.isNotEmpty) ? zoneId : null,
+          if (!keepUnsent || stateId != null) 'stateId': (stateId != null && stateId.isNotEmpty) ? stateId : null,
+          if (!keepUnsent || regionId != null) 'regionId': (regionId != null && regionId.isNotEmpty) ? regionId : null,
+          if (!keepUnsent || districtId != null) 'districtId': (districtId != null && districtId.isNotEmpty) ? districtId : null,
+          if (!keepUnsent || pincodeId != null) 'pincodeId': (pincodeId != null && pincodeId.isNotEmpty) ? pincodeId : null,
         },
       );
 

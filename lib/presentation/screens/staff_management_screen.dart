@@ -25,6 +25,7 @@ import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 import 'package:nizan_crm/features/hr/shared/delete_employee_flow.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/features/hr/presentation/widgets/timebox_link_dialog.dart';
 import 'package:nizan_crm/features/hr/service/timebox_service.dart';
@@ -951,6 +952,7 @@ class StaffManagementScreen extends HookConsumerWidget {
     required VoidCallback onEdit,
   }) {
     final crmColors = context.crmColors;
+    final canDelete = ref.watch(effectiveAccessProvider).isHrWideFor('staff.employees');
 
     final isArtist = employee.artistRole == 'artist';
     final isDriver = employee.artistRole == 'driver';
@@ -1300,6 +1302,9 @@ class StaffManagementScreen extends HookConsumerWidget {
                           ],
                         ),
                       ),
+                      // deleting a staff record is HR's (company-wide HR — the server's getHrScope "wide"); a department head
+                      // edits their team but never deletes it
+                      if (canDelete)
                       PopupMenuItem(
                         value: 'delete',
                         child: Row(

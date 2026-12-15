@@ -14,6 +14,7 @@ import 'package:nizan_crm/features/finance/data/bank_account.dart';
 import 'package:nizan_crm/features/finance/data/chart_account.dart';
 import 'package:nizan_crm/features/finance/services/bank_account_service.dart';
 import 'package:nizan_crm/features/org/services/department_service.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
 final _iso = DateFormat('yyyy-MM-dd');
@@ -69,8 +70,8 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
 
   Future<void> _pickCustom() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await showBrandedDateRangePicker(
+      context,
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12, 31),
       initialDateRange: _custom ?? _range,

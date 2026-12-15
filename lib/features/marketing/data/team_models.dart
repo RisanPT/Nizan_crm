@@ -797,8 +797,11 @@ class LogSetup {
   const LogSetup({
     this.memberId = '', this.memberName = '', this.self = true, this.canLogForOthers = false, this.members = const [], this.date = '', this.groups = const [], this.tasks = const [],
     this.projects = const [], this.shoots = const [], this.campaigns = const [], this.initiatives = const [], this.devProjects = const [], this.logs = const [], this.dayMinutes = 0, this.canEdit = true, this.notice = '',
-    this.categories = const [], this.posts = const [], this.workMode,
+    this.categories = const [], this.posts = const [], this.workMode, this.onTeam = true,
   });
+
+  /// Is the viewer on the Marketing team themself? (No → "Myself" is not a choice in "Logging for".)
+  final bool onTeam;
 
   /// Every activity group a log or a task can count under (the "category"), whether or not the member counts anything in it.
   final List<({String id, String name})> categories;
@@ -834,6 +837,7 @@ class LogSetup {
       memberId: _s(member['id']),
       memberName: _s(member['name']),
       self: j['self'] != false,
+      onTeam: j['onTeam'] != false,
       canLogForOthers: j['canLogForOthers'] == true,
       members: _l(j['members']).map((m) => (id: _s(m['id']), name: _s(m['name']))).toList(),
       date: _s(j['date']),

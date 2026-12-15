@@ -20,6 +20,7 @@ import 'package:nizan_crm/features/it/domain/models/okr_model.dart';
 import 'package:nizan_crm/features/it/presentation/controllers/it_tasks_notifier.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/it_task_detail_sheet.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/okr_editor_dialog.dart';
+import 'package:nizan_crm/features/it/presentation/screens/widgets/okr_timeline_detail.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/project_dashboard_activity.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/project_dashboard_cards.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/project_dashboard_kit.dart';
@@ -92,16 +93,19 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
     final crm = context.crmColors;
     final isMobile = ResponsiveBuilder.isMobile(context);
     final access = Access.of(ref.watch(authSessionProvider));
-    // "Sees all" = admin/manager OR an Executive Coordinator (planning.manage):
-    // company-wide scope. A department head is scoped to their own department.
-    final isFull = access.isFullAccess || access.canManageAllPlanning;
+    // "Sees all" = admin/manager OR an Executive Coordinator (planning.manage) OR the CEO (the server shows
+    // the CEO every project by role, whatever permissions an admin left on it): company-wide scope.
+    // A department head is scoped to their own department.
+    final isFull = access.isFullAccess || access.canManageAllPlanning || access.isCeo;
+    // the CEO's look: nothing to change, no tasks of their own — so neither is offered
+    final viewOnly = access.isViewOnly;
     final myDept = ref.watch(myDepartmentNameProvider);
     final scopeDept = isFull ? null : (myDept.isEmpty ? null : myDept);
 
     final projectsAsync = ref.watch(companyProjectsProvider(scopeDept));
     final okrsAsync = ref.watch(planningOkrsProvider);
     final allTasksAsync = ref.watch(allTasksProvider);
-    final myTasksAsync = ref.watch(myTasksProvider);
+    final myTasksAsync = viewOnly ? const AsyncValue<List<ITTask>>.data([]) : ref.watch(myTasksProvider);
     final loading = projectsAsync.isLoading || okrsAsync.isLoading;
 
     final projects = projectsAsync.value ?? const <Project>[];
@@ -136,6 +140,14 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
     final taskDepts = periodTasks.hasValue ? tasksByDepartment(periodTasks.value!, byId) : const <String, int>{};
 
     Future<void> openOkr({OKRModel? existing}) async {
+      if (existing != null && (viewOnly || !existing.access.canManage)) {
+        // not theirs to change (the CEO, or the server says no): where it stands and its key results, read-only
+        final live = ValueNotifier(allOkrs);
+        await showOkrDetailSheet(context, okrs: live, okrId: existing.id, now: now, actions: const OkrDetailActions());
+        live.dispose();
+        return;
+      }
+      if (viewOnly) return;
       final planningDepts = isFull ? depts : (myDept.isEmpty ? depts : [myDept]);
       final saved = await showOKREditorDialog(context, ref, projectId: null, existing: existing, planningDepartments: planningDepts);
       if (saved == true) ref.invalidate(planningOkrsProvider);
@@ -208,7 +220,9 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
                           const SizedBox(height: _gap),
                           _pair([(4, byDept), (6, upcoming(compact: (leftW - _gap) * 0.6 < 480))]),
                           const SizedBox(height: _gap),
-                          _pair([(6, myTasks(compact: (leftW - _gap) * 0.6 < 440)), (4, overview)]),
+                          viewOnly
+                              ? _pair([(5, overview), (5, notifications)])
+                              : _pair([(6, myTasks(compact: (leftW - _gap) * 0.6 < 440)), (4, overview)]),
                           if (budget != null) ...[const SizedBox(height: _gap), budget],
                         ],
                       ),
@@ -221,8 +235,7 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
                           insights,
                           const SizedBox(height: _gap),
                           top,
-                          const SizedBox(height: _gap),
-                          notifications,
+                          if (!viewOnly) ...[const SizedBox(height: _gap), notifications],
                         ],
                       ),
                     ),
@@ -240,14 +253,14 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
                     const SizedBox(height: _gap),
                     upcoming(compact: w < 560),
                     const SizedBox(height: _gap),
-                    _pair([(1, myTasks(compact: true)), (1, notifications)]),
+                    viewOnly ? notifications : _pair([(1, myTasks(compact: true)), (1, notifications)]),
                     if (budget != null) ...[const SizedBox(height: _gap), budget],
                   ],
                 );
               }
               return Column(
                 children: [
-                  for (final card in [progress, insights, byDept, upcoming(compact: true), top, myTasks(compact: true), overview, ?budget, notifications]) ...[
+                  for (final card in [progress, insights, byDept, upcoming(compact: true), top, if (!viewOnly) myTasks(compact: true), overview, ?budget, notifications]) ...[
                     card,
                     const SizedBox(height: _gap),
                   ],
@@ -598,7 +611,7 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
     Future<void> Function({OKRModel? existing}) openOkr,
     int avgProgress,
   ) {
-    final canManage = access.isFullAccess || access.isDepartmentHead || access.canManageAllPlanning;
+    final canManage = !access.isViewOnly && (access.isFullAccess || access.isDepartmentHead || access.canManageAllPlanning);
     // Group by bucket.
     final groups = <String, List<OKRModel>>{};
     for (final o in okrs) {
@@ -674,7 +687,8 @@ class _CompanyPlanningDashboardState extends ConsumerState<CompanyPlanningDashbo
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: crm.textSecondary, letterSpacing: 0.3),
                 ),
               ),
-              for (final o in groups[k]!) _okrRow(crm, o, canManage ? () => openOkr(existing: o) : null),
+              // every row opens: the editor for those who may change it, the read-only detail for everyone else
+              for (final o in groups[k]!) _okrRow(crm, o, () => openOkr(existing: o)),
             ],
         ],
       ),

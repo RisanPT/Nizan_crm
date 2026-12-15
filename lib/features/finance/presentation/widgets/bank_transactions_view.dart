@@ -10,6 +10,7 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/utils/export_utils.dart';
 import 'package:nizan_crm/features/finance/data/bank_account.dart';
 import 'package:nizan_crm/features/finance/services/bank_account_service.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 
 // The STATEMENT of one bank / cash account, as it is shown on the Bank & Cash Balance screen (a
 // short page beside the accounts) and on the full Transactions screen (the whole list). One widget for
@@ -75,8 +76,8 @@ class BankPeriodButton extends StatelessWidget {
           case 'last':
             onChanged(BankPeriod.month(DateTime(now.year, now.month - 1)));
           case 'custom':
-            final picked = await showDateRangePicker(
-              context: context,
+            final picked = await showBrandedDateRangePicker(
+              context,
               firstDate: DateTime(2020),
               lastDate: DateTime(2100),
               initialDateRange: period.from != null && period.to != null ? DateTimeRange(start: period.from!, end: period.to!) : null,

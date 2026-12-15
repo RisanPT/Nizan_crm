@@ -12,6 +12,7 @@ import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
 import 'package:nizan_crm/features/accounts/data/artist_collection.dart';
 import 'package:nizan_crm/features/accounts/data/artist_expense.dart';
@@ -78,6 +79,8 @@ Future<FinancePage<ArtistExpense>> _expenses(FinanceQuery q) async => FinancePag
 
 Widget _app() => ProviderScope(
       overrides: [
+        // Accounts' Month check tab (not under test here): an empty month.
+        collectionMonthCheckProvider.overrideWith((ref, q) async => CollectionCheck(from: q.from, to: q.to, today: q.to, totals: const CheckTotals())),
         financeCollectionsPageProvider.overrideWith((ref, q) => _collections(q)),
         financeExpensesPageProvider.overrideWith((ref, q) => _expenses(q)),
         employeesProvider.overrideWith((ref) async => [Employee.fromJson({'_id': 'e1', 'name': 'Anu', 'artistRole': 'artist', 'status': 'active'})]),
@@ -128,12 +131,12 @@ void main() {
       await t.pumpAndSettle();
 
       // 3. just after tapping another tab, while the page is still sliding
-      await t.tap(find.text('COLLECTIONS'));
+      await t.tap(find.text('Collections'));
       await t.pump(const Duration(milliseconds: 60));
       await _wheel(t, bodyPoint, 200);
       await t.pumpAndSettle();
 
-      await t.tap(find.text('BY WORK'));
+      await t.tap(find.text('By work'));
       await t.pump(const Duration(milliseconds: 60));
       await _wheel(t, bodyPoint, 200);
       await t.pumpAndSettle();

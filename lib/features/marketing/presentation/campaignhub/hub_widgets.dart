@@ -122,6 +122,8 @@ IconData hubPlatformIcon(String p) => switch (p) {
       'google' => Icons.search_rounded,
       'youtube' => Icons.smart_display_outlined,
       'whatsapp' => Icons.chat_outlined,
+      'offline' => Icons.storefront_outlined,
+      'events' => Icons.celebration_outlined,
       _ => Icons.public_rounded,
     };
 

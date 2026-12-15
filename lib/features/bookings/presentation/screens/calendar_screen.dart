@@ -50,6 +50,15 @@ final worksReportDownloaderProvider = Provider<WorksReportDownloader>(
   (ref) => downloadMonthlyWorksReport,
 );
 
+/// The CEO / Executive Director read the calendar: no new booking, no edit, and a work opens its details here — never the booking's
+/// edit screen (which is not theirs; the server refuses their changes anyway).
+bool _calendarViewOnly(BuildContext context) => ProviderScope.containerOf(context, listen: false).read(effectiveAccessProvider).isCeo;
+
+void _showWorkDetails(BuildContext context, CrmTheme crm, String title, List<BookingDisplayEntry> entries) {
+  final ordered = [...entries]..sort((a, b) => a.serviceStart.compareTo(b.serviceStart));
+  showDialog<void>(context: context, builder: (_) => _WorkDetailsDialog(crm: crm, title: title, entries: ordered));
+}
+
 class CalendarScreen extends HookConsumerWidget {
   const CalendarScreen({
     super.key,
@@ -565,7 +574,7 @@ class CalendarScreen extends HookConsumerWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: handleTap,
-        onLongPress: multi
+        onLongPress: multi || _calendarViewOnly(context)
             ? handleTap
             : () => context.push(
                 '/booking/manage/${booking.id}?entry=${Uri.encodeComponent(first.id)}',
@@ -845,6 +854,8 @@ class CalendarScreen extends HookConsumerWidget {
         (session?.artistHead ?? false) || role == AppRole.artistHead;
     final isSoloArtist = role == AppRole.artist && !isArtistHead;
     final artistEmployeeId = session?.employeeId;
+    // a new booking from here: not for a solo artist, nor for leadership (read-only)
+    final canAddBooking = !isSoloArtist && !ref.watch(effectiveAccessProvider).isCeo;
 
     // All bookings from provider
     final asyncBookings = ref.watch(bookingProvider);
@@ -1310,7 +1321,7 @@ class CalendarScreen extends HookConsumerWidget {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: (isMobile && !isSoloArtist)
+        floatingActionButton: (isMobile && canAddBooking)
             ? FloatingActionButton(
                 onPressed: () => showAddBookingModeChooser(context),
                 backgroundColor: crmColors.primary,
@@ -1394,7 +1405,7 @@ class CalendarScreen extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  if (!isSoloArtist) ...[
+                  if (canAddBooking) ...[
                     12.w,
                     ElevatedButton.icon(
                       onPressed: () => showAddBookingModeChooser(context),
@@ -1847,7 +1858,7 @@ class CalendarScreen extends HookConsumerWidget {
                 'No bookings for this day',
                 style: TextStyle(color: crmColors.textSecondary, fontSize: 14),
               ),
-              if (!isSoloArtist) ...[
+              if (!isSoloArtist && !_calendarViewOnly(context)) ...[
                 12.h,
                 ElevatedButton.icon(
                   onPressed: () => showAddBookingModeChooser(context),
@@ -1901,9 +1912,11 @@ class CalendarScreen extends HookConsumerWidget {
             entryTotal - entryAdvance - (b.discountAmount / entryCount);
 
         return GestureDetector(
-          onTap: () => context.push(
-            '/booking/manage/${b.id}?entry=${Uri.encodeComponent(entry.id)}',
-          ),
+          onTap: () => _calendarViewOnly(context)
+              ? _showWorkDetails(context, crmColors, entry.service.trim().isEmpty ? b.customerName : entry.service.trim(), [entry])
+              : context.push(
+                  '/booking/manage/${b.id}?entry=${Uri.encodeComponent(entry.id)}',
+                ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -3055,9 +3068,11 @@ class CalendarScreen extends HookConsumerWidget {
               : '${group.artistLabel.toUpperCase()} • ${detailLabel.toUpperCase()}');
 
     return InkWell(
-      onTap: () => context.push(
-        '/booking/manage/${booking.id}?entry=${Uri.encodeComponent(bookingEntry.id)}',
-      ),
+      onTap: () => _calendarViewOnly(context)
+          ? _showWorkDetails(context, context.crmColors, label, group.bookings)
+          : context.push(
+              '/booking/manage/${booking.id}?entry=${Uri.encodeComponent(bookingEntry.id)}',
+            ),
       borderRadius: BorderRadius.circular(8),
       child: Container(
         width: double.infinity,
@@ -4109,26 +4124,29 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
                 icon: const Icon(Icons.map_outlined),
               ),
             ],
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => f.editing = true),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit'),
+            // leadership reads the work here: no edit, no booking screen
+            if (!ref.watch(effectiveAccessProvider).isCeo) ...[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => setState(() => f.editing = true),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit'),
+                ),
               ),
-            ),
-            10.w,
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  context.push(
-                    '/booking/manage/${b.id}?entry=${Uri.encodeComponent(f.entry.id)}',
-                  );
-                },
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text('Open booking'),
+              10.w,
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    context.push(
+                      '/booking/manage/${b.id}?entry=${Uri.encodeComponent(f.entry.id)}',
+                    );
+                  },
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: const Text('Open booking'),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ],

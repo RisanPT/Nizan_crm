@@ -60,6 +60,7 @@ class SettingsScreen extends HookConsumerWidget {
       var inventoryAccess = user?.inventoryAccess ?? false;
       var inventoryManage = user?.inventoryManage ?? false;
       var artistHead = user?.artistHead ?? false;
+      var creativeDirector = user?.creativeDirector ?? false;
       var countInSales = user?.countInSalesTotals ?? true;
       var isDepartmentHead = user?.isDepartmentHead ?? false;
       var selEmployeeId = user?.employeeId ?? '';
@@ -475,6 +476,19 @@ class SettingsScreen extends HookConsumerWidget {
                                     setState(() => artistHead = v),
                               ),
                             ],
+                            // management only (the server ignores it from anyone else), for any role — e.g. an artist who leads the creative team
+                            if (access.isFullAccess)
+                              _AccessToggle(
+                                key: const Key('settings_creative_director'),
+                                icon: Icons.palette_outlined,
+                                title: 'Also Creative Director',
+                                help:
+                                    'Keeps their own role and adds the Creative Director dashboard: approve and run shoots, '
+                                    'posts, gallery assets and creative tasks. No campaigns, budgets, Meta or reports.',
+                                value: creativeDirector,
+                                onChanged: (v) =>
+                                    setState(() => creativeDirector = v),
+                              ),
                           ],
                         ),
 
@@ -621,6 +635,7 @@ class SettingsScreen extends HookConsumerWidget {
                                   inventoryManage: inventoryManage,
                                   isDepartmentHead: isDepartmentHead,
                                   artistHead: artistHead,
+                                  creativeDirector: access.isFullAccess ? creativeDirector : null,
                                   countInSalesTotals: countInSales,
                                   employeeId: selEmployeeId.isEmpty
                                       ? null
@@ -650,6 +665,7 @@ class SettingsScreen extends HookConsumerWidget {
                                   inventoryManage: inventoryManage,
                                   isDepartmentHead: isDepartmentHead,
                                   artistHead: artistHead,
+                                  creativeDirector: access.isFullAccess ? creativeDirector : null,
                                   countInSalesTotals: countInSales,
                                   password: password.isEmpty ? null : password,
                                   employeeId: selEmployeeId.isEmpty
@@ -803,6 +819,7 @@ class SettingsScreen extends HookConsumerWidget {
         else if (u.inventoryAccess)
           'Inventory',
         if (u.artistHead) 'Artist head',
+        if (u.creativeDirector) 'Creative Director',
       ];
       return [?limit, ...extras].join(' · ');
     }
@@ -1485,6 +1502,7 @@ class _StatusChip extends StatelessWidget {
 /// One option in the "Extra access" grid of the user form.
 class _AccessToggle extends StatelessWidget {
   const _AccessToggle({
+    super.key,
     required this.icon,
     required this.title,
     required this.help,

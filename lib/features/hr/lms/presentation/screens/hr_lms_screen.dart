@@ -54,7 +54,7 @@ Color hrDepartmentColor(String d, CrmTheme crm) {
 class HrLmsScreen extends ConsumerStatefulWidget {
   const HrLmsScreen({super.key, this.initialTab});
 
-  /// `?tab=training` / `reports` opens that tab (the Artist Head's shortcut, 2026-12-14).
+  /// `?tab=training` / `assignments` / `reports` opens that tab (Artist Head's shortcut, HR's approval notice).
   final String? initialTab;
 
   @override
@@ -65,7 +65,8 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   late TabController _tabController;
   int _activeTabIndex = 0;
 
-  static const _tabByName = {'courses': 8, 'training': 9, 'reports': 10, 'paths': 11};
+  // 'assignments' = HR's "Training to approve" notice (utils/myTraining.js TRAINING_APPROVAL_LINK).
+  static const _tabByName = {'courses': 8, 'training': 9, 'assignments': 9, 'reports': 10, 'paths': 11};
 
   @override
   void initState() {

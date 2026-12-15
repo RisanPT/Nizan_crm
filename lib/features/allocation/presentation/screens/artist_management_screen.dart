@@ -183,6 +183,8 @@ class _ArtistManagementScreenState extends ConsumerState<ArtistManagementScreen>
                   if (canManage && index >= 0) ReorderableDragStartListener(index: index, child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.drag_indicator_rounded, color: crm.textSecondary))),
                 ]),
                 Wrap(spacing: 6, runSpacing: 6, children: [
+                  // the region she works in — automatic allocation keeps her new works inside it
+                  if (t.regionName.isNotEmpty) _chip(crm, t.regionSource == 'artist' ? '${t.regionName} region · from HR' : '${t.regionName} region', icon: Icons.map_outlined, color: crm.primary),
                   _chip(crm, t.lead.name, icon: Icons.star_rounded, color: crm.primary),
                   for (final a in t.assistants) _chip(crm, a.name, icon: Icons.person_outline_rounded),
                   _chip(crm, '${t.morningSlots} morning + ${t.eveningSlots} evening', icon: Icons.event_seat_outlined),

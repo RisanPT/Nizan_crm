@@ -2230,8 +2230,8 @@ class _AccountsCollectionsScreenState
         DateTimeRange(
             start: DateTime(now.year, now.month, 1),
             end: DateTime(now.year, now.month + 1, 0));
-    final range = await showDateRangePicker(
-      context: context,
+    final range = await showBrandedDateRangePicker(
+      context,
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12, 31),
       initialDateRange: initial,

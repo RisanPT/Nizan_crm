@@ -12,7 +12,7 @@ import 'package:nizan_crm/features/it/presentation/controllers/it_tasks_notifier
 import 'package:nizan_crm/features/it/presentation/screens/widgets/functional_plan_wizard_dialog.dart';
 import 'package:nizan_crm/features/it/services/it_service.dart';
 
-// The Gratt Plan Wizard: nothing is pre-filled — the phases and tasks are the ones you add, rename, reorder and delete;
+// The Gantt Plan Wizard: nothing is pre-filled — the phases and tasks are the ones you add, rename, reorder and delete;
 // a task can have sub-tasks (and a task with them spans them); it adds to a plan that is already there instead of laying a
 // second copy beside it; and what it sends to the server has every parent made before its children.
 
@@ -167,7 +167,7 @@ DateTime _from(int offset) {
 }
 
 Future<void> _generate(WidgetTester tester) async {
-  await tester.tap(find.text('Generate Gratt Plan'));
+  await tester.tap(find.text('Generate Gantt Plan'));
   await tester.pumpAndSettle();
 }
 
@@ -333,7 +333,7 @@ void main() {
       final repo = await _open(tester, seed: (phases: [PlanPhaseDraft(id: 'ph1', name: 'Design')], tasks: <PlanTaskDraft>[]));
       await _continue(tester, 3);
       await _generate(tester);
-      expect(find.text('Please add at least one task before generating the Gratt plan.'), findsOneWidget);
+      expect(find.text('Please add at least one task before generating the Gantt plan.'), findsOneWidget);
       expect(find.text('Tasks & Ownership'), findsOneWidget);
       expect(repo.created, isEmpty);
     });
@@ -371,7 +371,7 @@ void main() {
     testWidgets('pressing Generate twice in a row makes the plan once, not twice', (tester) async {
       final repo = await _open(tester, seed: _four());
       await _continue(tester, 3);
-      final generate = find.text('Generate Gratt Plan');
+      final generate = find.text('Generate Gantt Plan');
       await tester.tap(generate);
       await tester.tap(generate); // before the screen has had a frame to grey the button out
       await tester.pumpAndSettle();
@@ -411,7 +411,7 @@ void main() {
       expect(repo.created[2]['parentTaskId'], 'c1');
       expect(repo.created[3]['parentTaskId'], 'c2');
       expect(repo.created[2]['startDate'], isNotNull);
-      expect(find.text('Functional Plan & Gratt Auto-Scheduler'), findsNothing);
+      expect(find.text('Functional Plan & Gantt Auto-Scheduler'), findsNothing);
     });
   });
 
@@ -520,7 +520,7 @@ void main() {
       expect(repo.created[6]['parentTaskId'], 'c2');
       expect(repo.created[7]['parentTaskId'], 'c3');
       expect(repo.created[8]['parentTaskId'], 'c4');
-      expect(find.text('Functional Plan & Gratt Auto-Scheduler'), findsNothing); // the dialog closes once it is done
+      expect(find.text('Functional Plan & Gantt Auto-Scheduler'), findsNothing); // the dialog closes once it is done
     });
 
     testWidgets('a task that waited for a task with sub-tasks still waits for it, by its new id', (tester) async {

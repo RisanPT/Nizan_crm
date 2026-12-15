@@ -3,6 +3,7 @@
 // gets the work's rating. Also the Artist Quality view built from those reviews.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:nizan_crm/features/portfolio/data/video_scorecard.dart';
 
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 double? _dn(dynamic v) => (v as num?)?.toDouble();
@@ -149,7 +150,7 @@ class AssetWork {
 
 /// One artist's quality from the clients' reviews of their works.
 class ArtistQuality {
-  const ArtistQuality({required this.key, this.id = '', required this.name, this.works = 0, this.reviewed = 0, this.waiting = 0, this.avgScore, this.nps, this.npsResponses = 0, this.complaints = 0, this.low = 0, this.great = 0, this.assets = 0, this.areas = const [], this.weakest, this.lastIssueDay = '', this.needsAttention = false});
+  const ArtistQuality({required this.key, this.id = '', required this.name, this.works = 0, this.reviewed = 0, this.waiting = 0, this.avgScore, this.nps, this.npsResponses = 0, this.complaints = 0, this.low = 0, this.great = 0, this.assets = 0, this.areas = const [], this.weakest, this.lastIssueDay = '', this.needsAttention = false, this.teamReviews = const {}});
   final String key, id, name, lastIssueDay;
   final int works, reviewed, waiting, npsResponses, complaints, low, great, assets;
   final double? avgScore;
@@ -159,6 +160,9 @@ class ArtistQuality {
   /// Where the clients rate this artist lowest (below 4 stars); null = no weak area.
   final ScoreArea? weakest;
   final bool needsAttention;
+
+  /// The team's own reviews of her in the period (the artists' portfolio): 'head' / 'peer' → average overall stars and how many.
+  final Map<String, ({double? avg, int count})> teamReviews;
 
   factory ArtistQuality.fromJson(Map<String, dynamic> j) => ArtistQuality(
         key: _s(j['key']),
@@ -178,6 +182,10 @@ class ArtistQuality {
         weakest: j['weakest'] is Map ? ScoreArea.fromJson(_m(j['weakest'])) : null,
         lastIssueDay: _s(j['lastIssueDay']),
         needsAttention: j['needsAttention'] == true,
+        teamReviews: {
+          for (final e in _m(j['teamReviews']).entries)
+            if (e.value is Map) e.key: (avg: _dn((e.value as Map)['avg']), count: _i((e.value as Map)['count'])),
+        },
       );
 }
 
@@ -190,11 +198,21 @@ class QualityTotals {
 }
 
 class QualityReport {
-  const QualityReport({required this.from, required this.to, this.totals = const QualityTotals(), this.artists = const []});
+  const QualityReport({required this.from, required this.to, this.totals = const QualityTotals(), this.artists = const [], this.videos = const []});
   final String from, to;
   final QualityTotals totals;
   final List<ArtistQuality> artists;
-  factory QualityReport.fromJson(Map<String, dynamic> j) => QualityReport(from: _s(j['from']), to: _s(j['to']), totals: QualityTotals.fromJson(_m(j['totals'])), artists: _l(j['artists']).map(ArtistQuality.fromJson).toList());
+
+  /// Each artist's videos to the Creative Director in these days (approved the first time, versions, days to hand in) — the ones
+  /// needing a look first.
+  final List<VideoScore> videos;
+  factory QualityReport.fromJson(Map<String, dynamic> j) => QualityReport(
+        from: _s(j['from']),
+        to: _s(j['to']),
+        totals: QualityTotals.fromJson(_m(j['totals'])),
+        artists: _l(j['artists']).map(ArtistQuality.fromJson).toList(),
+        videos: _l(j['videos']).map(VideoScore.fromJson).toList(),
+      );
 }
 
 /// One of an artist's works in the quality view, with its gallery items (raw JSON — the caller builds them as assets).

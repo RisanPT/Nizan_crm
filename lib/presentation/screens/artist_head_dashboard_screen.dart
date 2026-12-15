@@ -14,6 +14,7 @@ import 'package:nizan_crm/features/accounts/controllers/salary_controller.dart';
 import 'package:nizan_crm/features/reviews/services/review_service.dart';
 import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/core/models/employee.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_widgets.dart';
 
 /// Artist Head dashboard — org-wide overview (KPIs, lead/utilization charts,
 /// bookings, top artists). Data from existing providers; region scoping + the
@@ -199,9 +200,26 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
                     icon: const Icon(Icons.school_outlined, size: 18),
                     label: const Text('Assign Training'),
                   ),
+                8.wgap,
+                // the head's reviews of the artists' work (the artists' portfolio) — an icon on a phone, where the row is full
+                if (isMobile)
+                  IconButton.filledTonal(
+                    key: const Key('artist_head_reviews_button'),
+                    tooltip: 'Review artists\' work',
+                    onPressed: () => context.push('/artist-head/reviews'),
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: const Key('artist_head_reviews_button'),
+                    onPressed: () => context.push('/artist-head/reviews'),
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                    label: const Text('Review Work'),
+                  ),
               ],
             ),
             18.gap,
+            const CoverBanner(bottom: 18),
             if (loadError != null) ...[
               AppErrorView(
                 error: loadError,

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/utils/rupees.dart';
+import 'package:nizan_crm/features/marketing/data/contacts_models.dart';
 import 'package:nizan_crm/features/marketing/data/portfolio_models.dart';
 import 'package:nizan_crm/features/marketing/data/team_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
@@ -12,9 +14,10 @@ import 'package:nizan_crm/features/marketing/services/team_service.dart';
 
 /// Plan a shoot (on [day]) or change [shoot]: the brand, content pillar, date, crew (the team and makeup artists), the work (CRM booking)
 /// it covers and what it should produce — typed once. The planned outputs are what Shoot Reports compare the delivered assets against.
-/// [booking] opens a new plan for that work: the work is linked and its day and client fill the plan.
-Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? shoot, DateTime? day, BookingBrief? booking}) {
-  final form = _ShootForm(shoot: shoot, day: day, booking: booking);
+/// [booking] opens a new plan for that work: the work is linked and its day and client fill the plan. [celebrity] opens a new plan with
+/// that celebrity on it (their page's "Plan a shoot with them").
+Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? shoot, DateTime? day, BookingBrief? booking, CelebrityChip? celebrity}) {
+  final form = _ShootForm(shoot: shoot, day: day, booking: booking, celebrity: celebrity);
   if (MediaQuery.sizeOf(context).width >= 760) {
     return showDialog<void>(context: context, builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: form)));
   }
@@ -22,10 +25,11 @@ Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? 
 }
 
 class _ShootForm extends ConsumerStatefulWidget {
-  const _ShootForm({this.shoot, this.day, this.booking});
+  const _ShootForm({this.shoot, this.day, this.booking, this.celebrity});
   final ShootDetail? shoot;
   final DateTime? day;
   final BookingBrief? booking;
+  final CelebrityChip? celebrity;
 
   @override
   ConsumerState<_ShootForm> createState() => _ShootFormState();
@@ -53,8 +57,13 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
   late final Map<String, CrewMember> _artists = {for (final c in widget.shoot?.crew ?? const <CrewMember>[]) if (c.employeeId != null && c.memberId == null) c.employeeId!: c};
   TimeOfDay? _start, _end;
   late final Set<String> _crew = {for (final c in widget.shoot?.crew ?? const <CrewMember>[]) if (c.memberId != null) c.memberId!};
+  // the celebrities on the shoot (id → name, in the order picked) and the vendors hired, each line with what they do and the amount
+  late final Map<String, String> _celebs = {for (final c in widget.shoot?.summary.celebrities ?? const <CelebrityChip>[]) c.id: c.name, if (widget.celebrity != null) widget.celebrity!.id: widget.celebrity!.name};
+  late final List<_VendorLine> _vendors = [for (final v in widget.shoot?.vendors ?? const <ShootVendorLine>[]) _VendorLine(vendorId: v.vendorId, name: v.name, typeLabel: v.typeLabel, service: v.service, amount: v.amount)];
   bool _saving = false;
   String? _error;
+
+  int get _vendorTotal => _vendors.fold(0, (t, v) => t + (int.tryParse(v.amount.text.replaceAll(RegExp(r'[,₹\s]'), '')) ?? 0));
 
   @override
   void initState() {
@@ -68,6 +77,9 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
   void dispose() {
     for (final c in [_title, _category, _pillar, _location, _cover, _objective, _audience, _notes, _otherCrew, ..._planned.values]) {
       c.dispose();
+    }
+    for (final v in _vendors) {
+      v.dispose();
     }
     super.dispose();
   }
@@ -125,6 +137,8 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
       'planned': {for (final e in _planned.entries) e.key: int.tryParse(e.value.text.trim()) ?? (e.value.text.trim().isEmpty ? 0 : -1)},
       'crew': [for (final c in crew) c.toJson()],
       'bookingId': _bookingId,
+      'celebrityIds': _celebs.keys.toList(),
+      'vendors': [for (final v in _vendors) {'vendorId': v.vendorId, 'service': v.service.text.trim(), 'amount': v.amount.text.trim()}],
       if (widget.shoot != null) 'status': _status,
     };
     try {
@@ -142,6 +156,80 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
   }
 
   InputDecoration _dec(String label, {String? hint}) => InputDecoration(labelText: label, hintText: hint, isDense: true, border: const OutlineInputBorder());
+
+  /// The celebrities on the shoot — a celebrity shoot; its gallery items become their portfolio.
+  Widget _celebrities(ShootSetup setup) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Celebrities', style: mktText(13, weight: FontWeight.w800)),
+        Text('A celebrity shoot — its photos and videos become their portfolio.', style: mktText(11.5, color: Mkt.inkSoft)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final e in _celebs.entries)
+            InputChip(key: Key('shoot_celeb_${e.key}'), avatar: const Icon(Icons.star_rounded, size: 15, color: Mkt.pink), label: Text(e.value, style: mktText(11.5)), onDeleted: () => setState(() => _celebs.remove(e.key)), visualDensity: VisualDensity.compact),
+          if (setup.celebrities.any((c) => !_celebs.containsKey(c.id)))
+            PopupMenuButton<String>(
+              key: const Key('shoot_celeb_add'),
+              tooltip: 'Add a celebrity',
+              onSelected: (id) => setState(() => _celebs[id] = setup.celebrities.firstWhere((c) => c.id == id).name),
+              itemBuilder: (_) => [for (final c in setup.celebrities) if (!_celebs.containsKey(c.id)) PopupMenuItem(value: c.id, child: Text('${c.name} · ${c.profession}'))],
+              child: Chip(avatar: const Icon(Icons.add_rounded, size: 16, color: Mkt.primary), label: Text('Add a celebrity', style: mktText(11.5, weight: FontWeight.w700, color: Mkt.primary)), visualDensity: VisualDensity.compact),
+            )
+          else if (_celebs.isEmpty)
+            Text('No celebrities in the list yet — add them in the Celebrities tab.', style: mktText(11.5, color: Mkt.inkSoft)),
+        ]),
+      ]);
+
+  /// A line off the form; its fields are let go once the form has redrawn without them.
+  void _removeVendor(int i) {
+    final gone = _vendors.removeAt(i);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose());
+  }
+
+  /// The vendors hired: who, what they do on this shoot, the amount agreed (₹, optional).
+  Widget _vendorLines(ShootSetup setup) {
+    final total = _vendorTotal;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text('Vendors', style: mktText(13, weight: FontWeight.w800))),
+        if (total > 0) Text('Agreed ${rupees(total.toDouble())}', key: const Key('shoot_vendor_total'), style: mktText(12, weight: FontWeight.w800, color: Mkt.primary)),
+      ]),
+      Text('Photographers, jewellery, costume, stylists… and the amount agreed with each.', style: mktText(11.5, color: Mkt.inkSoft)),
+      const SizedBox(height: 6),
+      for (final (i, v) in _vendors.indexed)
+        Padding(
+          key: ObjectKey(v),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: LayoutBuilder(key: Key('shoot_vendor_line_$i'), builder: (context, box) {
+            final who = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(12.5, weight: FontWeight.w700)),
+              Text(v.typeLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: mktText(10.5, color: Mkt.inkSoft)),
+            ]);
+            final service = TextField(key: Key('shoot_vendor_service_$i'), controller: v.service, decoration: _dec('What they do', hint: 'Bridal stills'));
+            final amount = TextField(key: Key('shoot_vendor_amount_$i'), controller: v.amount, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: _dec('Amount ₹', hint: v.rateHint));
+            final remove = IconButton(key: Key('shoot_vendor_remove_$i'), tooltip: 'Remove', visualDensity: VisualDensity.compact, onPressed: () => _removeVendor(i), icon: const Icon(Icons.close_rounded, size: 18));
+            if (box.maxWidth >= 480) return Row(children: [Expanded(flex: 4, child: who), const SizedBox(width: 8), Expanded(flex: 5, child: service), const SizedBox(width: 8), SizedBox(width: 120, child: amount), remove]);
+            return Column(children: [
+              Row(children: [Expanded(child: who), remove]),
+              const SizedBox(height: 6),
+              Row(children: [Expanded(child: service), const SizedBox(width: 8), SizedBox(width: 120, child: amount)]),
+            ]);
+          }),
+        ),
+      if (setup.vendors.isNotEmpty)
+        PopupMenuButton<String>(
+          key: const Key('shoot_vendor_add'),
+          tooltip: 'Add a vendor',
+          onSelected: (id) {
+            final x = setup.vendors.firstWhere((v) => v.id == id);
+            setState(() => _vendors.add(_VendorLine(vendorId: x.id, name: x.name, typeLabel: x.typeLabel, rateHint: x.rate == null ? '' : '${rupees(x.rate!.toDouble())} ${contactLabel(kRateUnits, x.rateUnit)}')));
+          },
+          itemBuilder: (_) => [for (final v in setup.vendors) PopupMenuItem(value: v.id, child: Text('${v.name} · ${v.typeLabel}'))],
+          child: Chip(avatar: const Icon(Icons.add_rounded, size: 16, color: Mkt.primary), label: Text('Add a vendor', style: mktText(11.5, weight: FontWeight.w700, color: Mkt.primary)), visualDensity: VisualDensity.compact),
+        )
+      else
+        Text('No vendors in the list yet — add them in the Vendors tab.', style: mktText(11.5, color: Mkt.inkSoft)),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -220,6 +308,10 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
             const SizedBox(height: 8),
             TextField(key: const Key('shoot_other_crew'), controller: _otherCrew, decoration: _dec('Others (name – role, comma separated)', hint: 'Makeup artist – Makeup, Model')),
             const SizedBox(height: 14),
+            _celebrities(setup),
+            const SizedBox(height: 14),
+            _vendorLines(setup),
+            const SizedBox(height: 14),
             Text('Planned outputs', style: mktText(13, weight: FontWeight.w800)),
             Text('Shoot Reports compare what is delivered against these.', style: mktText(11.5, color: Mkt.inkSoft)),
             const SizedBox(height: 8),
@@ -251,5 +343,18 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
         ]),
       ),
     ]);
+  }
+}
+
+/// A vendor line on the shoot form: the vendor, and the fields for what they do and the amount agreed.
+class _VendorLine {
+  _VendorLine({required this.vendorId, required this.name, required this.typeLabel, String service = '', int? amount, this.rateHint = ''})
+      : service = TextEditingController(text: service),
+        amount = TextEditingController(text: amount == null ? '' : '$amount');
+  final String vendorId, name, typeLabel, rateHint;
+  final TextEditingController service, amount;
+  void dispose() {
+    service.dispose();
+    amount.dispose();
   }
 }

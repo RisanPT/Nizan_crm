@@ -23,8 +23,9 @@ String fmtHHMM(String hhmm) {
 }
 
 class AllocationSettings {
-  const AllocationSettings({this.mode = 'off', this.guard = 'off', this.guardOn = false, this.autoAllocate = 'off', this.autoOn = false, this.liveSince, this.shadowSince, this.eveningCutoff = '14:00', this.travelLimitMin = 30, this.readyBufferMin = 30, this.defaultJobMin = 180, this.extrasPerDay = 2, this.extraWhen = 'half_full', this.canEdit = false, this.canChangeMode = false, this.canAllocate = false, this.updatedByName = ''});
-  final String mode, guard, autoAllocate, eveningCutoff, extraWhen, updatedByName;
+  const AllocationSettings({this.mode = 'off', this.guard = 'off', this.guardOn = false, this.autoAllocate = 'off', this.autoOn = false, this.liveSince, this.shadowSince, this.eveningCutoff = '14:00', this.travelLimitMin = 30, this.readyBufferMin = 30, this.defaultJobMin = 180, this.extrasPerDay = 2, this.extraWhen = 'half_full', this.baseLocation = 'off', this.canEdit = false, this.canChangeMode = false, this.canAllocate = false, this.updatedByName = ''});
+  /// [baseLocation] 'on': the first work of a team's day goes to the nearest free team (from her base — Artist Management).
+  final String mode, guard, autoAllocate, eveningCutoff, extraWhen, baseLocation, updatedByName;
   /// [autoOn]: clean matches get their team on their own the moment a new booking is confirmed (the server's word, kill switch included).
   final bool guardOn, autoOn, canEdit, canChangeMode, canAllocate;
   final DateTime? liveSince, shadowSince;
@@ -46,6 +47,7 @@ class AllocationSettings {
         defaultJobMin: _in(j['defaultJobMin']) ?? 180,
         extrasPerDay: _in(j['extrasPerDay']) ?? 2,
         extraWhen: _s(j['extraWhen']).isEmpty ? 'half_full' : _s(j['extraWhen']),
+        baseLocation: _s(j['baseLocation']) == 'on' ? 'on' : 'off',
         canEdit: j['canEdit'] == true,
         canChangeMode: j['canChangeMode'] == true,
         canAllocate: j['canAllocate'] == true,
@@ -81,8 +83,14 @@ class TeamLoad {
 }
 
 class ArtistTeamView {
-  const ArtistTeamView({required this.id, required this.name, required this.lead, this.rotationOrder = 0, this.active = true, this.assistants = const [], this.morningSlots = 2, this.eveningSlots = 1, this.extraAllowed = true, this.preferredDistricts = const [], this.preferredPincodes = const [], this.notes = '', this.load, this.warnings = const []});
+  const ArtistTeamView({required this.id, required this.name, required this.lead, this.rotationOrder = 0, this.active = true, this.assistants = const [], this.morningSlots = 2, this.eveningSlots = 1, this.extraAllowed = true, this.preferredDistricts = const [], this.preferredPincodes = const [], this.notes = '', this.load, this.warnings = const [], this.basePincode = '', this.baseMapUrl = '', this.baseLabel = '', this.basePlaced = false, this.regionId = '', this.regionName = '', this.regionSource = '', this.regionSetId = ''});
+  /// The region she works in — automatic allocation keeps her new works inside it. [regionSource]: 'team' (set here), 'artist' (her HR
+  /// record) or '' (none). [regionSetId]: what the team itself has ('' = from HR).
+  final String regionId, regionName, regionSource, regionSetId;
   final String id, name, notes;
+  /// Her base (home or studio): the pincode / map link as entered, the place it was put at, and whether it could be placed.
+  final String basePincode, baseMapUrl, baseLabel;
+  final bool basePlaced;
   final TeamPerson lead;
   final int rotationOrder, morningSlots, eveningSlots;
   final bool active, extraAllowed;
@@ -106,6 +114,14 @@ class ArtistTeamView {
         notes: _s(j['notes']),
         load: j['load'] == null ? null : TeamLoad.fromJson(_m(j['load'])),
         warnings: [for (final w in (j['warnings'] as List? ?? const [])) _s(w)],
+        basePincode: _s(_m(j['base'])['pincode']),
+        baseMapUrl: _s(_m(j['base'])['mapUrl']),
+        baseLabel: _s(_m(j['base'])['label']),
+        basePlaced: _m(j['base'])['lat'] is num && _m(j['base'])['lng'] is num,
+        regionId: _s(j['regionId']),
+        regionName: _s(j['regionName']),
+        regionSource: _s(j['regionSource']),
+        regionSetId: _s(j['regionSetId']),
       );
 }
 
@@ -131,8 +147,14 @@ class TeamCandidate {
 
 /// One team, ranked for a package of a booking.
 class AllocCandidate {
-  const AllocCandidate({required this.teamId, required this.teamName, this.lead, this.assistants = const [], this.tier = 'blocked', this.rank = 0, this.recommended = false, this.reason = '', this.details = const [], this.problems = const [], this.warnings = const [], this.slots = const [], this.extraDay, this.needsApproval = false, this.travelMinutes, this.travelKm, this.preferred = 0});
+  const AllocCandidate({required this.teamId, required this.teamName, this.lead, this.assistants = const [], this.tier = 'blocked', this.rank = 0, this.recommended = false, this.reason = '', this.details = const [], this.problems = const [], this.warnings = const [], this.slots = const [], this.extraDay, this.needsApproval = false, this.travelMinutes, this.travelKm, this.preferred = 0, this.baseKm, this.baseMinutes, this.baseNear = false, this.regionName = '', this.regionMatch = 1});
   final String teamId, teamName, tier, reason;
+  /// Her region and whether the venue is in it: 2 = the same region, 0 = another, 1 = not known.
+  final String regionName;
+  final int regionMatch;
+  /// The drive from her base to a first work of her day (only with the base rule on; the place itself is never sent).
+  final int? baseKm, baseMinutes;
+  final bool baseNear;
   final TeamPerson? lead;
   final List<TeamPerson> assistants;
   final int rank, preferred;
@@ -145,6 +167,7 @@ class AllocCandidate {
   bool get extra => tier == 'extra';
   factory AllocCandidate.fromJson(Map<String, dynamic> j) {
     final t = j['travel'] == null ? null : _m(j['travel']);
+    final b = j['base'] is Map ? _m(j['base']) : null;
     return AllocCandidate(
       teamId: _s(j['teamId']),
       teamName: _s(j['teamName']),
@@ -163,6 +186,11 @@ class AllocCandidate {
       travelMinutes: t == null ? null : _in(t['minutes']),
       travelKm: t == null ? null : _in(t['km']),
       preferred: _i(j['preferred']),
+      baseKm: b == null || b['known'] != true ? null : _in(b['km']),
+      baseMinutes: b == null || b['known'] != true ? null : _in(b['minutes']),
+      baseNear: b?['near'] == true,
+      regionName: j['region'] is Map ? _s(_m(j['region'])['name']) : '',
+      regionMatch: j['region'] is Map ? (_in(_m(j['region'])['match']) ?? 1) : 1,
     );
   }
 }
@@ -179,8 +207,13 @@ class AllocUnitDay {
 
 /// A package of a booking (or the whole booking when it has none) and the teams ranked for it.
 class AllocUnit {
-  const AllocUnit({required this.unitKey, this.label = '', this.days = const [], this.currentLead = '', this.currentTeamId, this.slotKey = '', this.approval = 'not_needed', this.candidates = const []});
+  const AllocUnit({required this.unitKey, this.label = '', this.days = const [], this.currentLead = '', this.currentTeamId, this.slotKey = '', this.approval = 'not_needed', this.candidates = const [], this.fingerprint = '', this.autoOk = false, this.autoTeamId, this.autoReason = ''});
   final String unitKey, label, currentLead, slotKey, approval;
+  /// The Artist step (a booking not saved yet): the package's identity ("Bridal|2026-12-12|09:00") and the ERP's own pick — a clean
+  /// match ([autoOk], preselected) or why there is none ([autoReason]).
+  final String fingerprint, autoReason;
+  final bool autoOk;
+  final String? autoTeamId;
   final String? currentTeamId;
   final List<AllocUnitDay> days;
   final List<AllocCandidate> candidates;
@@ -188,6 +221,7 @@ class AllocUnit {
   factory AllocUnit.fromJson(Map<String, dynamic> j) {
     final cur = j['current'] == null ? null : _m(j['current']);
     final alloc = j['allocation'] == null ? null : _m(j['allocation']);
+    final auto = j['auto'] is Map ? _m(j['auto']) : null;
     return AllocUnit(
       unitKey: _s(j['unitKey']),
       label: _s(j['label']),
@@ -197,14 +231,20 @@ class AllocUnit {
       slotKey: alloc == null ? '' : _s(alloc['slotKey']),
       approval: alloc == null ? 'not_needed' : _s(alloc['approval']),
       candidates: _l(j['candidates']).map(AllocCandidate.fromJson).toList(),
+      fingerprint: _s(j['fingerprint']),
+      autoOk: auto?['ok'] == true,
+      autoTeamId: auto == null || auto['teamId'] == null ? null : _s(auto['teamId']),
+      autoReason: auto == null ? '' : _s(auto['reason']),
     );
   }
 }
 
 class BookingAllocation {
-  const BookingAllocation({required this.bookingId, this.mode = 'off', this.eligible = false, this.canConfirm = false, this.canApproveExtra = false, this.bookingNumber = '', this.customerName = '', this.updatedAt, this.units = const [], this.message = ''});
+  const BookingAllocation({required this.bookingId, this.mode = 'off', this.eligible = false, this.canConfirm = false, this.canApproveExtra = false, this.canForce = true, this.bookingNumber = '', this.customerName = '', this.updatedAt, this.units = const [], this.message = ''});
   final String bookingId, mode, bookingNumber, customerName, message;
   final bool eligible, canConfirm, canApproveExtra;
+  /// May answer "assign anyway" to a clash (CRM / the Artist Head / managers — not a salesperson choosing again at booking time).
+  final bool canForce;
   final String? updatedAt; // sent back on confirm as it came (a precondition)
   final List<AllocUnit> units;
   factory BookingAllocation.fromJson(Map<String, dynamic> j) => BookingAllocation(
@@ -213,6 +253,7 @@ class BookingAllocation {
         eligible: j['eligible'] == true,
         canConfirm: j['canConfirm'] == true,
         canApproveExtra: j['canApproveExtra'] == true,
+        canForce: j['canForce'] != false,
         bookingNumber: _s(j['bookingNumber']),
         customerName: _s(j['customerName']),
         updatedAt: j['updatedAt'] == null ? null : _s(j['updatedAt']),
@@ -524,7 +565,7 @@ class FullDay {
 class FullDayUnit {
   const FullDayUnit({required this.unitKey, this.label = '', this.start = '', this.end = '', this.place = '', this.fit, this.options = const []});
   final String unitKey, label, start, end, place;
-  final ({String teamName, String lead, List<String> assistants, String reason, bool needsOk})? fit;
+  final ({String teamId, String teamName, String lead, List<String> assistants, String reason, bool needsOk})? fit;
   final List<({String teamName, String lead, List<({String from, String to, String reason})> windows})> options;
 
   factory FullDayUnit.fromJson(Map<String, dynamic> j) {
@@ -538,6 +579,7 @@ class FullDayUnit {
       fit: f == null
           ? null
           : (
+              teamId: _s(f['teamId']),
               teamName: _s(f['teamName']),
               lead: _s(f['lead']),
               assistants: [for (final a in (f['assistants'] as List? ?? const [])) a.toString()],
@@ -581,6 +623,116 @@ class PreviewUnit {
       teamName: top == null ? '' : _s(top['teamName']),
       lead: top == null ? '' : _s(top['lead']),
       assistants: top == null ? const [] : [for (final a in (top['assistants'] as List? ?? const [])) a.toString()],
+    );
+  }
+}
+
+/// Add Booking's "Artist" step (POST /api/allocation/draft-candidates): every team ranked for each package of the booking being made —
+/// not saved yet — with the ERP's clean pick preselected. [on] false → the form saves straight away, as before.
+class DraftCandidates {
+  const DraftCandidates({this.on = false, this.auto = false, this.canPick = false, this.canForce = false, this.canApproveExtra = false, this.message = '', this.units = const [], this.day});
+  final bool on, auto, canPick, canForce, canApproveExtra;
+  final String message;
+  final List<AllocUnit> units;
+  /// The date at HR's day limit (where a 4th work could still go) — null when not full / not checked.
+  final FullDay? day;
+
+  factory DraftCandidates.fromJson(Map<String, dynamic> j) => DraftCandidates(
+        on: j['on'] == true,
+        auto: j['auto'] == true,
+        canPick: j['canPick'] == true,
+        canForce: j['canForce'] == true,
+        canApproveExtra: j['canApproveExtra'] == true,
+        message: _s(j['message']),
+        units: _l(j['units']).map(AllocUnit.fromJson).toList(),
+        day: j['day'] is Map ? FullDay.fromJson(_m(j['day'])) : null,
+      );
+}
+
+/// What the Artist step's choice came to when the booking was saved (the create response's `artistPick`).
+class ArtistPickResult {
+  const ArtistPickResult({this.units = const [], this.repick = false});
+  /// status: assigned | waiting_approval (an EXTRA, the Artist Head OKs it) | failed (taken meanwhile — choose again) | left (CRM decides)
+  final List<({String unitKey, String label, String status, String teamName, String reason, String code})> units;
+  /// The maker should choose again now (a team was taken while the form was open).
+  final bool repick;
+
+  List<String> get assignedTeams => <String>{for (final u in units) if (u.status == 'assigned' && u.teamName.isNotEmpty) u.teamName}.toList();
+  bool get anyFailed => units.any((u) => u.status == 'failed');
+  bool get anyLeft => units.any((u) => u.status == 'left');
+  bool get anyWaitingApproval => units.any((u) => u.status == 'waiting_approval');
+
+  static ArtistPickResult? fromJson(Map<String, dynamic>? j) => j == null
+      ? null
+      : ArtistPickResult(
+          repick: j['repick'] == true,
+          units: [
+            for (final u in _l(j['units'])) (unitKey: _s(u['unitKey']), label: _s(u['label']), status: _s(u['status']), teamName: _s(u['teamName']), reason: _s(u['reason']), code: _s(u['code'])),
+          ],
+        );
+}
+
+/// ONE DAY'S ARTISTS for the person making a booking (GET /api/allocation/day-view): every team's slots that day and where each booked
+/// work is — its time, place and package, never the client; the teams of the venue's region first.
+class DayView {
+  const DayView({required this.day, this.on = false, this.regionName = '', this.planned = 0, this.booked = 0, this.free = 0, this.teams = const []});
+  final String day, regionName;
+  final bool on;
+  final int planned, booked, free;
+  final List<DayViewTeam> teams;
+  factory DayView.fromJson(Map<String, dynamic> j) {
+    final sum = _m(j['summary']);
+    return DayView(
+      day: _s(j['day']),
+      on: j['on'] == true,
+      regionName: j['region'] is Map ? _s(_m(j['region'])['name']) : '',
+      planned: _i(sum['planned']),
+      booked: _i(sum['booked']),
+      free: _i(sum['free']),
+      teams: _l(j['teams']).map(DayViewTeam.fromJson).toList(),
+    );
+  }
+}
+
+class DayViewTeam {
+  const DayViewTeam({required this.id, required this.name, this.regionName = '', this.sameRegion = false, this.lead = '', this.assistants = const [], this.status = 'free', this.used = 0, this.of = 0, this.freeFromText = '', this.slots = const []});
+  final String id, name, regionName, lead, status, freeFromText;
+  final bool sameRegion;
+  final List<String> assistants;
+  final int used, of;
+  final List<DayViewSlot> slots;
+  factory DayViewTeam.fromJson(Map<String, dynamic> j) => DayViewTeam(
+        id: _s(j['id']),
+        name: _s(j['name']),
+        regionName: _s(j['regionName']),
+        sameRegion: j['sameRegion'] == true,
+        lead: _s(_m(j['lead'])['name']),
+        assistants: [for (final a in _l(j['assistants'])) _s(a['name'])],
+        status: _s(j['status']).isEmpty ? 'free' : _s(j['status']),
+        used: _i(j['used']),
+        of: _i(j['of']),
+        freeFromText: _s(j['freeFromText']),
+        slots: _l(j['slots']).map(DayViewSlot.fromJson).toList(),
+      );
+}
+
+class DayViewSlot {
+  const DayViewSlot({required this.key, this.half = 'morning', this.over = false, this.extra = false, this.approval = '', this.start = '', this.end = '', this.place = '', this.package = '', this.booked = false});
+  final String key, half, approval, start, end, place, package;
+  final bool over, extra, booked;
+  factory DayViewSlot.fromJson(Map<String, dynamic> j) {
+    final job = j['job'] is Map ? _m(j['job']) : null;
+    return DayViewSlot(
+      key: _s(j['key']),
+      half: _s(j['half']).isEmpty ? 'morning' : _s(j['half']),
+      over: j['over'] == true,
+      extra: j['extra'] == true,
+      approval: _s(j['approval']),
+      booked: job != null,
+      start: job == null ? '' : _s(job['start']),
+      end: job == null ? '' : _s(job['end']),
+      place: job == null ? '' : _s(job['place']),
+      package: job == null ? '' : _s(job['package']),
     );
   }
 }

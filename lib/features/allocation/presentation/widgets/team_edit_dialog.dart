@@ -7,6 +7,7 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/allocation/data/allocation_models.dart';
 import 'package:nizan_crm/features/allocation/services/allocation_service.dart';
 import 'package:nizan_crm/services/district_service.dart';
+import 'package:nizan_crm/services/region_service.dart';
 
 /// Add or edit an artist team: the main artist, her assistants, where she prefers to work (districts — a whole region at once — and
 /// pincode areas), her slots a day and whether she may take an EXTRA slot. → true when saved.
@@ -31,9 +32,14 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
   late final Set<String> _districts = {...?widget.team?.preferredDistricts.map((d) => d.id)};
   late final TextEditingController _pins = TextEditingController(text: widget.team?.preferredPincodes.join(', ') ?? '');
   late final TextEditingController _notes = TextEditingController(text: widget.team?.notes ?? '');
+  // her base (home or studio): the first work of her day goes to the nearest free team when the base rule is on
+  late final TextEditingController _basePin = TextEditingController(text: widget.team?.basePincode ?? '');
+  late final TextEditingController _baseMap = TextEditingController(text: widget.team?.baseMapUrl ?? '');
   late int _morning = widget.team?.morningSlots ?? 2;
   late int _evening = widget.team?.eveningSlots ?? 1;
   late bool _extra = widget.team?.extraAllowed ?? true;
+  // the region the team works in ('' = her region in HR) — automatic allocation keeps her new works inside it
+  late String _region = widget.team?.regionSetId ?? '';
   bool _saving = false;
   String? _error;
 
@@ -41,6 +47,8 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
   void dispose() {
     _pins.dispose();
     _notes.dispose();
+    _basePin.dispose();
+    _baseMap.dispose();
     super.dispose();
   }
 
@@ -54,6 +62,14 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
       setState(() => _error = 'A pincode is 6 digits, like 673001.');
       return;
     }
+    final basePin = _basePin.text.replaceAll(RegExp(r'\D'), '');
+    final baseMap = _baseMap.text.trim();
+    if (basePin.isNotEmpty && !RegExp(r'^[1-9]\d{5}$').hasMatch(basePin)) {
+      setState(() => _error = 'Her base pincode is 6 digits, like 673001.');
+      return;
+    }
+    // the base is placed again only when it changed (a new pincode may need one map lookup)
+    final baseChanged = basePin != (widget.team?.basePincode ?? '') || baseMap != (widget.team?.baseMapUrl ?? '');
     setState(() {
       _saving = true;
       _error = null;
@@ -65,7 +81,9 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
       'preferredPincodes': pins,
       'slots': {'morning': _morning, 'evening': _evening},
       'extraAllowed': _extra,
+      'regionId': _region,
       'notes': _notes.text.trim(),
+      if (baseChanged) 'base': {'pincode': basePin, 'mapUrl': baseMap},
     };
     try {
       final svc = ref.read(allocationServiceProvider);
@@ -141,6 +159,27 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
                   if (helpers.isEmpty) Text('No one else is free to add.', style: TextStyle(color: crm.textSecondary)),
                 ]),
                 const SizedBox(height: 16),
+                Text('Region she works in — automatic allocation gives her new works only in this region', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: crm.textSecondary)),
+                const SizedBox(height: 6),
+                ref.watch(regionsProvider).when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => Text(friendlyErrorMessage(e)),
+                  data: (regions) {
+                    final fromHr = widget.team != null && widget.team!.regionSource == 'artist' && widget.team!.regionName.isNotEmpty ? ' (${widget.team!.regionName})' : '';
+                    return DropdownButtonFormField<String>(
+                      key: const Key('team_region'),
+                      initialValue: _region.isEmpty || regions.any((r) => r.id == _region) ? _region : '',
+                      isExpanded: true,
+                      decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                      items: [
+                        DropdownMenuItem(value: '', child: Text('From her HR record$fromHr', overflow: TextOverflow.ellipsis)),
+                        for (final r in regions) DropdownMenuItem(value: r.id, child: Text(r.stateName.isEmpty ? r.name : '${r.name} · ${r.stateName}', overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (v) => setState(() => _region = v ?? ''),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
                 Text('Preferred places — a new route there goes to her first', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: crm.textSecondary)),
                 const SizedBox(height: 6),
                 districts.when(
@@ -150,6 +189,25 @@ class _TeamEditFormState extends ConsumerState<_TeamEditForm> {
                 ),
                 const SizedBox(height: 8),
                 TextField(key: const Key('team_pins'), controller: _pins, decoration: const InputDecoration(labelText: 'Pincode areas (optional, comma-separated)', hintText: '673001, 673014', border: OutlineInputBorder(), isDense: true)),
+                const SizedBox(height: 16),
+                Text('Her base — where she starts her day (home or studio)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: crm.textSecondary)),
+                const SizedBox(height: 2),
+                Text('With the nearest-base rule on, the first work of a day goes to the nearest free team. Sales see only the distance.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                const SizedBox(height: 6),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 150, child: TextField(key: const Key('team_base_pin'), controller: _basePin, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Pincode', hintText: '673631', border: OutlineInputBorder(), isDense: true, counterText: ''))),
+                  const SizedBox(width: 10),
+                  Expanded(child: TextField(key: const Key('team_base_map'), controller: _baseMap, decoration: const InputDecoration(labelText: 'Map link (optional — the exact spot)', hintText: 'Google Maps link or 11.18, 75.84', border: OutlineInputBorder(), isDense: true))),
+                ]),
+                if (widget.team != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      widget.team!.basePlaced ? 'Placed at: ${widget.team!.baseLabel}' : 'Not set yet — she is ranked after the teams with a base.',
+                      key: const Key('team_base_status'),
+                      style: TextStyle(fontSize: 12, color: widget.team!.basePlaced ? crm.success : crm.warning),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Text('Her slots a day', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: crm.textSecondary)),
                 Wrap(spacing: 16, children: [

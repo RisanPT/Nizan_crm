@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/widgets/range_calendar.dart';
 
 const _monthsShort = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -201,6 +202,7 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final sel = widget.initial;
+    final now = DateTime.now();
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       backgroundColor: crm.surface,
@@ -241,7 +243,9 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                 for (var mo = 1; mo <= 12; mo++)
                   Builder(builder: (_) {
                     final selected = sel != null && sel.year == _year && sel.month == mo;
+                    final current = now.year == _year && now.month == mo;
                     return InkWell(
+                      key: Key('monthPick_$mo'),
                       onTap: () => Navigator.pop(context, DateTime(_year, mo, 1)),
                       borderRadius: BorderRadius.circular(9),
                       child: Container(
@@ -249,10 +253,13 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                         decoration: BoxDecoration(
                           color: selected ? crm.primary : Colors.transparent,
                           borderRadius: BorderRadius.circular(9),
-                          border: Border.all(color: selected ? crm.primary : crm.border.faded(0.5)),
+                          border: Border.all(
+                            color: selected || current ? crm.primary : crm.border.faded(0.5),
+                            width: current && !selected ? 1.5 : 1,
+                          ),
                         ),
                         child: Text(_monthsShort[mo - 1],
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: selected ? Colors.white : crm.textPrimary)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: selected ? Colors.white : (current ? crm.primary : crm.textPrimary))),
                       ),
                     );
                   }),
@@ -265,37 +272,23 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
   }
 }
 
-/// The standard day-precision range calendar, themed in the app's colours so it
-/// stops looking like a stock Material dialog. Use for report/filter ranges that
-/// genuinely need day precision (P&L, sales reports, client filters).
+/// The app's day-precision range calendar (lib/core/widgets/range_calendar.dart): a centred dialog with quick ranges
+/// and two months on a wide window, one month on a phone — not Flutter's stock picker, which fills a desktop window.
+/// Use for report/filter ranges that genuinely need day precision (P&L, sales reports, client filters).
 Future<DateTimeRange?> showBrandedDateRangePicker(
   BuildContext context, {
   DateTimeRange? initialDateRange,
   DateTime? firstDate,
   DateTime? lastDate,
   String? helpText,
+  DateTime? now,
 }) {
-  final crm = context.crmColors;
-  return showDateRangePicker(
-    context: context,
+  return showRangeCalendar(
+    context,
+    initial: initialDateRange,
     firstDate: firstDate ?? DateTime(2020),
     lastDate: lastDate ?? DateTime(2035, 12, 31),
-    initialDateRange: initialDateRange,
-    helpText: helpText,
-    builder: (ctx, child) {
-      final base = Theme.of(ctx);
-      return Theme(
-        data: base.copyWith(
-          colorScheme: base.colorScheme.copyWith(
-            primary: crm.primary,
-            onPrimary: Colors.white,
-            surface: crm.surface,
-            onSurface: crm.textPrimary,
-            secondary: crm.accent,
-          ),
-        ),
-        child: child!,
-      );
-    },
+    title: helpText,
+    now: now,
   );
 }

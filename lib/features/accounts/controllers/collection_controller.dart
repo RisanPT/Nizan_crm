@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/features/accounts/data/artist_collection.dart';
+import 'package:nizan_crm/features/accounts/data/collection_check.dart';
 import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 import 'package:nizan_crm/features/accounts/services/collection_service.dart';
@@ -26,4 +27,9 @@ final artistCollectionsProvider =
 final financeCollectionsPageProvider =
     FutureProvider.autoDispose.family<FinancePage<ArtistCollection>, FinanceQuery>((ref, query) {
   return ref.watch(collectionServiceProvider).getCollectionPage(query);
+});
+
+/// ACCOUNTS: Artist Finance → Month check for one period (IST days).
+final collectionMonthCheckProvider = FutureProvider.autoDispose.family<CollectionCheck, CheckQuery>((ref, q) {
+  return ref.watch(collectionServiceProvider).getMonthCheck(q);
 });

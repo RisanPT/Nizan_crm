@@ -212,7 +212,7 @@ void main() {
     testWidgets('the wizard opens from it', (tester) async {
       await _pump(tester);
       await _pick(tester, 'gantt_add', 'Plan a function (wizard)…');
-      expect(find.text('Functional Plan & Gratt Auto-Scheduler'), findsOneWidget);
+      expect(find.text('Functional Plan & Gantt Auto-Scheduler'), findsOneWidget);
       // it knows the plan is already there
       expect(_k('wizard_existing_note'), findsOneWidget);
     });
@@ -476,7 +476,7 @@ void main() {
     testWidgets('Plan IT function… opens the wizard planning for IT', (tester) async {
       await _pump(tester, tasks: tasks, mode: GanttSwimlaneMode.byDepartment, project: cross);
       await _pick(tester, 'gantt_lane_add_dept-IT', 'Plan IT function…');
-      expect(find.text('Functional Plan & Gratt Auto-Scheduler'), findsOneWidget);
+      expect(find.text('Functional Plan & Gantt Auto-Scheduler'), findsOneWidget);
       final dept = tester.widget<DropdownButtonFormField<String>>(find.byType(DropdownButtonFormField<String>).first);
       expect(dept.initialValue, 'IT');
     });

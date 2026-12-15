@@ -351,7 +351,7 @@ void main() {
           await _type(t, '673999');
           expect(
             _shown(t, 'pincodeSuggestion'),
-            'Looks like Kozhikode · Calicut · Kerala (from the map — not in our pincode list yet)',
+            'Looks like Kozhikode · Calicut · Kerala (from the map: Elathur — not in our pincode list yet)',
           );
           expect(find.byKey(const Key('pincodeResult')), findsNothing);
         },

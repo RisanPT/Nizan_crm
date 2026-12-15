@@ -10,6 +10,7 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/allocation/data/allocation_models.dart';
 import 'package:nizan_crm/features/allocation/presentation/widgets/allocation_sheet.dart';
 import 'package:nizan_crm/features/allocation/services/allocation_service.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_widgets.dart';
 
 /// THE ALLOCATION BOARD — one day: four cards (slots booked, extras, new works to allocate, extras waiting) with the week's line; each
 /// in-house team's slots (2 morning + 1 evening, and any EXTRA), every taken slot naming its client, time and place; the new works with
@@ -173,6 +174,7 @@ class _AllocationBoardScreenState extends ConsumerState<AllocationBoardScreen> {
             return ListView(padding: EdgeInsets.fromLTRB(pad, 14, pad, 24), children: [
               _header(crm, b, true),
               const SizedBox(height: 14),
+              const CoverBanner(bottom: 14),
               _kpis(crm, b, true),
               const SizedBox(height: 14),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -188,6 +190,7 @@ class _AllocationBoardScreenState extends ConsumerState<AllocationBoardScreen> {
           return ListView(padding: EdgeInsets.fromLTRB(pad, 12, pad, 24), children: [
             _header(crm, b, false),
             const SizedBox(height: 12),
+            const CoverBanner(),
             _kpis(crm, b, false),
             const SizedBox(height: 12),
             _tabs(crm, b),

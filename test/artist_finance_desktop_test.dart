@@ -499,8 +499,8 @@ void main() {
     for (final width in [1400.0, 700.0]) {
       testWidgets('two entries that look exactly alike (same day, kind, amount) are two rows, not a crash — at $width px', (t) async {
         // e.g. two ₹100 tolls logged by the same artist on the same day
-        final twin = (String id) => _expJson(id, category: 'travel', amount: 100, booking: false, artist: 'Anjali TK');
-        final twinColl = (String id) => _collJson(id, amount: 500);
+        Map<String, dynamic> twin(String id) => _expJson(id, category: 'travel', amount: 100, booking: false, artist: 'Anjali TK');
+        Map<String, dynamic> twinColl(String id) => _collJson(id, amount: 500);
         await _show(
           t,
           overview(
@@ -522,7 +522,7 @@ void main() {
     }
 
     testWidgets('identical Expenses and Collections rows (different ids) are separate rows too', (t) async {
-      final e = (String id) => _expJson(id, category: 'travel', amount: 100, booking: false);
+      Map<String, dynamic> e(String id) => _expJson(id, category: 'travel', amount: 100, booking: false);
       await _show(t, _expView(_expPage([e('a'), e('b')])));
       expect(t.takeException(), isNull);
       expect(find.byKey(const Key('afExpenseRow_a')), findsOneWidget);

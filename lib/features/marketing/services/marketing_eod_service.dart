@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
+import '../data/daily_report_models.dart';
 import '../data/marketing_eod_models.dart';
 
 class MarketingEodService {
@@ -344,6 +345,72 @@ class MarketingEodService {
       throw AppException(e, action: 'save weekly page stat');
     }
   }
+
+  // ── Daily EOD (the Social Media / Production template) ────────────────────
+
+  Future<DailyReportPayload> getDailyReport({required String date, String? memberId}) async {
+    try {
+      final res = await _dio.get('/marketing/eod/daily-report', queryParameters: {'date': date, 'memberId': ?memberId});
+      return DailyReportPayload.fromJson((res.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: 'load the daily EOD');
+    }
+  }
+
+  /// [action] save (a draft — a submitted report stays submitted) or submit.
+  Future<DailyReportSaveResult> saveDailyReport(Map<String, dynamic> body) async {
+    try {
+      final res = await _dio.put('/marketing/eod/daily-report', data: body);
+      return DailyReportSaveResult.fromJson((res.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: body['action'] == 'submit' ? 'submit the daily EOD' : 'save the daily EOD');
+    }
+  }
+
+  Future<void> deleteDailyReport({required String date, String? memberId, String? reason}) async {
+    try {
+      await _dio.delete('/marketing/eod/daily-report', queryParameters: {'date': date, 'memberId': ?memberId, 'reason': ?reason});
+    } catch (e) {
+      throw AppException(e, action: 'delete the daily EOD');
+    }
+  }
+
+  Future<TeamDailyReports> getTeamDailyReports(String date) async {
+    try {
+      final res = await _dio.get('/marketing/eod/daily-reports', queryParameters: {'date': date});
+      return TeamDailyReports.fromJson((res.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: "load the team's daily EODs");
+    }
+  }
+
+  Future<ReportSetup> getReportSetup() async {
+    try {
+      final res = await _dio.get('/marketing/eod/report-setup');
+      return ReportSetup.fromJson((res.data as Map).cast<String, dynamic>());
+    } catch (e) {
+      throw AppException(e, action: 'load the daily EOD setup');
+    }
+  }
+
+  /// {roleId, pages|null} · {memberId, pages?|null, brands?|null} · {dailyReportFrom: 'YYYY-MM-DD'|null}
+  Future<void> saveReportSetup(Map<String, dynamic> body) async {
+    try {
+      await _dio.post('/marketing/eod/report-setup', data: body);
+    } catch (e) {
+      throw AppException(e, action: 'save the daily EOD setup');
+    }
+  }
+
+  Future<List<CompetitorWatch>> getCompetitorWatches({String? competitorId, int limit = 60}) async {
+    try {
+      final res = await _dio.get('/marketing/eod/competitor-watches', queryParameters: {'competitorId': ?competitorId, 'limit': limit});
+      final list = ((res.data as Map)['watches'] as List? ?? []);
+      return [for (final w in list) CompetitorWatch.fromJson((w as Map).cast<String, dynamic>())];
+    } catch (e) {
+      throw AppException(e, action: 'load the competitor watches');
+    }
+  }
 }
 
 // ── Riverpod Providers ──────────────────────────────────────────────────────
@@ -388,3 +455,25 @@ final marketingMissedEodsProvider =
   final service = ref.watch(marketingEodServiceProvider);
   return service.getMissedEods(month: month);
 });
+
+typedef DailyReportQuery = ({String date, String? memberId});
+
+/// One member's Daily EOD for a day (memberId null = mine).
+final dailyReportProvider = FutureProvider.autoDispose.family<DailyReportPayload, DailyReportQuery>((ref, q) async {
+  return ref.watch(marketingEodServiceProvider).getDailyReport(date: q.date, memberId: q.memberId);
+}, retry: (_, _) => null);
+
+/// The team's Daily EODs for a day (team viewers).
+final dailyReportsTeamProvider = FutureProvider.autoDispose.family<TeamDailyReports, String>((ref, date) async {
+  return ref.watch(marketingEodServiceProvider).getTeamDailyReports(date);
+}, retry: (_, _) => null);
+
+/// Setup: which pages each role / member files.
+final dailyReportSetupProvider = FutureProvider.autoDispose<ReportSetup>((ref) async {
+  return ref.watch(marketingEodServiceProvider).getReportSetup();
+}, retry: (_, _) => null);
+
+/// A competitor's daily watches (null = every competitor).
+final competitorWatchesProvider = FutureProvider.autoDispose.family<List<CompetitorWatch>, String?>((ref, competitorId) async {
+  return ref.watch(marketingEodServiceProvider).getCompetitorWatches(competitorId: competitorId);
+}, retry: (_, _) => null);

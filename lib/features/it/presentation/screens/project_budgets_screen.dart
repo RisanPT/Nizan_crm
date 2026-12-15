@@ -6,12 +6,15 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/it/data/project.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/project_cost_widgets.dart';
+import 'package:nizan_crm/features/it/presentation/screens/widgets/shoot_cost_queue.dart';
 import 'package:nizan_crm/features/it/presentation/screens/widgets/task_cost_widgets.dart';
 import 'package:nizan_crm/features/it/services/it_service.dart';
+import 'package:nizan_crm/features/marketing/services/shoot_cost_service.dart';
 
 /// Finance's "Project budgets": the estimated costs waiting for the finance head. Nothing is spent against a project, and
 /// the project cannot start, until its cost is approved here (as asked, or a different amount) — or sent back with what to
 /// change. A change to an approved cost shows up here too, with the reason, while the earlier amount stays the limit.
+/// Below the projects: the marketing team's shoot costs ([ShootCostQueue]), decided the same way.
 /// The server decides who may open it (Finance) and who may decide (the finance head).
 class ProjectBudgetsScreen extends ConsumerWidget {
   const ProjectBudgetsScreen({super.key});
@@ -25,7 +28,10 @@ class ProjectBudgetsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: crm.background,
       body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(pendingProjectCostsProvider),
+        onRefresh: () async {
+          ref.invalidate(pendingProjectCostsProvider);
+          ref.invalidate(pendingShootCostsProvider);
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
@@ -67,6 +73,9 @@ class ProjectBudgetsScreen extends ConsumerWidget {
                       for (final r in rows) ...[_card(context, ref, crm, r), const SizedBox(height: 12)],
                     ]),
             ),
+            // the marketing team's shoot costs (vendors + other costs) wait here too
+            const SizedBox(height: 22),
+            const ShootCostQueue(),
           ],
         ),
       ),

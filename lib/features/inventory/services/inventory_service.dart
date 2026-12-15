@@ -163,6 +163,7 @@ class InventoryService {
     double gstRate = 0,
     double gstAmount = 0,
     bool interState = false,
+    bool isEmergency = false,
   }) async {
     try {
       final res = await _dio.post(
@@ -182,6 +183,7 @@ class InventoryService {
           'gstRate': gstRate,
           'gstAmount': gstAmount,
           'interState': interState,
+          'isEmergency': isEmergency,
         },
       );
       return Purchase.fromJson(res.data as Map<String, dynamic>);
@@ -232,6 +234,7 @@ class InventoryService {
     bool? interState,
     String? vendorId,
     String? supplier,
+    bool? isEmergency,
   }) async {
     try {
       final res = await _dio.put(
@@ -250,6 +253,7 @@ class InventoryService {
           'interState': ?interState,
           'vendorId': ?vendorId,
           'supplier': ?supplier,
+          'isEmergency': ?isEmergency,
         },
       );
       return Purchase.fromJson(res.data as Map<String, dynamic>);
@@ -436,17 +440,27 @@ class InventoryService {
     }
   }
 
-  /// Assignment history, newest first (optionally for one kit / product).
+  /// Assignment history, newest first (optionally filtered by kit, product, type, and date range).
   Future<List<KitMovement>> getKitMovements({
     String? kitId,
     String? productId,
+    String? type,
+    DateTime? from,
+    DateTime? to,
+    int? limit,
   }) async {
+    String fmtDay(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     try {
       final res = await _dio.get(
         '/inventory/kits/movements',
         queryParameters: {
           if (kitId != null && kitId.isNotEmpty) 'kitId': kitId,
           if (productId != null && productId.isNotEmpty) 'productId': productId,
+          if (type != null && type.isNotEmpty) 'type': type,
+          if (from != null) 'from': fmtDay(from),
+          if (to != null) 'to': fmtDay(to),
+          'limit': ?limit,
         },
       );
       return (res.data as List)

@@ -18,6 +18,9 @@ import 'package:nizan_crm/core/widgets/report_range_dialog.dart';
 import 'package:nizan_crm/features/sales/controllers/lead_controller.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
 import 'package:nizan_crm/features/sales/presentation/widgets/lead_cluster_popup.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/lead_advanced_filters.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/lead_demand_view.dart';
+import 'package:nizan_crm/features/sales/utils/lead_excel_export.dart';
 import 'package:nizan_crm/features/sales/utils/lead_conversion.dart';
 import 'package:nizan_crm/features/sales/utils/lead_pincode.dart';
 import 'package:nizan_crm/core/models/district.dart';
@@ -32,6 +35,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/features/booking_intel/presentation/widgets/level_style.dart' show DateLevelChip, leadDayQuery;
 
 // ─────────────────────────────────────────────────────────
 //  Smart-paste parser
@@ -180,57 +184,37 @@ const List<String> kEventTypes = [
   'Other',
 ];
 
-/// Canonical lead source options. Default is WhatsApp (Organic).
-const String kDefaultLeadSource = 'WhatsApp (Organic)';
+/// The four lead sources (the user, 2026-12-08) — the only ones a lead can be given. Default is WhatsApp.
+/// Older leads keep the source they were saved with; it shows here (and in every report) as one of the four — the same rule as the
+/// backend's utils/marketingLeadStages.js normalizeLeadSource.
+const String kDefaultLeadSource = 'WhatsApp';
 
 const List<String> kLeadSources = [
-  'WhatsApp (Organic)',
-  'IG Leads — Main Page',
-  'IG Leads — Kerala Page',
-  'Paid Ads Leads',
-  'Trial Campaign Leads',
-  'YouTube',
-  'Reference',
-  'Walk-in',
-  'Website',
-  'Other',
+  'Instagram',
+  'WhatsApp',
+  'Profile Awareness',
+  'Meta Ad',
 ];
 
 const List<String> kLeadSourceFilters = ['All', ...kLeadSources];
 
-/// Coerce raw or legacy lead source to a known valid source, or 'Other'.
+/// Any source text (one of the four, an older spelling, or what a paste found) → one of the four:
+/// both Instagram pages → Instagram · paid ads, trial campaigns, Meta / Facebook → Meta Ad · WhatsApp (and nothing) → WhatsApp ·
+/// YouTube, reference, walk-in, the website form and anything else → Profile Awareness.
 String coerceLeadSource(String? s) {
   if (s == null || s.trim().isEmpty) return kDefaultLeadSource;
   final trimmed = s.trim();
   if (kLeadSources.contains(trimmed)) return trimmed;
   final lower = trimmed.toLowerCase();
-  if (lower.contains('whatsapp') || lower == 'wa') {
-    return 'WhatsApp (Organic)';
-  }
-  if (lower.contains('kerala')) {
-    return 'IG Leads — Kerala Page';
-  }
-  if (lower.contains('trial')) {
-    return 'Trial Campaign Leads';
-  }
-  // Whole word "ad"/"ads" — a bare contains('ad') also matched "leads"
-  // (e.g. a legacy "Instagram Leads" source became Paid Ads).
-  if (lower.contains('paid') || RegExp(r'\bads?\b').hasMatch(lower)) {
-    return 'Paid Ads Leads';
-  }
-  if (lower.contains('main') || lower == 'instagram' || lower == 'ig') {
-    return 'IG Leads — Main Page';
-  }
-  if (lower.contains('youtube')) return 'YouTube';
-  if (lower.contains('reference') || lower.contains('referral')) return 'Reference';
-  if (lower.contains('walk')) return 'Walk-in';
-  if (RegExp(r'\bweb ?(site|form)\b').hasMatch(lower)) return 'Website';
-  return 'Other';
-}
-
-bool _isKnownSource(String? s) {
-  if (s == null) return false;
-  return kLeadSources.contains(s);
+  if (lower.contains('whatsapp') || lower == 'wa') return 'WhatsApp';
+  if (lower.contains('awareness')) return 'Profile Awareness';
+  final instagram = RegExp(r'\b(ig|instagram)\b').hasMatch(lower) || lower.contains('ig leads');
+  // Whole word "ad"/"ads" — a bare contains('ad') also matched "leads" (a legacy "Instagram Leads" became Paid Ads).
+  final ad = lower.contains('paid') || RegExp(r'\bads?\b').hasMatch(lower);
+  if (instagram && ad) return 'Meta Ad';
+  if (instagram) return 'Instagram';
+  if (ad || lower.contains('trial') || lower.contains('meta') || lower.contains('facebook')) return 'Meta Ad';
+  return 'Profile Awareness';
 }
 
 /// Map a possibly-legacy status onto a selectable one so a status dropdown
@@ -374,6 +358,8 @@ class SalesLeadsScreen extends HookConsumerWidget {
     final selectedSource = useState('All');
     final selectedSalesperson = useState('All');
     final selectedMonth = useState('All');
+    // event dates, priority, event type, place, campaign, budget, booked, follow-up (the Advanced filters dialog)
+    final advanced = useState(const AdvancedLeadFilter());
 
     final monthOptions = useMemoized(() {
       final options = <Map<String, String>>[{'label': 'All Months', 'value': 'All'}];
@@ -447,6 +433,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
       source: selectedSource.value,
       salesperson: selectedSalesperson.value,
       month: selectedMonth.value,
+      advanced: advanced.value,
     );
 
     final asyncPaginatedLeads = ref.watch(paginatedLeadsProvider(filter));
@@ -463,6 +450,63 @@ class SalesLeadsScreen extends HookConsumerWidget {
         showLeadClusterPopup(context, ref, clusters);
       });
     }
+
+    /// Every filter on, in words — said on a downloaded file so it shows which leads it holds.
+    List<String> filtersInWords(AdvancedLeadFilter adv) {
+      final staff = selectedSalesperson.value;
+      final staffName = staff == 'All' || staff == 'Unassigned'
+          ? staff
+          : (asyncUsers.value?.where((u) => u.id == staff).map((u) => u.name).firstOrNull ?? 'one salesperson');
+      final month = monthOptions.where((o) => o['value'] == selectedMonth.value).map((o) => o['label']).firstOrNull;
+      return [
+        if (selectedStatus.value != 'All') 'Status: ${selectedStatus.value}',
+        if (selectedSource.value != 'All') 'Source: ${selectedSource.value}',
+        if (staff != 'All') 'Staff: $staffName',
+        if (selectedMonth.value != 'All') 'Came in: ${month ?? selectedMonth.value}',
+        if (searchQuery.value.isNotEmpty) 'Search: "${searchQuery.value}"',
+        for (final (_, label) in adv.parts) label,
+      ];
+    }
+
+    /// Download the leads the filters show (all of them, not one page): Excel with every column, or the PDF report.
+    Future<void> downloadLeads(AdvancedLeadFilter adv, String format) => _runWithReportLoader(
+          context: context,
+          crmColors: crm,
+          action: () async {
+            final res = await ref.read(leadServiceProvider).getLeads(LeadFilter(
+                  page: 1,
+                  limit: 10000,
+                  search: searchQuery.value,
+                  status: selectedStatus.value,
+                  source: selectedSource.value,
+                  salesperson: selectedSalesperson.value,
+                  month: selectedMonth.value,
+                  advanced: adv,
+                ));
+            final users = asyncUsers.value ?? const [];
+            final tag = 'filtered-${leadFileTag(DateTime.now())}';
+            if (format == 'pdf') {
+              await downloadLeadsReport(
+                leads: res.items,
+                statusFilter: selectedStatus.value,
+                sourceFilter: selectedSource.value,
+                searchQuery: searchQuery.value,
+                users: users,
+                fileTag: tag,
+                filtersNote: pdfSafe(adv.parts.map((p) => p.$2).join(' · ')),
+              );
+            } else {
+              final campaigns = ref.read(campaignOptionsProvider).value ?? const [];
+              final bytes = leadsXlsx(
+                res.items,
+                userNames: {for (final u in users) u.id: u.name},
+                campaignNames: {for (final c in campaigns) c.id: c.title},
+                filters: filtersInWords(adv),
+              );
+              await ref.read(leadXlsxSaverProvider)('leads-$tag.xlsx', bytes);
+            }
+          },
+        );
 
     void onFilterChange<T>(ValueNotifier<T> notifier, T newValue) {
       if (notifier.value != newValue) {
@@ -544,6 +588,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
                           source: selectedSource.value,
                           salesperson: selectedSalesperson.value,
                           month: 'All',
+                          advanced: advanced.value,
                         )
                       );
 
@@ -863,6 +908,43 @@ class SalesLeadsScreen extends HookConsumerWidget {
                               ],
                             ),
                     ),
+                    12.h,
+                    // Advanced filters + the most demanded event dates; one removable chip per filter on
+                    LeadAdvancedBar(
+                      advanced: advanced.value,
+                      onOpen: () async {
+                        final r = await showLeadAdvancedFilters(context, current: advanced.value, eventTypes: kEventTypes);
+                        if (r == null) return;
+                        onFilterChange<AdvancedLeadFilter>(advanced, r.filters);
+                        if (r.download.isNotEmpty && context.mounted) await downloadLeads(r.filters, r.download);
+                      },
+                      onDemand: () async {
+                        final pick = await showLeadDemand(
+                          context,
+                          listFiltersInWords: filtersInWords(const AdvancedLeadFilter()),
+                          eventTypes: kEventTypes,
+                          base: LeadFilter(
+                            search: searchQuery.value,
+                            status: selectedStatus.value,
+                            source: selectedSource.value,
+                            salesperson: selectedSalesperson.value,
+                            month: selectedMonth.value,
+                            advanced: advanced.value,
+                          ),
+                        );
+                        if (pick == null) return;
+                        // the Advanced filters changed in the popup come back to the list (its own event dates stay, unless a date was picked)
+                        var adv = pick.filters?.withEventDates(advanced.value.eventFrom, advanced.value.eventTo) ?? advanced.value;
+                        if (pick.from != null) adv = adv.withEventDates(pick.from, pick.to);
+                        onFilterChange<AdvancedLeadFilter>(advanced, adv);
+                        if (pick.place.isNotEmpty) {
+                          searchCtrl.text = pick.place;
+                          onFilterChange(searchQuery, pick.place);
+                        }
+                      },
+                      onRemove: (k) => onFilterChange<AdvancedLeadFilter>(advanced, advanced.value.without(k)),
+                      onClear: () => onFilterChange<AdvancedLeadFilter>(advanced, const AdvancedLeadFilter()),
+                    ),
                     20.h,
                     // Lead count badge on mobile
                     if (isMobile) ...[  
@@ -1120,11 +1202,6 @@ class _LeadForm extends HookConsumerWidget {
         ? coerceLeadSource(initialSrc)
         : kDefaultLeadSource;
     final selectedSource   = useState(coercedInitialSrc);
-    final customSourceCtrl = useTextEditingController(
-      text: (coercedInitialSrc == 'Other' && initialSrc != null && !kLeadSources.contains(initialSrc))
-          ? initialSrc
-          : '',
-    );
     // Marketing campaign this lead is attributed to (drives campaign ROI).
     final selectedCampaignId = useState<String?>(initialLead?.campaignId);
     final locationCtrl  = useTextEditingController(text: initialLead?.location ?? pre?.location ?? '');
@@ -1166,12 +1243,6 @@ class _LeadForm extends HookConsumerWidget {
     final isPasting     = useState(false);
     final sampleIndex   = useState(0);
 
-    // Fix source dropdown: if the stored value isn't a known option, use 'Other'
-    if (!_isKnownSource(selectedSource.value) && selectedSource.value != 'Other') {
-      customSourceCtrl.text = selectedSource.value;
-      selectedSource.value = 'Other';
-    }
-
     // ── smart paste ──────────────────────────────────────
     Future<void> smartPaste() async {
       isPasting.value = true;
@@ -1192,9 +1263,7 @@ class _LeadForm extends HookConsumerWidget {
         if (parsed.location.isNotEmpty) locationCtrl.text = parsed.location;
         if (parsed.pincode.isNotEmpty && !linkedToBooking) pincodeCtrl.text = parsed.pincode;
         if (parsed.source.isNotEmpty) {
-          final matched = coerceLeadSource(parsed.source);
-          selectedSource.value = matched;
-          if (matched == 'Other') customSourceCtrl.text = parsed.source;
+          selectedSource.value = coerceLeadSource(parsed.source);
         }
         if (parsed.leadType.isNotEmpty) leadTypeCtrl.text = parsed.leadType;
         if (parsed.remarks.isNotEmpty)  remarksCtrl.text  = parsed.remarks;
@@ -1248,8 +1317,9 @@ class _LeadForm extends HookConsumerWidget {
           'name': nameCtrl.text,
           'phone': normalizePhone(phoneCtrl.text),
           'priority': priority.value,
-          'source': selectedSource.value == 'Other'
-              ? customSourceCtrl.text.trim()
+          // an older lead's own source, left as it was, is sent back unchanged (the server keeps it; reports read it as one of the four)
+          'source': initialSrc != null && initialSrc.isNotEmpty && selectedSource.value == coercedInitialSrc
+              ? initialSrc
               : selectedSource.value,
           'campaignId': selectedCampaignId.value,
           // Server keeps an existing tag unless removal is explicit.
@@ -1322,7 +1392,6 @@ class _LeadForm extends HookConsumerWidget {
           referralCtrl.clear();
           creativeCtrl.clear();
           remarksCtrl.clear();
-          customSourceCtrl.clear();
           leadTypeCtrl.text = 'Individual';
           eventType.value = 'Wedding';
           selectedSource.value = 'Instagram';
@@ -1554,29 +1623,11 @@ class _LeadForm extends HookConsumerWidget {
               .map((s) => DropdownMenuItem(value: s, child: Text(s, overflow: TextOverflow.ellipsis)))
               .toList(),
           onChanged: (v) {
-            if (v != null) {
-              selectedSource.value = v;
-              if (v != 'Other') customSourceCtrl.clear();
-            }
+            if (v != null) selectedSource.value = v;
           },
         ),
         desktopWidth: 220,
       ),
-
-      // Custom Source
-      if (selectedSource.value == 'Other')
-        responsiveField(
-          TextFormField(
-            controller: customSourceCtrl,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Specify Source',
-              prefixIcon: Icon(Icons.edit_outlined),
-              hintText: 'e.g. Google Ads',
-            ),
-          ),
-          desktopWidth: 180,
-        ),
 
       // Campaign attribution — revenue from this lead's booking rolls up to
       // the chosen campaign's ROI.
@@ -2750,6 +2801,9 @@ class _LeadCardState extends State<_LeadCard> {
                     label: 'Event Date',
                     value: _fmtDate(lead.eventDate ?? lead.enquiryDate),
                   ),
+                  // how full her date is in her region (booking intelligence) — open leads with a real date only
+                  if (leadDayQuery(lead) case final q?)
+                    Padding(padding: const EdgeInsets.only(top: 4, left: 20), child: DateLevelChip(query: q)),
 
                   if (lead.bookedDate != null || lead.followUpDate != null) ...[
                     const SizedBox(height: 6),

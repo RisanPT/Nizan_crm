@@ -81,6 +81,9 @@ Future<void> downloadLeadsReport({
   /// The dates [leads] were cut to, in words (said in the header) and as a file-name tag; null = not cut by date.
   String? periodLabel,
   String? fileTag,
+
+  /// The Advanced filters on, in words ("Hot · Not booked · Event: 1 Dec 2026 – 31 Dec 2026"), said in the header; null = none.
+  String? filtersNote,
 }) {
   return impl.downloadLeadsReport(
     leads: leads,
@@ -90,5 +93,6 @@ Future<void> downloadLeadsReport({
     users: users,
     periodLabel: periodLabel,
     fileTag: fileTag,
+    filtersNote: filtersNote,
   );
 }

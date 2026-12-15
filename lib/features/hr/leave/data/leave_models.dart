@@ -123,6 +123,15 @@ class LeaveRequest {
   /// Timebox decision callback: none | pending | delivered | failed.
   final String callbackStatus;
   final DateTime? createdAt;
+  /// An emergency leave (today/tomorrow, approved at once — HR reviews the pay); [reportedByName] = who reported it.
+  final bool emergency;
+  final String reportedByName;
+
+  /// HR's pay review of an emergency leave: '' (none) | 'pending' | 'done'; [payText] says how it was settled ("2 days Casual Leave,
+  /// 1 day loss of pay"). [splitPart]: this is the loss-of-pay part HR split off an emergency leave.
+  final String payStatus;
+  final String payText;
+  final bool splitPart;
 
   bool get fromTimebox => source == 'timebox' || externalRequestId != null;
 
@@ -146,6 +155,11 @@ class LeaveRequest {
     this.externalRequestId,
     this.callbackStatus = 'none',
     this.createdAt,
+    this.emergency = false,
+    this.reportedByName = '',
+    this.payStatus = '',
+    this.payText = '',
+    this.splitPart = false,
   });
 
   factory LeaveRequest.fromJson(Map<String, dynamic> j) {
@@ -171,8 +185,21 @@ class LeaveRequest {
       externalRequestId: (j['externalRequestId'] as num?)?.toInt(),
       callbackStatus: j['callbackStatus'] as String? ?? 'none',
       createdAt: _date(j['createdAt']),
+      emergency: j['emergency'] == true,
+      reportedByName: j['reportedByName'] as String? ?? '',
+      payStatus: (j['payReview'] is Map ? (j['payReview'] as Map)['status'] as String? : null) ?? '',
+      payText: _payText(j['payReview']),
+      splitPart: j['splitOf'] != null && '${j['splitOf']}'.isNotEmpty,
     );
   }
+}
+
+String _payText(Object? p) {
+  if (p is! Map || p['status'] != 'done') return '';
+  String days(double n) => '${n == n.roundToDouble() ? n.round() : n} day${n == 1 ? '' : 's'}';
+  final paid = _d(p['paidDays']);
+  final lop = _d(p['lopDays']);
+  return [if (paid > 0) '${days(paid)} ${p['paidTypeName'] ?? ''}'.trim(), if (lop > 0) '${days(lop)} loss of pay'].join(', ');
 }
 
 class Holiday {

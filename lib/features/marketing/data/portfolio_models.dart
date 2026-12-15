@@ -1,5 +1,8 @@
 // The Creative Portfolio's payloads (backend controllers/marketingPortfolioController.js).
 
+import 'package:nizan_crm/features/marketing/data/contacts_models.dart';
+import 'package:nizan_crm/features/marketing/data/shoot_cost_models.dart';
+
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 int? _in(dynamic v) => (v as num?)?.toInt();
 double? _dn(dynamic v) => (v as num?)?.toDouble();
@@ -37,7 +40,7 @@ class ShootSummary {
   const ShootSummary({
     required this.id, required this.title, this.brand = 'main', this.category = '', this.shootType = '', this.status = 'planned', this.shootDate = '', this.startTime = '', this.endTime = '',
     this.location = '', this.coverUrl = '', this.crewCount = 0, this.progress = 0, this.planned = const {}, this.plannedTotal = 0, this.delivered = const {}, this.deliveredTotal = 0, this.turnaround,
-    this.rescheduleCount = 0, this.delayed = false, this.deliveredPosts = const {}, this.bookingId,
+    this.rescheduleCount = 0, this.delayed = false, this.deliveredPosts = const {}, this.bookingId, this.celebrity = false, this.vendorCount = 0, this.celebrities = const [], this.costState = 'none', this.costTotal = 0,
   });
   final String id, title, brand, category, shootType, status, shootDate, startTime, endTime, location, coverUrl;
   final int crewCount, progress, plannedTotal, deliveredTotal, rescheduleCount;
@@ -49,6 +52,17 @@ class ShootSummary {
   final String? bookingId;
   final int? turnaround;
   final bool delayed;
+
+  /// A celebrity shoot (it names one or more from Portfolio Management → Celebrities); [celebrities] = who, where the server sends them.
+  final bool celebrity;
+  final List<CelebrityChip> celebrities;
+
+  /// Vendor lines on the shoot.
+  final int vendorCount;
+
+  /// Where the shoot's cost stands (none · draft · pending · returned · approved · over) and what it adds up to.
+  final String costState;
+  final int costTotal;
 
   factory ShootSummary.fromJson(Map<String, dynamic> j) => ShootSummary(
         id: _s(j['id']),
@@ -73,6 +87,11 @@ class ShootSummary {
         delayed: j['delayed'] == true,
         deliveredPosts: _counts(j['deliveredPosts']),
         bookingId: _sn(j['bookingId']),
+        celebrity: j['celebrity'] == true || _l(j['celebrities']).isNotEmpty,
+        vendorCount: _i(j['vendorCount']),
+        costState: _s(j['costState']).isEmpty ? 'none' : _s(j['costState']),
+        costTotal: _i(j['costTotal']),
+        celebrities: _l(j['celebrities']).map(CelebrityChip.fromJson).toList(),
       );
 
   String get time => startTime.isEmpty ? '' : (endTime.isEmpty ? startTime : '$startTime – $endTime');
@@ -232,7 +251,14 @@ class ShootLog {
 }
 
 class ShootDetail {
-  const ShootDetail({required this.summary, this.pillar = '', this.objective = '', this.audience = '', this.notes = '', this.crew = const [], this.references = const [], this.cameraRefs = const [], this.milestones = const [], this.currentMilestone = '', this.assets = const [], this.footageMb = 0, this.takeaways = const [], this.activity = const [], this.storyboard = const [], this.booking, this.posts = const [], this.checklist = const [], this.activityScope = 'team', this.logistics = const ShootLogistics(), this.footage = const [], this.documents = const []});
+  const ShootDetail({required this.summary, this.pillar = '', this.objective = '', this.audience = '', this.notes = '', this.crew = const [], this.references = const [], this.cameraRefs = const [], this.milestones = const [], this.currentMilestone = '', this.assets = const [], this.footageMb = 0, this.takeaways = const [], this.activity = const [], this.storyboard = const [], this.booking, this.posts = const [], this.checklist = const [], this.activityScope = 'team', this.logistics = const ShootLogistics(), this.footage = const [], this.documents = const [], this.vendors = const [], this.vendorTotal = 0, this.cost = const ShootCost()});
+
+  /// The vendors hired for the shoot (Portfolio Management → Vendors) and the amounts agreed, added up.
+  final List<ShootVendorLine> vendors;
+  final int vendorTotal;
+
+  /// Cost & Approval: the vendors' amounts + the other cost lines, and where the Finance Head's approval stands.
+  final ShootCost cost;
 
   /// PDFs on the moodboard and the storyboard (a lookbook, a drawn storyboard, a shot list) — read in the app.
   final List<ShootDocument> documents;
@@ -288,6 +314,9 @@ class ShootDetail {
       logistics: ShootLogistics.fromJson(_m(j['logistics'])),
       footage: _l(j['footage']).map(ShootFootage.fromJson).toList(),
       documents: _l(j['documents']).map(ShootDocument.fromJson).toList(),
+      vendors: _l(j['vendors']).map(ShootVendorLine.fromJson).toList(),
+      vendorTotal: _i(j['vendorTotal']),
+      cost: ShootCost.fromJson(_m(j['cost'])),
     );
   }
 
@@ -427,30 +456,40 @@ class ShootReports {
 }
 
 class ShootSetup {
-  const ShootSetup({this.members = const [], this.artists = const [], this.categories = const [], this.pillars = const [], this.shootTypes = const ['Full Shoot']});
+  const ShootSetup({this.members = const [], this.artists = const [], this.categories = const [], this.pillars = const [], this.shootTypes = const ['Full Shoot'], this.celebrities = const [], this.vendors = const []});
   final List<({String id, String name, String role})> members;
 
   /// The makeup artists on the staff list, for the crew.
   final List<({String id, String name, String role})> artists;
   final List<String> categories, pillars, shootTypes;
+
+  /// The celebrities and vendors a shoot can name (archived ones are left out).
+  final List<SetupCelebrity> celebrities;
+  final List<SetupVendor> vendors;
   factory ShootSetup.fromJson(Map<String, dynamic> j) => ShootSetup(
         members: _l(j['members']).map((m) => (id: _s(m['id']), name: _s(m['name']), role: _s(m['role']))).toList(),
         artists: _l(j['artists']).map((m) => (id: _s(m['id']), name: _s(m['name']), role: _s(m['role']))).toList(),
         categories: ((j['categories'] as List?) ?? const []).map(_s).toList(),
         pillars: ((j['pillars'] as List?) ?? const []).map(_s).toList(),
         shootTypes: ((j['shootTypes'] as List?) ?? const ['Full Shoot']).map(_s).toList(),
+        celebrities: _l(j['celebrities']).map(setupCelebrityFromJson).toList(),
+        vendors: _l(j['vendors']).map(setupVendorFromJson).toList(),
       );
 }
 
-/// How the planner's list is cut: status, search and page.
+/// How the planner's list is cut: status, search, celebrity shoots only, and page.
 class PlannerQuery {
-  const PlannerQuery({this.status = 'all', this.q = '', this.page = 1});
+  const PlannerQuery({this.status = 'all', this.q = '', this.page = 1, this.celebrity = false});
   final String status, q;
   final int page;
+  final bool celebrity;
+
+  /// A new cut starts on page 1 unless [page] is given.
+  PlannerQuery copyWith({String? status, String? q, int? page, bool? celebrity}) => PlannerQuery(status: status ?? this.status, q: q ?? this.q, page: page ?? 1, celebrity: celebrity ?? this.celebrity);
   @override
-  bool operator ==(Object other) => other is PlannerQuery && other.status == status && other.q == q && other.page == page;
+  bool operator ==(Object other) => other is PlannerQuery && other.status == status && other.q == q && other.page == page && other.celebrity == celebrity;
   @override
-  int get hashCode => Object.hash(status, q, page);
+  int get hashCode => Object.hash(status, q, page, celebrity);
 }
 
 /// How the report list is cut.

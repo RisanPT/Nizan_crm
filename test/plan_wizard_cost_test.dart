@@ -264,7 +264,7 @@ Future<void> _setAmount(WidgetTester t, String taskId, String amount) async {
 
 Future<void> _generate(WidgetTester t) async {
   await _continue(t, 3); // scope → phases → tasks → the last step
-  await t.tap(find.text('Generate Gratt Plan'));
+  await t.tap(find.text('Generate Gantt Plan'));
   await t.pumpAndSettle();
 }
 
@@ -780,7 +780,7 @@ void main() {
         expect(_repo.created, isEmpty);
         expect(_svc.raised, isEmpty);
         expect(
-          find.text('Generate Gratt Plan'),
+          find.text('Generate Gantt Plan'),
           findsOneWidget,
           reason: 'the wizard is still open',
         );
@@ -816,7 +816,7 @@ void main() {
           findsWidgets,
         );
         expect(
-          find.text('Generate Gratt Plan'),
+          find.text('Generate Gantt Plan'),
           findsNothing,
           reason: 'the wizard closed',
         );
@@ -853,7 +853,7 @@ void main() {
         expect(_repo.created, isEmpty);
         expect(find.byType(SnackBar), findsWidgets);
         expect(
-          find.text('Generate Gratt Plan'),
+          find.text('Generate Gantt Plan'),
           findsOneWidget,
           reason: 'the wizard stays so it can be tried again',
         );

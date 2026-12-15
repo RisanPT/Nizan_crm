@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nizan_crm/core/routing/route_changes.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
@@ -23,7 +24,8 @@ import '../../presentation/screens/services_management_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/add_booking_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/manage_booking_screen.dart';
 import '../../presentation/screens/add_service_screen.dart';
-import '../../presentation/screens/geographic_management_screen.dart';
+import 'package:nizan_crm/features/geography/presentation/geography_screen.dart';
+import 'package:nizan_crm/features/booking_intel/presentation/booking_intel_screen.dart';
 import '../../presentation/screens/addon_services_management_screen.dart';
 import '../../presentation/screens/coupons_management_screen.dart';
 import '../../presentation/screens/package_detail_screen.dart';
@@ -58,6 +60,8 @@ import '../../features/hr/compensation/presentation/screens/hr_compensation_scre
 import '../../features/hr/engagement/presentation/screens/hr_engagement_screen.dart';
 import '../../features/hr/letters/presentation/screens/hr_letters_screen.dart';
 import '../../features/hr/lms/presentation/screens/hr_lms_screen.dart';
+import 'package:nizan_crm/features/hr/artist_training/presentation/artist_training_screen.dart';
+import 'package:nizan_crm/features/hr/my_training/presentation/my_training_screen.dart';
 import '../../features/hr/grievance/presentation/screens/hr_grievance_screen.dart';
 import '../../features/hr/analytics/presentation/screens/hr_analytics_screen.dart';
 import '../../features/hr/presentation/screens/attendance_payroll_screen.dart';
@@ -77,10 +81,20 @@ import '../../features/marketing/presentation/screens/marketing_dashboard_screen
 import '../../features/marketing/presentation/team/team_dashboard_screen.dart';
 import '../../features/marketing/presentation/socials/socials_screen.dart';
 import '../../features/marketing/presentation/portfolio/portfolio_screen.dart';
+import '../../features/marketing/presentation/creative/creative_director_screen.dart';
+import '../../features/portfolio/presentation/portfolio_screen.dart' show ArtistPortfolioScreen;
+import '../../features/portfolio/presentation/reels_home_screen.dart' show ReelsHomeScreen;
+import '../../features/portfolio/presentation/artist_gallery_screen.dart';
+import '../../features/portfolio/presentation/head_reviews_screen.dart';
+import '../../features/portfolio/presentation/reel_reviews_screen.dart';
+import '../../features/portfolio/presentation/submissions_screen.dart';
+import '../../features/portfolio/presentation/ready_to_post_screen.dart';
+import '../../features/portfolio/presentation/review_panel_screen.dart';
 import '../../features/marketing/presentation/leadreport/lead_report_screen.dart';
 import '../../features/marketing/presentation/campaignhub/campaign_hub_screen.dart';
 import '../../features/marketing/presentation/metaleads/meta_screen.dart';
 import '../../features/marketing/presentation/markets/markets_screen.dart';
+import 'package:nizan_crm/features/marketing/presentation/clients/marketing_clients_screen.dart';
 import '../../features/marketing/presentation/coordinations/coordinations_screen.dart';
 import '../../features/marketing/presentation/strategies/strategies_screen.dart';
 import '../../features/marketing/presentation/weekly/weekly_report_screen.dart';
@@ -157,6 +171,7 @@ import 'package:nizan_crm/features/mail/presentation/mail_thread_view.dart';
 import 'package:nizan_crm/features/client_chat/presentation/client_chat_thread_page.dart';
 import 'package:nizan_crm/core/utils/report_range.dart' show ReportPreset, ReportRange;
 import 'package:nizan_crm/features/allocation/presentation/screens/allocation_board_screen.dart';
+import 'package:nizan_crm/features/leave_cover/presentation/cover_screen.dart';
 import 'package:nizan_crm/features/allocation/presentation/screens/artist_management_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_case_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_cases_screen.dart';
@@ -336,6 +351,8 @@ String? subKeyForPath(String path) {
   if (path.startsWith('/marketing/scores')) return 'marketing.scores';
   if (path.startsWith('/marketing/insights')) return 'marketing.insights';
   if (path.startsWith('/marketing/re-engagement')) return 'marketing.insights';
+  // Clients & Reviews is the client list with their review answers (contact masked unless agreed), the same people re-engagement reads.
+  if (path.startsWith('/marketing/clients')) return 'marketing.insights';
   if (path.startsWith('/marketing/analytics')) return 'marketing.analytics';
   if (path.startsWith('/marketing/calendar')) return 'marketing.calendar';
   if (path.startsWith('/marketing/leads-report')) return 'marketing.leads_report';
@@ -401,16 +418,16 @@ const _ceoScreens = [
   '/company-finance/reports',
   '/company-finance/tax-filings',
   '/marketing/insights',
+  '/marketing/creative', // the Creative Director dashboard (read-only for leadership)
+  '/artist-gallery', // every artist's finished work — to watch, not to add to (the user, 2026-12-04: "CEO needs show the portfolio")
+  '/review-panel', // the reel review panel's results, to read (who reviews is the Creative Director's)
   '/hr/analytics',
   '/hr/evaluation',
   '/hr/department-scoring',
   '/reports',
-  '/reviews',
-  '/crm/dashboard',
-  '/crm/team',
-  '/crm/cases',
-  '/crm/weekly',
+  // (no Client reviews and no CRM screens: the user took both out of the leadership login, 2026-12-04)
   '/booking/allocation',
+  '/booking/cover',
   '/artist-management',
   '/notifications',
   '/mail',
@@ -432,10 +449,28 @@ bool isRouteAllowed(String path, Access access,
   if (!kShowHrPreviewScreens && (path == '/hr/department-scoring' || path == '/hr/policies')) return false;
   // Internal staff mail: every signed-in login (the server shows each person only their own mailbox).
   if (path == '/mail' || path.startsWith('/mail/')) return true;
-  if (access.isCeo) return _ceoMayOpen(path);
+  // Reels to review: anyone the Creative Director puts on the review panel, of any department — open to every login (the server gives
+  // each only the reels given to them), so the notice's link works before the menu knows they are on the panel
+  if (path == '/reel-reviews') return true;
+  // …plus the Calendar when their role has been given it (read-only there: no new booking, no edit — calendar_screen.dart).
+  if (access.isCeo) return _ceoMayOpen(path) || (path.startsWith('/calendar') && access.canSeeCalendar);
+  // the head's reviews: the Artist Head, and also the Creative Director and management (before the Artist Head's own rule)
+  if (path == '/artist-head/reviews') return access.canReviewArtists;
+  // the Artist Gallery: Marketing, the Creative Director, the Artist Head, management (only the CD and admin / management add to it)
+  if (path == '/artist-gallery') return access.canSeeArtistGallery;
+  // the review panel: who reviews (the Creative Director), sending (and the Artist Head), the results
+  if (path == '/review-panel') return access.canSeePanelResults;
   if (path.startsWith('/artist-head')) {
     return access.canSeeArtistHead;
   }
+  // the videos artists sent the Creative Director (approve / send back): the CD and admin / management (before the artists' own rule)
+  if (path == '/portfolio-submissions') return access.canManageArtistGallery;
+  // the approved videos Marketing posts on Instagram (posted with its link / not posting): Marketing, the CD, admin / management
+  if (path == '/ready-to-post') return access.canPostArtistWork;
+  // the artists' portfolio — only the artists (and assistants) themselves
+  if (path.startsWith('/portfolio')) return access.canSeePortfolio;
+  // Reels — the artist's first screen (every artist's videos, the last uploaded first)
+  if (path == '/reels') return access.canSeePortfolio;
   if (path.startsWith('/ceo')) return access.canSeeCeoHome;
   // The CRM team's work: the dashboard, a member's figures and the month-end review are the CRM Head's (and management's); a member's
   // own work, the cases and the call list are the whole team's. (The server decides what each sees inside — backend crmController.js.)
@@ -443,6 +478,7 @@ bool isRouteAllowed(String path, Access access,
   if (path.startsWith('/crm')) return access.canSeeCrmWork;
   // the smart booking allocation — before the generic '/booking' rule below
   if (path.startsWith('/booking/allocation') || path == '/artist-management') return access.canSeeAllocation;
+  if (path == '/booking/cover') return access.canSeeAllocation;
   // Client Chat and App Clients before the general /client rule (it would match /client-chat too): hidden while the client app is not
   // live (kClientAppLive), else the client-facing staff of Client Reviews
   if (path.startsWith('/client-chat')) return access.canSeeClientChat;
@@ -470,6 +506,8 @@ bool isRouteAllowed(String path, Access access,
   if (path == '/hr/leave') return true;
   // Own payslips — every signed-in staff member (server returns only theirs).
   if (path == '/hr/my-payslips') return true;
+  // Own trainings (2026-12-08) — every signed-in staff member (server returns only theirs).
+  if (path == '/hr/my-training') return true;
   if (path == '/hr/approvals') {
     return access.isFullAccess || access.isDepartmentHead || access.isHrRole || access.has('approvals', false);
   }
@@ -527,6 +565,8 @@ bool isRouteAllowed(String path, Access access,
   if (path == '/hr/lms') {
     return true;
   }
+  // Artist Training — HR, the Artist Head and department heads (the server scopes a head to their own people)
+  if (path == '/hr/artist-training') return canSeeArtistTraining(access);
   // Grievance — ESS raises; HR works the queue.
   if (path == '/hr/grievance') {
     return true;
@@ -622,6 +662,10 @@ bool isRouteAllowed(String path, Access access,
   }
   // Team N Website — admin + marketing_admin (or a website.* grant); tabs gate themselves.
   if (path.startsWith('/website')) return access.canSeeWebsite;
+  // the Creative Director dashboard, and the creative screens it works in — open to the Creative Director (User.creativeDirector) as
+  // well as Marketing; everything else under /marketing keeps the Marketing rules below
+  if (path.startsWith('/marketing/creative')) return access.canSeeCreativeDirector;
+  if (path.startsWith('/marketing/portfolio') || path.startsWith('/marketing/socials') || path.startsWith('/marketing/content')) return access.canSeeCreativeWork;
   if (path.startsWith('/marketing')) {
     final sub = subKeyForPath(path);
     return sub != null ? access.canSeeSub(sub) : access.canManageMarketing;
@@ -654,6 +698,12 @@ String landingRouteFor(Access access,
     {bool inventoryAccess = false, bool inventoryManage = false}) {
   // The CRM Head lands on the CRM dashboard. (Their role's home on the server stays /booking/requests, which an older build knows.)
   if (access.isCrmHead) return '/crm/dashboard';
+  // The CEO / Executive Director always land on Home (the Dashboard | Sales tabs) — never on another screen their role was given,
+  // such as the Calendar, which comes earlier in the list below (the user, 2026-12-04).
+  if (access.isCeo) return '/ceo';
+  // An artist (an assistant, the Creative Director — the artist role) opens on Reels: every artist's videos full screen, the last
+  // uploaded first; its ☰ opens the whole app (the user, 2026-12-09). With nothing to play it goes on to Home (reels_home_screen.dart).
+  if (access.canSeePortfolio) return '/reels';
   final configured = access.homeRoute;
   if (configured.isNotEmpty &&
       isRouteAllowed(configured, access,
@@ -707,6 +757,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
+    // dialogs and the video player open on the root navigator: autoplaying previews watch it to stop when covered
+    observers: [ref.read(rootRouteWatchProvider)],
     refreshListenable: auth,
     initialLocation: '/',
     // An unknown location (e.g. a stale build after a route was added, or a
@@ -805,7 +857,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           } else if (state.uri.path == '/services') {
             title = 'Services Management';
           } else if (state.uri.path == '/services/regions') {
-            title = 'Service Regions';
+            title = 'Geography';
+          } else if (state.uri.path == '/booking-intel') {
+            title = 'Booking Intelligence';
           } else if (state.uri.path == '/services/addons') {
             title = 'Add-on Services';
           } else if (state.uri.path == '/services/coupons') {
@@ -819,7 +873,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           } else if (state.uri.path == '/hr/leave') {
             title = 'Leave';
           } else if (state.uri.path == '/mail' || state.uri.path.startsWith('/mail/')) {
-            title = 'Mail';
+            title = 'N Mail';
           } else if (state.uri.path == '/hr/approvals') {
             title = 'Approvals';
           } else if (state.uri.path == '/hr/home') {
@@ -844,6 +898,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Onboarding';
           } else if (state.uri.path == '/hr/my-payslips') {
             title = 'My Payslips';
+          } else if (state.uri.path == '/hr/my-training') {
+            title = 'My Training';
           } else if (state.uri.path == '/hr/assets') {
             title = 'Employee Assets';
           } else if (state.uri.path == '/hr/offboarding') {
@@ -858,6 +914,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Engagement';
           } else if (state.uri.path == '/hr/lms') {
             title = 'Orientation & Training';
+          } else if (state.uri.path == '/hr/artist-training') {
+            title = 'Artist Training';
           } else if (state.uri.path == '/hr/grievance') {
             title = 'Grievances';
           } else if (state.uri.path == '/hr/letters') {
@@ -1055,7 +1113,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           } else if (state.uri.path == '/marketing/socials') {
             title = 'Socials';
           } else if (state.uri.path == '/marketing/portfolio') {
-            title = 'Creative Portfolio';
+            title = 'Portfolio Management';
           } else if (state.uri.path == '/marketing/coordinations') {
             title = 'Coordinations';
           } else if (state.uri.path == '/marketing/strategies') {
@@ -1082,6 +1140,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Meta';
           } else if (state.uri.path == '/marketing/markets') {
             title = 'Countries & Cities';
+          } else if (state.uri.path == '/marketing/clients') {
+            title = 'Clients & Reviews';
           } else if (state.uri.path == '/marketing/re-engagement') {
             title = 'Client Re-engagement';
           } else if (state.uri.path == '/marketing/content/dashboard') {
@@ -1094,6 +1154,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'My Tasks';
           } else if (state.uri.path == '/backup') {
             title = 'Backup Data';
+          } else if (state.uri.path == '/portfolio') {
+            title = 'My Portfolio';
+          } else if (state.uri.path == '/artist-gallery') {
+            title = 'Artist Gallery';
+          } else if (state.uri.path == '/reel-reviews') {
+            title = 'Reels to review';
+          } else if (state.uri.path == '/portfolio-submissions') {
+            title = 'Videos from artists';
+          } else if (state.uri.path == '/ready-to-post') {
+            title = 'Ready to post';
+          } else if (state.uri.path == '/review-panel') {
+            title = 'Review panel';
           } else if (state.uri.path == '/finance') {
             title = 'Artist Finance';
           } else if (state.uri.path == '/works') {
@@ -1151,6 +1223,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               }
             },
             child: HelpAssistantOverlay(
+                // nothing over the artist's Reels but the video and its ☰
+                hidden: state.uri.path == '/reels',
                 child: MainLayout(title: title, child: child)),
           );
         },
@@ -1178,6 +1252,47 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/artist-head/artists',
             builder: (context, state) => const ArtistDirectoryScreen(),
+          ),
+          // the head's reviews of the artists' work (the Artist Head, the Creative Director, management)
+          GoRoute(
+            path: '/artist-head/reviews',
+            builder: (context, state) => const HeadReviewsScreen(),
+          ),
+          // every artist's finished work, and its two ways in: Instagram (Meta) and Dropbox links
+          GoRoute(
+            path: '/artist-gallery',
+            builder: (context, state) => const ArtistGalleryScreen(),
+          ),
+          // the reel review panel: the reels given to the signed-in reviewer (any department), and who reviews / the results
+          GoRoute(
+            path: '/reel-reviews',
+            builder: (context, state) => const ReelReviewsScreen(),
+          ),
+          GoRoute(
+            path: '/review-panel',
+            builder: (context, state) => const ReviewPanelScreen(),
+          ),
+          // the videos artists sent the Creative Director: approve into Reels, or send back (locked for the artist, with why)
+          GoRoute(
+            path: '/portfolio-submissions',
+            builder: (context, state) => const SubmissionsScreen(),
+          ),
+          // the approved videos Marketing posts on Instagram, with the credits, the bride's OK and a draft caption
+          GoRoute(
+            path: '/ready-to-post',
+            builder: (context, state) => const ReadyToPostScreen(),
+          ),
+          // the artist login's first screen: Reels (its ☰ opens the whole app's menu)
+          GoRoute(
+            path: '/reels',
+            builder: (context, state) => const ReelsHomeScreen(),
+          ),
+          // the artist's portfolio: All · My Works · Other Artists · Reviews (?tab=works|others|reviews)
+          GoRoute(
+            path: '/portfolio',
+            builder: (context, state) => ArtistPortfolioScreen(
+              initialTab: switch (state.uri.queryParameters['tab']) { 'others' => 1, 'reviews' => 2, 'works' => 3, _ => 0 },
+            ),
           ),
           GoRoute(
             path: '/artist-head/artist/:id',
@@ -1232,8 +1347,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/booking-intel',
+            builder: (context, state) => BookingIntelScreen(initialTab: state.uri.queryParameters['tab'] ?? ''),
+          ),
+          GoRoute(
             path: '/services/regions',
-            builder: (context, state) => const GeographicManagementScreen(),
+            builder: (context, state) => const GeographyScreen(), // 2026-12-02: the tree + details screen
           ),
           GoRoute(
             path: '/services/addons',
@@ -1285,6 +1404,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/hr/my-payslips',
             builder: (context, state) => const MyPayslipsScreen(),
+          ),
+          // the signed-in employee's own trainings — where the training notification leads (2026-12-08)
+          GoRoute(
+            path: '/hr/my-training',
+            builder: (context, state) => const MyTrainingScreen(),
           ),
           GoRoute(
             path: '/hr/leave',
@@ -1357,6 +1481,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/hr/lms',
             builder: (context, state) => HrLmsScreen(initialTab: state.uri.queryParameters['tab']),
+          ),
+          // the photos / videos rejected from the portfolio, the artists and assistants on them, their training (2026-12-08)
+          GoRoute(
+            path: '/hr/artist-training',
+            builder: (context, state) => const ArtistTrainingScreen(),
           ),
           GoRoute(
             path: '/hr/grievance',
@@ -1608,6 +1737,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const WeeklyReportScreen(),
           ),
           GoRoute(
+            path: '/marketing/creative',
+            builder: (context, state) => const CreativeDirectorScreen(),
+          ),
+          GoRoute(
             path: '/marketing/portfolio',
             builder: (context, state) => PortfolioScreen(initialTab: state.uri.queryParameters['tab'] ?? 'planner'),
           ),
@@ -1619,8 +1752,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             path: '/marketing/eod',
             // ?tab= picks the tab (the sidebar's "Setup" link); a new tab from a link starts the screen afresh on it
             builder: (context, state) {
-              final tab = state.uri.queryParameters['tab'] ?? '';
-              return MarketingEodScreen(key: ValueKey('eod-$tab'), initialTab: tab);
+              final q = state.uri.queryParameters;
+              final tab = q['tab'] ?? '';
+              return MarketingEodScreen(key: ValueKey('eod-$tab-${q['date']}-${q['member']}'), initialTab: tab, initialDate: q['date'], initialMemberId: q['member']);
             },
           ),
           GoRoute(
@@ -1663,6 +1797,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/marketing/markets',
             builder: (context, state) => const MarketsScreen(),
+          ),
+          GoRoute(
+            path: '/marketing/clients',
+            builder: (context, state) => const MarketingClientsScreen(),
           ),
           GoRoute(
             path: '/marketing/re-engagement',
@@ -1864,6 +2002,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/booking/allocation',
             builder: (context, state) => AllocationBoardScreen(initialDay: state.uri.queryParameters['date']),
+          ),
+          GoRoute(
+            path: '/booking/cover',
+            builder: (context, state) => const CoverScreen(),
           ),
           GoRoute(
             path: '/artist-management',

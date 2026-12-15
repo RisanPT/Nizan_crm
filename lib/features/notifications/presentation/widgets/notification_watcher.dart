@@ -165,6 +165,8 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.payments_rounded;
       case 'expense_recorded':
         return Icons.receipt_long_rounded;
+      case 'collection_due':
+        return Icons.account_balance_wallet_rounded;
       case 'month_end_summary':
         return Icons.summarize_rounded;
       case 'sales_target_midmonth':
@@ -189,6 +191,36 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.payments_rounded;
       case 'project_cost_decision':
         return Icons.verified_rounded;
+      case 'shoot_cost_request':
+        return Icons.photo_camera_rounded;
+      case 'shoot_cost_decision':
+        return Icons.verified_rounded;
+      case 'artist_work_rejected':
+        return Icons.report_gmailerrorred_rounded;
+      case 'artist_work_resubmitted':
+        return Icons.replay_rounded;
+      case 'artist_work_accepted':
+        return Icons.check_circle_rounded;
+      case 'portfolio_submitted':
+        return Icons.video_library_rounded;
+      case 'portfolio_sent_back':
+        return Icons.lock_rounded;
+      case 'portfolio_approved':
+        return Icons.check_circle_rounded;
+      case 'portfolio_posted':
+        return Icons.campaign_rounded;
+      case 'story_removed':
+        return Icons.hide_image_rounded;
+      case 'training_assigned':
+        return Icons.school_rounded;
+      case 'training_needed':
+        return Icons.assignment_late_rounded;
+      case 'reel_review_assigned':
+        return Icons.star_rate_rounded;
+      case 'reel_review_due':
+        return Icons.alarm_rounded;
+      case 'reel_reviewed':
+        return Icons.reviews_rounded;
       case 'manpower_request':
         return Icons.group_add_rounded;
       case 'manpower_update':

@@ -10,6 +10,8 @@ import 'package:nizan_crm/features/accounts/controllers/work_profit_controller.d
 import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/features/accounts/data/work_profit.dart';
 import 'package:nizan_crm/features/ceo/data/ceo_inbox.dart';
+import 'package:nizan_crm/features/ceo/presentation/screens/ceo_books_dashboard.dart';
+import 'package:nizan_crm/features/ceo/presentation/screens/ceo_sales_screen.dart';
 import 'package:nizan_crm/features/ceo/presentation/widgets/ceo_cards.dart';
 import 'package:nizan_crm/features/ceo/presentation/widgets/leadership_sections.dart';
 import 'package:nizan_crm/features/ceo/services/ceo_service.dart';
@@ -29,14 +31,54 @@ import 'package:nizan_crm/features/marketing/services/marketing_insights_service
 /// a second look, the company's pulse in four numbers, and the money, sales, people and strategy sections. Every figure comes from
 /// an endpoint that already exists (or the small /ceo and /decisions ones); each section loads and fails on its own, so one broken
 /// source never blanks the page. Laptop: the decisions and figures on the left, what is stuck and what was decided on the right.
-class CeoHomeScreen extends ConsumerStatefulWidget {
+/// The leadership home: two tabs — Finance Review (ceo_books_dashboard.dart) and Sales, the sales dashboard
+/// (ceo_sales_screen.dart: Overview | Reports), one screen as the user asked on 2026-12-04.
+/// (The user had the Overview, Announcements and Help tabs taken off, 2026-11-27; the Overview below is kept for when it comes back.)
+class CeoHomeScreen extends StatelessWidget {
   const CeoHomeScreen({super.key});
 
   @override
-  ConsumerState<CeoHomeScreen> createState() => _CeoHomeScreenState();
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 2,
+        child: Column(children: [
+          Material(
+            color: Colors.white,
+            child: Container(
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE6E8EE)))),
+              child: const TabBar(
+                key: Key('ceo_home_tabs'),
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelColor: Color(0xFF2486E8),
+                indicatorColor: Color(0xFF2486E8),
+                indicatorWeight: 3,
+                labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                tabs: [
+                  Tab(height: 54, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.speed_rounded, size: 21), SizedBox(width: 8), Text('Finance Review')])),
+                  Tab(
+                    key: Key('ceo_home_sales_tab'),
+                    height: 54,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.query_stats_rounded, size: 21), SizedBox(width: 8), Text('Sales')]),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // no swiping between the two: the charts are dragged for their tooltips
+          const Expanded(child: TabBarView(physics: NeverScrollableScrollPhysics(), children: [CeoBooksDashboard(), CeoSalesScreen()])),
+        ]),
+      );
 }
 
-class _CeoHomeScreenState extends ConsumerState<CeoHomeScreen> {
+/// The former Overview: what waits for a decision, what needs attention, and the company at a glance.
+class CeoOverviewView extends ConsumerStatefulWidget {
+  const CeoOverviewView({super.key});
+
+  @override
+  ConsumerState<CeoOverviewView> createState() => _CeoOverviewViewState();
+}
+
+class _CeoOverviewViewState extends ConsumerState<CeoOverviewView> {
   // Built once: a query made inside build() would re-key the (auto-dispose) providers when the day rolls over.
   late final DashboardQuery _dash = DashboardQuery.thisMonth();
   late final ({int month, int year}) _period = (month: DateTime.now().month, year: DateTime.now().year);

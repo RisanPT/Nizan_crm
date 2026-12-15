@@ -32,13 +32,19 @@ class MktNavItem {
 /// The modules, in the order the marketing team's document draws its sidebar. Each section's own screens are tabs inside it.
 const kMarketingNav = <MktNavItem>[
   MktNavItem('overview', 'Overview', Icons.space_dashboard_outlined, '/marketing/dashboard'),
-  MktNavItem('portfolio', 'Creative Portfolio', Icons.videocam_outlined, '/marketing/portfolio', children: [
+  // the Creative Director's dashboard: the Creative Director, Marketing managers and leadership (a plain member does not see it)
+  MktNavItem('creative', 'Creative Director', Icons.palette_outlined, '/marketing/creative'),
+  MktNavItem('portfolio', 'Portfolio Management', Icons.videocam_outlined, '/marketing/portfolio', children: [
     MktNavItem('portfolio.planner', 'Shoot Planner', Icons.video_camera_back_outlined, '/marketing/portfolio?tab=planner'),
     MktNavItem('portfolio.calendar', 'Production Calendar', Icons.calendar_month_outlined, '/marketing/portfolio?tab=calendar'),
     MktNavItem('portfolio.reports', 'Shoot Reports', Icons.bar_chart_rounded, '/marketing/portfolio?tab=reports'),
     MktNavItem('portfolio.gallery', 'Gallery', Icons.photo_library_outlined, '/marketing/portfolio?tab=gallery'),
     MktNavItem('portfolio.footage', 'Footage', Icons.video_library_outlined, '/marketing/portfolio?tab=footage'),
     MktNavItem('portfolio.quality', 'Artist Quality', Icons.star_half_rounded, '/marketing/portfolio?tab=quality'),
+    MktNavItem('portfolio.celebrities', 'Celebrities', Icons.star_outline_rounded, '/marketing/portfolio?tab=celebrities'),
+    MktNavItem('portfolio.vendors', 'Vendors', Icons.storefront_outlined, '/marketing/portfolio?tab=vendors'),
+    // every artist's finished work — add from Instagram (Meta) or Dropbox links (lib/features/portfolio/presentation/artist_gallery_screen.dart)
+    MktNavItem('portfolio.artists', 'Artist Gallery', Icons.collections_outlined, '/artist-gallery'),
   ]),
   MktNavItem('socials', 'Socials', Icons.share_outlined, '/marketing/socials', children: [
     MktNavItem('socials.overview', 'Overview', Icons.home_outlined, '/marketing/socials?tab=overview'),
@@ -72,6 +78,7 @@ const kMarketingNav = <MktNavItem>[
     MktNavItem('campaigns.creatives', 'Creatives & Ads', Icons.image_outlined, '/marketing/campaigns?tab=creatives'),
     MktNavItem('campaigns.budget', 'Budget & Spend', Icons.account_balance_wallet_outlined, '/marketing/campaigns?tab=budget'),
     MktNavItem('campaigns.leads', 'Leads & Conversions', Icons.filter_alt_outlined, '/marketing/campaigns?tab=leads'),
+    MktNavItem('campaigns.revenue', 'Revenue & ROI', Icons.currency_rupee_rounded, '/marketing/campaigns?tab=revenue'),
     MktNavItem('campaigns.reports', 'Reports & Insights', Icons.insights_outlined, '/marketing/campaigns?tab=reports'),
   ]),
   MktNavItem('leads', 'Lead Report', Icons.person_search_outlined, '/marketing/leads-report', matches: ['/marketing/re-engagement'], children: [
@@ -85,6 +92,7 @@ const kMarketingNav = <MktNavItem>[
     MktNavItem('leads.reports', 'Reports', Icons.description_outlined, '/marketing/leads-report?tab=reports'),
   ]),
   MktNavItem('markets', 'Countries & Cities', Icons.public_outlined, '/marketing/markets'),
+  MktNavItem('clients', 'Clients & Reviews', Icons.reviews_outlined, '/marketing/clients'),
   MktNavItem('team', 'Team Dashboard', Icons.groups_2_outlined, '/marketing/team', matches: ['/marketing/eod'], children: [
     MktNavItem('team.overview', 'Overview', Icons.home_outlined, '/marketing/team?tab=overview'),
     MktNavItem('team.activity', 'Team Activity', Icons.bolt_outlined, '/marketing/team?tab=activity'),
@@ -290,7 +298,7 @@ class _MarketingSidebarState extends ConsumerState<MarketingSidebar> {
             _NavTile(key: const Key('mkt_nav_my_payslips'), icon: Icons.receipt_long, label: 'My Payslips', selected: path == '/hr/my-payslips', lit: path == '/hr/my-payslips', collapsed: collapsed, onTap: () => _go(context, '/hr/my-payslips')),
             // Internal staff mail — every login has it.
             const SizedBox(height: 18),
-            _NavTile(key: const Key('mkt_nav_mail'), icon: Icons.mail_outline_rounded, label: 'Mail', selected: path.startsWith('/mail'), lit: path.startsWith('/mail'), collapsed: collapsed, onTap: () => _go(context, '/mail')),
+            _NavTile(key: const Key('mkt_nav_mail'), icon: Icons.mail_outline_rounded, label: 'N Mail', selected: path.startsWith('/mail'), lit: path.startsWith('/mail'), collapsed: collapsed, onTap: () => _go(context, '/mail')),
           ]),
         ),
         Container(height: 1, color: Colors.white12),

@@ -7,6 +7,7 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/it/data/project.dart';
 import 'package:nizan_crm/features/it/presentation/screens/project_budgets_screen.dart';
+import 'package:nizan_crm/features/marketing/services/shoot_cost_service.dart' show pendingShootCostsProvider;
 import 'package:nizan_crm/features/it/presentation/screens/widgets/project_cost_widgets.dart';
 import 'package:nizan_crm/features/it/services/it_service.dart';
 
@@ -79,7 +80,7 @@ Future<_Fake> _pump(WidgetTester tester, Widget child, {_Fake? fake, Size size =
   await tester.pumpWidget(
     ProviderScope(
       retry: (_, _) => null,
-      overrides: <Override>[projectServiceProvider.overrideWithValue(f)],
+      overrides: <Override>[projectServiceProvider.overrideWithValue(f), pendingShootCostsProvider.overrideWith((ref) async => const [])],
       child: MaterialApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(body: SingleChildScrollView(child: child)),

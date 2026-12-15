@@ -23,6 +23,7 @@ import 'package:nizan_crm/features/inventory/data/purchase.dart';
 import 'package:nizan_crm/features/finance/presentation/widgets/report_chrome.dart';
 import 'package:nizan_crm/features/finance/utils/csv_export.dart';
 import 'package:nizan_crm/features/finance/presentation/widgets/ledger_cash_flow_view.dart';
+import 'package:nizan_crm/core/widgets/date_pickers.dart';
 
 String _money(num v) => NumberFormat.currency(
         locale: 'en_IN', symbol: '₹', decimalDigits: 0)
@@ -80,8 +81,8 @@ class _CashFlowStatementScreenState
   Future<void> _applyPreset(DateRangePreset p) async {
     if (p == DateRangePreset.custom) {
       final now = DateTime.now();
-      final picked = await showDateRangePicker(
-        context: context,
+      final picked = await showBrandedDateRangePicker(
+        context,
         firstDate: DateTime(2015),
         lastDate: DateTime(now.year + 1),
         initialDateRange: _from != null && _to != null

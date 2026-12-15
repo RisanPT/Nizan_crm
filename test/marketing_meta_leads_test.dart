@@ -15,8 +15,9 @@ import 'package:nizan_crm/features/marketing/services/meta_leads_service.dart';
 // Meta Lead Ads: whether the server is set up (never its secrets), who gets new leads (only a manager changes it), what came in and why
 // a lead could not be taken in, Try again, Check for missed leads, and the way in from the Campaigns hub's Meta card.
 
-Map<String, dynamic> _statusJson({bool ready = true, bool manager = true, String mode = 'none', List<Map<String, dynamic>> rotate = const [], Map<String, dynamic>? lastCheck}) => {
+Map<String, dynamic> _statusJson({bool ready = true, bool manager = true, String mode = 'none', List<Map<String, dynamic>> rotate = const [], Map<String, dynamic>? lastCheck, int? pagesConnected = 1}) => {
   'config': {'appSecret': ready, 'token': ready, 'verifyToken': true, 'ready': ready, 'version': 'v25.0', 'webhookPath': '/api/meta/webhook'},
+  'pagesCheck': pagesConnected == null ? null : {'at': '2026-11-27T05:00:00.000Z', 'total': 1, 'connected': pagesConnected},
   'canManage': manager,
   'settings': {'assignMode': mode, 'rotateUsers': rotate, 'updatedByName': mode == 'rotate' ? 'Meera' : ''},
   'pageIds': ['111'],
@@ -59,9 +60,17 @@ class _Fake extends MetaLeadsService {
     return MetaLeadEvent.fromJson(const {'id': 'e2', 'status': 'created', 'leadName': 'Esha'});
   }
 
+  bool checkLater = false; // the server answers "still checking" (202)
+
   @override
-  Future<MetaCheckResult> checkMissed(int days) async {
+  Future<MetaLeadsStatus> status() async => MetaLeadsStatus.fromJson(_statusJson(
+        lastCheck: const {'days': 30, 'forms': 3, 'found': 40, 'added': 5, 'already': 35, 'retaken': 2, 'at': '2026-11-27T06:00:00.000Z', 'byName': 'Saeeda'},
+      ));
+
+  @override
+  Future<MetaCheckResult?> checkMissed(int days) async {
     checked.add(days);
+    if (checkLater) return null;
     return MetaCheckResult.fromJson({'days': days, 'forms': 3, 'found': 12, 'added': 2, 'already': 10, 'failed': 0, 'at': '2026-11-18T06:00:00.000Z', 'byName': 'Saeeda'});
   }
 
@@ -123,6 +132,31 @@ void main() {
     expect(e[0].origin, 'Instagram · form "Bridal Nov" · ad "Reel 17" · campaign "Kerala Nov"');
     expect(e[3].origin, 'Facebook (no ad)');
     expect(e.map((x) => x.statusLabel).toList(), ['New lead', 'Not taken in', 'Not taken in', 'Already a lead']);
+  });
+
+  testWidgets('"Receiving leads" only once a Page sends its leads here — the keys alone do not bring any', (t) async {
+    await _pump(t, status: _statusJson(pagesConnected: 0));
+    expect(find.text('Page not connected'), findsOneWidget);
+    expect(find.text('Receiving leads'), findsNothing);
+  });
+
+  testWidgets('the Pages never read yet: the keys are set, nothing more is claimed', (t) async {
+    await _pump(t, status: _statusJson(pagesConnected: null));
+    expect(find.text('Keys set'), findsOneWidget);
+  });
+
+  testWidgets('a long check: "still checking", followed until it is done, then its result — with the leads that had failed before', (t) async {
+    final (svc, _) = await _pump(t);
+    svc.checkLater = true;
+    await t.tap(find.byKey(const Key('meta_check_button')));
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const Key('meta_check_following')), findsOneWidget);
+    expect(find.text('Checking…'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('meta_check_following')), findsNothing);
+    expect(find.textContaining('5 taken in now (2 that had failed before)'), findsOneWidget);
   });
 
   testWidgets('set up: the counts, each setting as Set (never its value), the webhook address, the test', (t) async {
@@ -250,5 +284,11 @@ void main() {
     await t.pumpAndSettle();
     expect(went, ['meta?tab=leads']);
     expect(HubMeta.fromJson(const {}).leadAds, isFalse);
+  });
+
+  testWidgets('Campaigns hub: the keys set but no Page connected says what is missing', (t) async {
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: MetaCard(meta: HubMeta.fromJson(const {'leadAds': false, 'leadAdsKeys': true}), onImport: () {})))));
+    await t.pumpAndSettle();
+    expect(find.text('Lead Ads is set up — connect the Facebook Page so its forms arrive'), findsOneWidget);
   });
 }

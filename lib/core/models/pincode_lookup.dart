@@ -33,6 +33,13 @@ class PincodeLookup {
   final double? lat;
   final double? lng;
 
+  /// The India Post directory's word for the pincode (any pincode in India): its post office's place, district and state — and
+  /// [via] `post_office` when the suggestion came from it rather than the map.
+  final String postalArea;
+  final String postalDistrict;
+  final String postalState;
+  final String via;
+
   const PincodeLookup({
     required this.code,
     required this.found,
@@ -45,7 +52,14 @@ class PincodeLookup {
     this.area = '',
     this.lat,
     this.lng,
+    this.postalArea = '',
+    this.postalDistrict = '',
+    this.postalState = '',
+    this.via = '',
   });
+
+  /// "Feroke, Kozhikode, Kerala" — India Post's place, district and state.
+  String get postalLine => [postalArea, postalDistrict, postalState].where((x) => x.isNotEmpty).join(', ');
 
   bool get inOurList => source == 'master';
   bool get isSuggestion => source == 'geocode';
@@ -69,5 +83,9 @@ class PincodeLookup {
     area: '${j['area'] ?? ''}',
     lat: (j['lat'] as num?)?.toDouble(),
     lng: (j['lng'] as num?)?.toDouble(),
+    postalArea: j['postal'] is Map ? '${(j['postal'] as Map)['area'] ?? ''}' : '',
+    postalDistrict: j['postal'] is Map ? '${(j['postal'] as Map)['district'] ?? ''}' : '',
+    postalState: j['postal'] is Map ? '${(j['postal'] as Map)['state'] ?? ''}' : '',
+    via: '${j['via'] ?? ''}',
   );
 }

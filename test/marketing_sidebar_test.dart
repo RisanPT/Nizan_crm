@@ -243,6 +243,9 @@ void main() {
       final rig = await _pump(t, const Size(1280, 900), manager: true);
       await t.pumpAndSettle();
       expect(_nav('setup'), findsOneWidget);
+      // The sidebar scrolls: with "Clients & Reviews" added, Setup sits below a 900px window's fold.
+      await t.ensureVisible(_nav('setup'));
+      await t.pumpAndSettle();
       await t.tap(_nav('setup'));
       await t.pumpAndSettle();
       expect(rig.uri, '/marketing/eod?tab=setup');

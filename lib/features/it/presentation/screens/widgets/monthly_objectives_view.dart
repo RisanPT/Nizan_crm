@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/dashboard/presentation/widgets/dashboard_widgets.dart' show kDashGood;
 import 'package:nizan_crm/features/finance/presentation/widgets/month_year_picker.dart';
 import 'package:nizan_crm/features/it/domain/models/monthly_objective.dart';
@@ -132,21 +133,25 @@ class _MonthlyObjectivesViewState extends ConsumerState<MonthlyObjectivesView> {
 
   Widget _header(CrmTheme crm, MonthlyObjectivesPage? p) {
     final manageable = p == null ? const <MonthlyDepartment>[] : _manageable(p);
+    // on a phone the app bar above already says "Monthly Objectives": only the line under it, not the title a second time
+    final phone = ResponsiveBuilder.isMobile(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(color: crm.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(13)),
-          child: Icon(Icons.track_changes_rounded, size: 24, color: crm.primary),
-        ),
-        const SizedBox(width: 12),
+        if (!phone) ...[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: crm.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(13)),
+            child: Icon(Icons.track_changes_rounded, size: 24, color: crm.primary),
+          ),
+          const SizedBox(width: 12),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Monthly Objectives', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: crm.textPrimary, letterSpacing: -0.5)),
+              if (!phone) Text('Monthly Objectives', key: const Key('mo_heading'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: crm.textPrimary, letterSpacing: -0.5)),
               Text('Plan, track and close out each department\'s month.', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/features/sales/data/lead.dart';
+import 'package:nizan_crm/features/sales/data/lead_advanced_filter.dart';
 import 'package:nizan_crm/core/models/paginated_response.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 import 'package:nizan_crm/features/sales/services/lead_service.dart';
@@ -7,6 +8,7 @@ import 'package:nizan_crm/features/sales/services/lead_service.dart';
 export 'package:nizan_crm/features/sales/services/lead_service.dart'
     show LeadFilter, LeadCluster, LeadClusterItem,
         LeadsReport, LeadReportBucket, LeadReportPoint;
+export 'package:nizan_crm/features/sales/data/lead_advanced_filter.dart';
 
 /// Alert threshold: this many leads on the SAME event date + SAME place trigger
 /// the demand popup on the Leads screen.
@@ -48,6 +50,12 @@ final leadsProvider = FutureProvider<List<Lead>>((ref) async {
 
 /// Demand clusters — leads sharing the same event date + place at/above the
 /// threshold. Drives the Leads screen popup + reopen badge.
+/// The most demanded event dates / places / months for the list's filters ([base]) in a [window] (the Leads screen's "Most demanded").
+final leadDemandProvider = FutureProvider.autoDispose.family<LeadDemand, ({LeadFilter base, LeadDemandWindow window})>(
+  (ref, key) => ref.watch(leadServiceProvider).getLeadDemand(key.base, key.window),
+  retry: (_, _) => null,
+);
+
 final leadClustersProvider = FutureProvider<List<LeadCluster>>((ref) async {
   return ref.watch(leadServiceProvider).getLeadClusters(threshold: kLeadClusterThreshold);
 });

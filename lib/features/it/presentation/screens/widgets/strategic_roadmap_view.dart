@@ -678,7 +678,9 @@ class _StrategicRoadmapViewState extends ConsumerState<StrategicRoadmapView> {
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final access = Access.of(ref.watch(authSessionProvider));
-    final canManage = access.isFullAccess || access.isDepartmentHead || access.canManageAllPlanning;
+    // as the server decides (strategicVisionController): only those who see every project change the roadmap — not a
+    // department head, and never the CEO's read-only look
+    final canManage = !access.isViewOnly && (access.isFullAccess || access.canManageAllPlanning);
 
     final visionAsync = ref.watch(strategicVisionProvider);
     final projectsAsync = ref.watch(companyProjectsProvider(null));
@@ -958,9 +960,14 @@ class _StrategicRoadmapViewState extends ConsumerState<StrategicRoadmapView> {
             children: [
               Icon(icon, size: 16, color: color),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w700),
+              // the tile is a fixed 180 wide: a long label (or large system text) is cut, never runs off it
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ),

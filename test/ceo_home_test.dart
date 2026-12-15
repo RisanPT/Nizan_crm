@@ -244,7 +244,7 @@ Future<void> _pump(
   ];
   await tester.pumpWidget(const SizedBox.shrink());
 
-  final Widget home = const Scaffold(body: CeoHomeScreen());
+  final Widget home = const Scaffold(body: CeoOverviewView());
   await tester.pumpWidget(ProviderScope(
     overrides: overrides,
     child: withRoutes

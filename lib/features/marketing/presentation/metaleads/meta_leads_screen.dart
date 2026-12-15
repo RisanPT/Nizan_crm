@@ -9,7 +9,9 @@ import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/marketing/data/meta_leads_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
+import 'package:nizan_crm/features/marketing/presentation/metaleads/meta_pages_card.dart';
 import 'package:nizan_crm/features/marketing/services/meta_leads_service.dart';
+import 'package:nizan_crm/features/marketing/services/meta_pages_service.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 
 /// The address Meta's webhook set-up asks for: this server's API + /meta/webhook.
@@ -30,6 +32,8 @@ class MetaLeadAdsTab extends ConsumerWidget {
       onRefresh: () async {
         ref.invalidate(metaLeadsStatusProvider);
         ref.invalidate(metaEventsProvider);
+        ref.read(metaPagesAfterConnectProvider.notifier).state = null;
+        ref.invalidate(metaPagesProvider);
         await ref.read(metaLeadsStatusProvider.future).catchError((_) => const MetaLeadsStatus());
       },
       child: ListView(
@@ -68,6 +72,8 @@ class _Body extends StatelessWidget {
       MktGrid(rows: [
         [(6, _ConnectionCard(s: s)), (5, _AssignCard(s: s))],
       ]),
+      const SizedBox(height: 12),
+      MetaPagesCard(ready: s.config.ready, canManage: s.canManage),
       const SizedBox(height: 12),
       _CheckCard(s: s),
       const SizedBox(height: 12),
@@ -116,10 +122,20 @@ class _ConnectionCardState extends ConsumerState<_ConnectionCard> {
     final c = widget.s.config;
     final address = metaWebhookAddress();
     final r = _result;
+    // the Pages read on this screen, else the server's last read of them; null = not known yet
+    final pagesLive = c.ready ? ref.watch(metaPagesConnectedProvider) : null;
+    final pagesOk = pagesLive ?? (widget.s.pagesCheckedAt == null ? null : widget.s.pagesConnected > 0);
+    final (chip, chipColor) = !c.ready
+        ? ('Not set up', Mkt.grey)
+        : pagesOk == true
+            ? ('Receiving leads', Mkt.good)
+            : pagesOk == false
+                ? ('Page not connected', Mkt.warn)
+                : ('Keys set', Mkt.grey);
     return MktCard(
       title: 'Connection',
       icon: Icons.link_rounded,
-      trailing: MktChip(c.ready ? 'Receiving leads' : 'Not set up', key: const Key('meta_ready_chip'), color: c.ready ? Mkt.good : Mkt.grey),
+      trailing: MktChip(chip, key: const Key('meta_ready_chip'), color: chipColor),
       child: Column(key: const Key('meta_connection_card'), crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('The keys live on the server, never in the app. The server only says whether each one is set.', style: mktText(12, color: Mkt.inkSoft, height: 1.35)),
         const SizedBox(height: 8),
@@ -301,21 +317,63 @@ class _CheckCard extends ConsumerStatefulWidget {
 class _CheckCardState extends ConsumerState<_CheckCard> {
   int _days = 7;
   bool _running = false;
+  bool _following = false; // the server answered "still checking": the status is read until it is done
   MetaCheckResult? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.s.checking) WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  /// Read the status every few seconds while the check runs on the server (at most ~10 minutes), then show its result.
+  Future<void> _follow() async {
+    if (_following || !mounted) return;
+    setState(() => _following = true);
+    try {
+      for (var i = 0; i < 150 && mounted; i += 1) {
+        await Future<void>.delayed(const Duration(seconds: 4));
+        if (!mounted) return;
+        final s = await ref.read(metaLeadsServiceProvider).status();
+        if (!s.checking) {
+          if (!mounted) return;
+          setState(() => _result = s.lastCheck);
+          break;
+        }
+      }
+    } catch (_) {
+      // the status could not be read: the refresh below shows what is there
+    } finally {
+      if (mounted) {
+        setState(() => _following = false);
+        ref.invalidate(metaLeadsStatusProvider);
+        ref.invalidate(metaEventsProvider);
+      }
+    }
+  }
 
   Future<void> _run() async {
     setState(() => _running = true);
+    MetaCheckResult? r;
+    var later = false;
     try {
-      final r = await ref.read(metaLeadsServiceProvider).checkMissed(_days);
+      r = await ref.read(metaLeadsServiceProvider).checkMissed(_days);
+      later = r == null;
       if (!mounted) return;
-      setState(() => _result = r);
-      ref.invalidate(metaLeadsStatusProvider);
-      ref.invalidate(metaEventsProvider);
+      if (r != null) {
+        setState(() => _result = r);
+        ref.invalidate(metaLeadsStatusProvider);
+        ref.invalidate(metaEventsProvider);
+      }
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, e);
+      if (mounted) {
+        showErrorSnackBar(context, e);
+        ref.invalidate(metaLeadsStatusProvider); // a check may still be running there (a timeout): the screen shows what is true
+      }
     } finally {
       if (mounted) setState(() => _running = false);
     }
+    if (later && mounted) await _follow();
   }
 
   @override
@@ -342,10 +400,15 @@ class _CheckCardState extends ConsumerState<_CheckCard> {
           MktPrimaryButton(
             key: const Key('meta_check_button'),
             icon: Icons.sync_rounded,
-            label: _running ? 'Checking…' : 'Check now',
-            onPressed: _running || !ready ? null : _run,
+            label: _running || _following ? 'Checking…' : 'Check now',
+            onPressed: _running || _following || !ready ? null : _run,
           ),
         ]),
+        if (_following)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Still checking on the server — the result shows here when it finishes.', key: const Key('meta_check_following'), style: mktText(12, color: Mkt.inkSoft)),
+          ),
         if (last != null) ...[
           const SizedBox(height: 8),
           Text(last.summary, key: const Key('meta_last_check'), style: mktText(12, weight: FontWeight.w700, color: last.failed > 0 || (last.forms == 0 && last.problem.isNotEmpty) ? Mkt.bad : Mkt.ink)),
@@ -390,7 +453,12 @@ class _EventsCard extends ConsumerWidget {
         events.when(
           loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           error: (e, _) => MktEmpty(friendlyErrorMessage(e), icon: Icons.error_outline),
-          data: (p) => p.items.isEmpty
+          data: (p) => p.items.isEmpty && page > 1
+              ? Column(children: [
+                  MktEmpty('Nothing left on this page.', key: const Key('meta_events_empty')),
+                  TextButton(key: const Key('meta_page_first'), onPressed: () => ref.read(metaEventsPageProvider.notifier).state = p.pages.clamp(1, page - 1), child: const Text('Back to the last page')),
+                ])
+              : p.items.isEmpty
               ? MktEmpty(filter == 'all' ? 'No lead has come from Meta yet.' : 'Nothing here.', key: const Key('meta_events_empty'))
               : Column(children: [
                   for (final e in p.items) _EventRow(e: e, canOpenLead: canOpenLeads),

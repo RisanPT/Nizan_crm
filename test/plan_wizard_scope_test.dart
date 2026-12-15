@@ -326,7 +326,7 @@ void main() {
         'Scope & Lead',
         'Phases & WBS',
         'Tasks & Team',
-        'Dependencies & Gratt',
+        'Dependencies & Gantt',
       ]) {
         expect(find.text(name), findsOneWidget, reason: name);
       }
@@ -361,13 +361,13 @@ void main() {
         ); // still there, on the right
         expect(_k('wizard_cancel'), findsNothing);
         await _next(t);
-        expect(find.text('Next: Dependencies & Gratt'), findsOneWidget);
+        expect(find.text('Next: Dependencies & Gantt'), findsOneWidget);
         await _next(t);
         expect(_k('wizard_next'), findsNothing);
-        expect(find.text('Generate Gratt Plan'), findsOneWidget);
+        expect(find.text('Generate Gantt Plan'), findsOneWidget);
         await t.tap(_k('wizard_back'));
         await t.pumpAndSettle();
-        expect(find.text('Next: Dependencies & Gratt'), findsOneWidget);
+        expect(find.text('Next: Dependencies & Gantt'), findsOneWidget);
       },
     );
 
@@ -375,7 +375,7 @@ void main() {
       await _open(t);
       await t.tap(_k('wizard_cancel'));
       await t.pumpAndSettle();
-      expect(find.text('Functional Plan & Gratt Auto-Scheduler'), findsNothing);
+      expect(find.text('Functional Plan & Gantt Auto-Scheduler'), findsNothing);
     });
 
     testWidgets(

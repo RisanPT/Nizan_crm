@@ -224,6 +224,22 @@ Future<bool> showSnapshotEditor(
                     child: Text(_weekLabel(weekOf)),
                   ),
                 ),
+                // The newest Competitor watch from a Daily EOD: copy its numbers in (never saved on its own).
+                if (competitor.latestWatch != null) ...[
+                  8.h,
+                  TextButton.icon(
+                    onPressed: () => setLocal(() {
+                      final w = competitor.latestWatch!;
+                      String n(num? v) => v == null ? '' : (v == v.roundToDouble() ? v.toInt().toString() : '$v');
+                      if (w.followers != null) metricCtrls['followers']!.text = n(w.followers);
+                      if (w.engagementRate != null) metricCtrls['engagementRate']!.text = n(w.engagementRate);
+                      if (w.postsPerWeek != null) metricCtrls['postingFrequency']!.text = n(w.postsPerWeek);
+                      if (w.reviewCount != null) metricCtrls['reviews']!.text = n(w.reviewCount);
+                    }),
+                    icon: const Icon(Icons.travel_explore_outlined, size: 17),
+                    label: Text('Use numbers from the ${competitor.latestWatch!.date} watch'),
+                  ),
+                ],
                 14.h,
                 Text('METRICS',
                     style: TextStyle(

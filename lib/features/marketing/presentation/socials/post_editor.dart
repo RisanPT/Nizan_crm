@@ -8,6 +8,7 @@ import 'package:nizan_crm/features/marketing/data/team_models.dart';
 import 'package:nizan_crm/features/marketing/presentation/kit/mkt_kit.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/link_pickers.dart';
 import 'package:nizan_crm/features/marketing/presentation/portfolio/portfolio_widgets.dart' show shootDay;
+import 'package:nizan_crm/features/marketing/presentation/socials/post_credit_section.dart';
 import 'package:nizan_crm/features/marketing/presentation/socials/socials_widgets.dart';
 import 'package:nizan_crm/features/marketing/services/portfolio_service.dart';
 import 'package:nizan_crm/features/marketing/services/socials_service.dart';
@@ -62,6 +63,8 @@ class _PostFormState extends ConsumerState<_PostForm> {
   late String? _shootId = widget.post?.shootId;
   // titles of what was picked in this form (a saved link's title is read from the server)
   String? _assetTitle, _shootTitle;
+  // whose work it is, as changed in this form (PostCreditSection): {} = left to the server
+  Map<String, dynamic> _credit = const {};
   bool _saving = false;
   String? _error;
 
@@ -148,6 +151,7 @@ class _PostFormState extends ConsumerState<_PostForm> {
       // with an asset the server takes the asset's shoot; without one, the shoot named here
       if (_assetId == null) 'shootId': _shootId,
       'metrics': {for (final e in _metrics.entries) if (e.value.text.trim().isNotEmpty) e.key: int.tryParse(e.value.text.trim()) ?? 0},
+      ..._credit,
     };
     try {
       await ref.read(marketingSocialsServiceProvider).savePost(body, id: widget.post?.id);
@@ -231,7 +235,7 @@ class _PostFormState extends ConsumerState<_PostForm> {
                 const SizedBox(height: 10),
                 TextField(key: const Key('post_campaign'), controller: _campaign, decoration: _dec('Campaign (optional)')),
                 const SizedBox(height: 14),
-                Text('From the Creative Portfolio', style: mktText(13, weight: FontWeight.w800)),
+                Text('From Portfolio Management', style: mktText(13, weight: FontWeight.w800)),
                 Text('Only an approved or final asset can be posted. The post then counts as an output of the asset\'s shoot.', style: mktText(11.5, color: Mkt.inkSoft)),
                 const SizedBox(height: 8),
                 LinkField(key: const Key('post_asset'), label: 'Asset (approved or final)', icon: Icons.verified_outlined, hint: 'No asset', value: _assetLabel(), onTap: _pickAsset, onClear: () => setState(() {
@@ -255,6 +259,8 @@ class _PostFormState extends ConsumerState<_PostForm> {
                   locked: _assetId != null,
                   note: _assetId != null ? (_shootId == null ? 'The asset belongs to no shoot.' : 'The asset\'s shoot.') : null,
                 ),
+                const SizedBox(height: 14),
+                PostCreditSection(postId: widget.post?.id, caption: _caption, onChanged: (c) => _credit = c),
                 const SizedBox(height: 10),
                 TextField(key: const Key('post_thumb'), controller: _thumb, decoration: _dec('Thumbnail link (optional)', hint: 'https://…')),
                 const SizedBox(height: 10),

@@ -41,6 +41,41 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // The artists' portfolio videos (lib/core/security/secure_screen.dart): every <video> the app plays goes without the browser's own
+    // Download, Picture-in-picture, Cast / AirPlay and right-click "Save video as…". A browser cannot stop a screenshot or a screen
+    // recording: the viewer's name over the video is what stays on a copy.
+    (function () {
+      function lock(v) {
+        if (v.__teamnLocked) return;
+        v.__teamnLocked = true;
+        v.disablePictureInPicture = true;
+        v.disableRemotePlayback = true;
+        v.setAttribute('disablepictureinpicture', '');
+        v.setAttribute('disableremoteplayback', '');
+        v.setAttribute('x-webkit-airplay', 'deny');
+        v.setAttribute('controlslist', 'nodownload noplaybackrate noremoteplayback');
+        v.addEventListener('enterpictureinpicture', function () {
+          if (document.exitPictureInPicture) document.exitPictureInPicture().catch(function () {});
+        });
+      }
+      function scan(node) {
+        if (!node || node.nodeType !== 1) return;
+        if (node.tagName === 'VIDEO') lock(node);
+        if (node.querySelectorAll) node.querySelectorAll('video').forEach(lock);
+        if (node.shadowRoot) scan(node.shadowRoot.firstElementChild);
+      }
+      new MutationObserver(function (changes) {
+        changes.forEach(function (c) { c.addedNodes.forEach(scan); });
+      }).observe(document.documentElement, { childList: true, subtree: true });
+      window.addEventListener('contextmenu', function (e) {
+        var path = e.composedPath ? e.composedPath() : [e.target];
+        for (var i = 0; i < path.length; i++) {
+          if (path[i] && path[i].tagName === 'VIDEO') { e.preventDefault(); return; }
+        }
+      }, true);
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

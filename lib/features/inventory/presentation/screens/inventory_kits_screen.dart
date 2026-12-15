@@ -11,6 +11,7 @@ import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/inventory/controllers/inventory_controller.dart';
 import 'package:nizan_crm/services/user_service.dart';
 import 'package:nizan_crm/features/inventory/presentation/widgets/inventory_widgets.dart';
+import 'package:nizan_crm/features/inventory/utils/inventory_kit_report.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 
@@ -677,13 +678,25 @@ class _InventoryKitsScreenState extends ConsumerState<InventoryKitsScreen> {
                       '${staffIds.length} staff equipped',
               actionLabel: isMobile ? 'New' : 'New Kit',
               onAction: () => _editKit(),
-              trailing: IconButton(
-                tooltip: 'Refresh',
-                icon: Icon(Icons.refresh_rounded, color: crm.textSecondary),
-                onPressed: () {
-                  ref.invalidate(staffKitsProvider);
-                  ref.invalidate(inventoryProductsProvider);
-                },
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const Key('kitsDownloadReport'),
+                    tooltip: 'Download Kit Assigned Report',
+                    icon: Icon(Icons.download_rounded, color: crm.primary),
+                    onPressed: () => exportKitAssignedReport(context, ref),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh',
+                    icon: Icon(Icons.refresh_rounded, color: crm.textSecondary),
+                    onPressed: () {
+                      ref.invalidate(staffKitsProvider);
+                      ref.invalidate(inventoryProductsProvider);
+                      ref.invalidate(kitAssignmentsProvider);
+                    },
+                  ),
+                ],
               ),
             ),
             16.h,

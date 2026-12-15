@@ -239,6 +239,17 @@ void main() {
     Finder trial(String id) => find.byKey(ValueKey('cal_trial_$id'));
     Finder mark = find.byKey(const Key('cal_influencer_mark'));
 
+    testWidgets('the CEO reads the calendar: no New Booking; a work opens its details with no Edit and no booking screen', (t) async {
+      await open(t, role: 'ceo', access: const Access(AppRole.ceo, {'ceo', 'calendar'}, roleKey: 'ceo'));
+      expect(find.text('New Booking'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await t.tap(find.text('ANU • BRIDAL'));
+      await t.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget, reason: 'the work\'s details, here');
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Open booking'), findsNothing);
+    });
+
     testWidgets('as before, Works only: no trials; the key names the influencer colour', (t) async {
       await open(t);
       expect(find.text('Works only'), findsOneWidget, reason: 'the Show button');

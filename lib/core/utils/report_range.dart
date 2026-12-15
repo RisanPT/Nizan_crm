@@ -17,6 +17,8 @@ const int kMaxFinanceReportDays = 800;
 enum ReportPreset {
   today('Today'),
   yesterday('Yesterday'),
+  thisWeek('This week'),
+  lastWeek('Last week'),
   last7('Last 7 days'),
   last30('Last 30 days'),
   thisMonth('This month'),
@@ -149,6 +151,20 @@ ReportRange reportRangeFor(ReportPreset p, DateTime now) {
     case ReportPreset.yesterday:
       final y = DateTime(today.year, today.month, today.day - 1);
       return ReportRange(from: y, to: y, preset: p);
+    case ReportPreset.thisWeek:
+      final mon = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+      return ReportRange(
+        from: mon,
+        to: DateTime(mon.year, mon.month, mon.day + 6),
+        preset: p,
+      );
+    case ReportPreset.lastWeek:
+      final mon = DateTime(today.year, today.month, today.day - (today.weekday - 1) - 7);
+      return ReportRange(
+        from: mon,
+        to: DateTime(mon.year, mon.month, mon.day + 6),
+        preset: p,
+      );
     case ReportPreset.last7:
       return ReportRange(
         from: DateTime(today.year, today.month, today.day - 6),
@@ -183,6 +199,17 @@ ReportRange reportRangeFor(ReportPreset p, DateTime now) {
     case ReportPreset.all:
       return ReportRange.all();
   }
+}
+
+/// A whole calendar week (Monday to Sunday) as a range.
+ReportRange weekRange(DateTime inWeek) {
+  final d = dayOf(inWeek);
+  final mon = DateTime(d.year, d.month, d.day - (d.weekday - 1));
+  return ReportRange(
+    from: mon,
+    to: DateTime(mon.year, mon.month, mon.day + 6),
+    preset: ReportPreset.custom,
+  );
 }
 
 /// A whole calendar month as a range (e.g. for a screen that works by month and downloads by days).

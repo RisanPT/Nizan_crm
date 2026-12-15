@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/auth/access_control.dart';
+import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/it/data/project.dart';
 import 'package:nizan_crm/features/it/domain/models/it_task_model.dart';
 import 'package:nizan_crm/features/it/presentation/controllers/it_tasks_notifier.dart';
@@ -62,6 +64,8 @@ class ITProjectScreen extends ConsumerWidget {
         (project?.targetDepartment ?? kItDepartment).toLowerCase().trim() == kItDepartment.toLowerCase();
     const tabCount = 7;
     assert(tabCount == ProjectTab.values.length);
+    // the CEO's read-only look: no Add Task / plan wizard even before the project has loaded (or if it fails to)
+    final viewOnly = Access.of(ref.watch(authSessionProvider)).isViewOnly;
 
     return DefaultTabController(
       length: tabCount,
@@ -71,7 +75,7 @@ class ITProjectScreen extends ConsumerWidget {
           void openTab(int i) => DefaultTabController.of(tabContext).animateTo(i);
 
           Widget actions({required bool narrow}) => Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (project == null || project.access.canCreateTasks) ...[
+                if (project == null ? !viewOnly : project.access.canCreateTasks) ...[
                   OutlinedButton.icon(
                     key: const Key('gantt_plan_wizard'),
                     style: OutlinedButton.styleFrom(
@@ -90,7 +94,7 @@ class ITProjectScreen extends ConsumerWidget {
                       onPlanCreated: () => openTab(ProjectTab.timeline.index),
                     ),
                     icon: Icon(Icons.trending_up_rounded, size: 18, color: crm.primary),
-                    label: const Text('Gratt Plan Wizard', style: TextStyle(fontWeight: FontWeight.w600)),
+                    label: const Text('Gantt Plan Wizard', style: TextStyle(fontWeight: FontWeight.w600)),
                   ),
                   FilledButton.icon(
                     key: const Key('add_task'),

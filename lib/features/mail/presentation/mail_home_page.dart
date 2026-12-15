@@ -210,7 +210,7 @@ class _FolderRail extends ConsumerWidget {
               children: [
                 Text('TEAM N', style: MailBrand.eyebrow()),
                 const SizedBox(height: 2),
-                Text('Mail', style: MailBrand.serif(30, color: MailBrand.maroon)),
+                Text('N Mail', style: MailBrand.serif(30, color: MailBrand.maroon)),
                 const SizedBox(height: 6),
                 const MailGoldRule(),
               ],

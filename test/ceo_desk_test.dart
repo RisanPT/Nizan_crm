@@ -458,6 +458,8 @@ void main() {
       expect(find.text('Support'), findsNothing);
       expect(find.text('Backup'), findsNothing);
       expect(find.text('Profile'), findsOneWidget);
+      // every artist's finished work (the user, 2026-12-04: "CEO needs show the portfolio")
+      expect(find.byKey(const Key('sidebar_ceo_artist_gallery'), skipOffstage: false), findsOneWidget);
     });
 
     testWidgets('the number waiting is on Decisions', (tester) async {
