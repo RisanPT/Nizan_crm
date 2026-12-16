@@ -706,6 +706,7 @@ class _Feed extends ConsumerWidget {
                   day: _shortDay(w.firstDay),
                   picture: p.picture,
                   onOpenOutside: link == null ? null : () async => link(),
+                  outsideLabel: p.isDropbox ? 'Dropbox' : 'Instagram',
                   onDetails: () => showWorkDetail(context, w),
                   detailsLabel: 'Open the work',
                 )
@@ -754,7 +755,8 @@ class _Feed extends ConsumerWidget {
         day: post.publishedDay,
         // a colleague's work is found by its artists and its look — never by its client
         words: [...post.artists.map((a) => a.name), ...post.tags, post.title, for (final c in post.credits) if (c.part.isNotEmpty) partLabel(c.part)].join(' ').toLowerCase(),
-        play: post.isDropbox && post.isVideo ? galleryPlayItem(post, opener: opener, details: () => _reviewPost(context, ref, post), detailsLabel: 'Review') : null,
+        // one kept out as Rejected — for training (only a head who is an artist too is sent those) is not played in the feed
+        play: post.isDropbox && post.isVideo && !post.rejected ? galleryPlayItem(post, opener: opener, details: () => _reviewPost(context, ref, post), detailsLabel: 'Review') : null,
         tile: (play) => FeedTile(
           key: Key('others_post_${post.id}'),
           picture: post.picture,
@@ -762,14 +764,16 @@ class _Feed extends ConsumerWidget {
           views: post.isDropbox ? 0 : post.views,
           // a colleague's work: her artists, never the bride
           caption: post.credits.isNotEmpty ? creditLine(post.credits) : post.artists.isEmpty ? 'A colleague' : post.artists.map((a) => a.name).join(', '),
-          previewId: post.previewId,
+          badge: post.rejected ? 'Rejected' : null,
+          badgeColor: post.rejected ? Reel.red : null,
+          previewId: post.rejected ? '' : post.previewId,
           onTap: play ?? () => _reviewPost(context, ref, post),
           menu: [
             (label: 'Review this work', icon: Icons.rate_review_outlined, onTap: () => _reviewPost(context, ref, post)),
             if (play != null)
               (label: 'Play', icon: Icons.play_circle_outline_rounded, onTap: play)
             else if (post.isDropbox)
-              (label: 'View', icon: Icons.photo_outlined, onTap: () => showGalleryWork(context, post: post)),
+              (label: 'View', icon: post.isVideo ? Icons.play_circle_outline_rounded : Icons.photo_outlined, onTap: () => showGalleryWork(context, post: post)),
             if (link != null) (label: post.isDropbox ? 'Open in Dropbox' : 'Open on Instagram', icon: Icons.open_in_new_rounded, onTap: link),
             _saveItem(ref, saved, post.id),
           ],

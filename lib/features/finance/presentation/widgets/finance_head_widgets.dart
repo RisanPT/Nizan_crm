@@ -140,6 +140,7 @@ class FhKpiCard extends StatelessWidget {
     required this.label,
     required this.figure,
     this.upIsGood = true,
+    this.against = 'last month',
     this.note,
     this.onTap,
   });
@@ -148,6 +149,9 @@ class FhKpiCard extends StatelessWidget {
   final String label;
   final FhFigure figure;
   final bool upIsGood;
+
+  /// What the change is read against: 'last month', or a custom range's 'previous 10 days' / '30 Nov' (bank and cash).
+  final String against;
   final String? note;
   final VoidCallback? onTap;
 
@@ -172,13 +176,24 @@ class FhKpiCard extends StatelessWidget {
           final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: crm.textPrimary)),
             const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(fhMoney(figure.value), style: TextStyle(fontSize: narrow ? 22 : 25, fontWeight: FontWeight.w800, color: crm.primary, height: 1.15)),
+            SizedBox(
+              height: (narrow ? 22 : 25) * 1.15, // a figure shrunk to fit keeps the card as tall as its neighbours
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(fhMoney(figure.value), style: TextStyle(fontSize: narrow ? 22 : 25, fontWeight: FontWeight.w800, color: crm.primary, height: 1.15)),
+              ),
             ),
             const SizedBox(height: 2),
-            FhChange(change: figure.change, against: 'last month', upIsGood: upIsGood, size: narrow ? 11 : 12),
+            // a custom range's "▲ 253% vs previous 16 days" shrinks to fit rather than being cut (one height, so the cards stay even)
+            SizedBox(
+              height: (narrow ? 11 : 12) * 1.4,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: FhChange(change: figure.change, against: against, upIsGood: upIsGood, size: narrow ? 11 : 12),
+              ),
+            ),
             if (note != null) Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: fhBad)),
           ]);
           return Padding(
@@ -431,7 +446,15 @@ class FhStatTile extends StatelessWidget {
           child: Text(value, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: crm.textPrimary)),
         ),
         const SizedBox(height: 4),
-        FhChange(change: change, against: against, upIsGood: upIsGood, size: 11),
+        // (a custom range's "vs previous 12 days" shrinks to fit a phone's tile rather than being cut; one height, so a row stays even)
+        SizedBox(
+          height: 11 * 1.4,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: FhChange(change: change, against: against, upIsGood: upIsGood, size: 11),
+          ),
+        ),
       ]),
     );
   }
@@ -452,11 +475,14 @@ class _TileGrid extends StatelessWidget {
 
 /// The line under the tiles: one point per bucket (none for one still to come).
 class FhLineChart extends StatelessWidget {
-  const FhLineChart({super.key, required this.labels, required this.values, this.money = false, this.height = 120});
+  const FhLineChart({super.key, required this.labels, required this.values, this.money = false, this.height = 120, this.fit = false});
   final List<String> labels;
   final List<double?> values;
   final bool money;
   final double height;
+
+  /// Show every n-th label, as many as fit the width (a custom range's line: up to 31 days or 14 weeks).
+  final bool fit;
 
   @override
   Widget build(BuildContext context) {
@@ -465,6 +491,8 @@ class FhLineChart extends StatelessWidget {
     final (top, step) = fhScale(values.fold<double>(0, (m, v) => math.max(m, v ?? 0)));
     return LayoutBuilder(builder: (context, box) {
       final crowded = labels.length > 7 && box.maxWidth < 520;
+      final widest = labels.fold<int>(0, (m, l) => math.max(m, l.length));
+      final every = fit ? math.max(1, (labels.length * (widest * 6.2 + 12) / math.max(1, box.maxWidth - 34)).ceil()) : (crowded ? 2 : 1);
       return SizedBox(
         height: height,
         child: LineChart(
@@ -493,7 +521,7 @@ class FhLineChart extends StatelessWidget {
                   reservedSize: 24,
                   getTitlesWidget: (v, meta) {
                     final i = v.round();
-                    if ((v - i).abs() > 0.01 || i < 0 || i >= labels.length || (crowded && i.isOdd)) return const SizedBox.shrink();
+                    if ((v - i).abs() > 0.01 || i < 0 || i >= labels.length || i % every != 0) return const SizedBox.shrink();
                     return Padding(padding: const EdgeInsets.only(top: 6), child: Text(labels[i], style: TextStyle(fontSize: 10.5, color: crm.textSecondary)));
                   },
                 ),
@@ -537,10 +565,12 @@ class FhLineChart extends StatelessWidget {
   }
 }
 
-/// Sales Overview or Receivables for [month], with its own Daily / Weekly / Monthly.
+/// Sales Overview or Receivables for [month], with its own Daily / Weekly / Monthly — or over the header's custom [range], drawn by
+/// day / week / month as its length suits (no pills then).
 class FhActivityCard extends ConsumerStatefulWidget {
-  const FhActivityCard({super.key, required this.month, required this.receivables});
+  const FhActivityCard({super.key, required this.month, required this.receivables, this.range});
   final String month;
+  final ({String from, String to})? range;
 
   /// false: Sales Overview; true: Receivables.
   final bool receivables;
@@ -554,22 +584,34 @@ class _FhActivityCardState extends ConsumerState<FhActivityCard> {
 
   @override
   Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    final range = widget.range;
     final q = (month: widget.month, view: _view);
-    final async = ref.watch(fhActivityProvider(q));
+    final async = range != null ? ref.watch(fhActivityRangeProvider(range)) : ref.watch(fhActivityProvider(q));
     final rec = widget.receivables;
     final prefix = rec ? 'fh_recv' : 'fh_sales';
+    final unit = switch (async.value?.unit) { 'week' => 'By week', 'month' => 'By month', _ => 'By day' };
     return FhPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FhTitle(
           icon: rec ? Icons.currency_rupee_rounded : Icons.groups_rounded,
           title: rec ? 'Receivables' : 'Sales Overview',
-          trailing: [FhPills(keyPrefix: prefix, options: _views, selected: _view, onSelected: (v) => setState(() => _view = v))],
+          trailing: [
+            if (range == null)
+              FhPills(keyPrefix: prefix, options: _views, selected: _view, onSelected: (v) => setState(() => _view = v))
+            else
+              Text(unit, key: Key('${prefix}_unit'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: crm.textSecondary)),
+          ],
         ),
         const SizedBox(height: 12),
         // the figures already on screen stay while another view loads
         switch (async) {
           AsyncValue(:final value?) => _body(value),
-          AsyncValue(:final error?) => AppErrorView(error: error, compact: true, onRetry: () => ref.invalidate(fhActivityProvider(q))),
+          AsyncValue(:final error?) => AppErrorView(
+              error: error,
+              compact: true,
+              onRetry: () => range != null ? ref.invalidate(fhActivityRangeProvider(range)) : ref.invalidate(fhActivityProvider(q)),
+            ),
           _ => const SizedBox(height: 220, child: Center(child: CircularProgressIndicator())),
         },
       ]),
@@ -589,7 +631,7 @@ class _FhActivityCardState extends ConsumerState<FhActivityCard> {
           FhStatTile(key: const Key('fh_recv_balance'), icon: Icons.balance_rounded, label: 'Balance Receivables', value: fhMoney(r.balance), change: changePct(r.balance, p.balance), against: against, upIsGood: false),
         ]),
         const SizedBox(height: 14),
-        FhLineChart(key: const Key('fh_recv_line'), labels: labels, values: [for (final b in a.buckets) b.collected], money: true),
+        FhLineChart(key: const Key('fh_recv_line'), labels: labels, values: [for (final b in a.buckets) b.collected], money: true, fit: a.view == 'custom'),
       ]);
     }
     final s = a.sales;
@@ -602,7 +644,7 @@ class _FhActivityCardState extends ConsumerState<FhActivityCard> {
         FhStatTile(key: const Key('fh_sales_balance'), icon: Icons.balance_rounded, label: 'Balance Amount', value: fhMoney(s.balance), change: changePct(s.balance, p.balance), against: against, upIsGood: false),
       ]),
       const SizedBox(height: 14),
-      FhLineChart(key: const Key('fh_sales_line'), labels: labels, values: [for (final b in a.buckets) b.customers?.toDouble()]),
+      FhLineChart(key: const Key('fh_sales_line'), labels: labels, values: [for (final b in a.buckets) b.customers?.toDouble()], fit: a.view == 'custom'),
     ]);
   }
 }
@@ -611,18 +653,21 @@ class _FhActivityCardState extends ConsumerState<FhActivityCard> {
 /// Department-wise Expenses: Daily (the anchor day), Weekly (its Mon–Sun so far), Monthly (the chosen month) or a range picked on
 /// the calendar. Monthly adds up to the Total Expenses card.
 class FhDepartmentCard extends ConsumerStatefulWidget {
-  const FhDepartmentCard({super.key, required this.month, required this.anchor, this.now});
+  const FhDepartmentCard({super.key, required this.month, required this.anchor, this.now, this.range});
   final DateTime month; // the first of the chosen month
   final DateTime anchor; // today while the month runs, else its last day
   final DateTime? now;
+
+  /// The header's custom range: the card starts on it (its own pills and calendar still work).
+  final DateTimeRange? range;
 
   @override
   ConsumerState<FhDepartmentCard> createState() => _FhDepartmentCardState();
 }
 
 class _FhDepartmentCardState extends ConsumerState<FhDepartmentCard> {
-  String? _preset = 'monthly';
-  DateTimeRange? _custom;
+  late String? _preset = widget.range == null ? 'monthly' : null;
+  late DateTimeRange? _custom = widget.range;
 
   DateTimeRange get _range {
     final a = widget.anchor;
@@ -640,7 +685,13 @@ class _FhDepartmentCardState extends ConsumerState<FhDepartmentCard> {
   @override
   void didUpdateWidget(covariant FhDepartmentCard old) {
     super.didUpdateWidget(old);
-    if (old.month != widget.month && _preset == null) _preset = 'monthly'; // a new month: back to that month
+    if (old.range != widget.range) {
+      // the header's range picked (that range) or cleared (back to the month)
+      _custom = widget.range;
+      _preset = widget.range == null ? 'monthly' : null;
+    } else if (old.month != widget.month && _preset == null) {
+      _preset = 'monthly'; // a new month: back to that month
+    }
   }
 
   Future<void> _pick() async {

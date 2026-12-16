@@ -100,7 +100,13 @@ Future<bool> confirmOpenOutside(BuildContext context, PostConsent? consent) asyn
 
 /// Opens a work's [link] outside the app (Dropbox / Instagram) — asking first without her yes. False when not opened.
 Future<bool> openWorkOutside(BuildContext context, WidgetRef ref, String link, {PostConsent? consent}) async {
-  if (link.isEmpty || !await confirmOpenOutside(context, consent)) return false;
+  // no link: this login is not sent one (an artist, the Artist Head, HR, the panel — the work stays inside the app). Say so, never a
+  // button that does nothing (audit 2026-12-15)
+  if (link.isEmpty) {
+    showErrorSnackBar(context, null, fallback: 'This work opens only inside the app.');
+    return false;
+  }
+  if (!await confirmOpenOutside(context, consent)) return false;
   final ok = await ref.read(portfolioLinkOpenerProvider)(Uri.parse(link));
   if (!ok && context.mounted) showErrorSnackBar(context, null, fallback: 'Could not open the link.');
   return ok;

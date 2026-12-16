@@ -345,8 +345,11 @@ class PortfolioMe {
 
 /// A colleague's post (never the client).
 class OthersPost {
-  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection, this.mine = false, this.credits = const [], this.locked = false, this.sentBack, this.version = 1, this.consent, this.instagram = ''});
+  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection, this.mine = false, this.credits = const [], this.locked = false, this.sentBack, this.version = 1, this.consent, this.instagram = '', this.status = ''});
   final String id, contentType, mediaType, picture, permalink, publishedDay;
+
+  /// Where a Dropbox work is (published / rejected / submitted / returned) — sent with one the Creative Director or a head just changed.
+  final String status;
 
   /// A Dropbox work, for those who may take it out of the app only: may we post it — the bride's answer (null = not sent to this viewer).
   final PostConsent? consent;
@@ -410,6 +413,7 @@ class OthersPost {
         title: _s(j['title']),
         workDay: _s(j['workDay']),
         client: _s(j['client']),
+        status: _s(j['status']),
         mine: j['mine'] == true,
         rejected: _b(j['rejected']),
         rejection: ItemRejection.maybe(j['rejection']),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/widgets/range_calendar.dart';
 import 'package:nizan_crm/features/accounts/controllers/admin_expense_controller.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
 import 'package:nizan_crm/features/accounts/controllers/expense_controller.dart';
@@ -41,7 +42,8 @@ const _orange = Color(0xFFC2410C);
 
 /// Finance Head → Dashboard, laid out after the user's mockup (2026-12-07): the month's Bank Balance, Cash in Hand, Total Revenue
 /// and Total Expenses against last month; Revenue vs Expenses across the financial year; Sales Overview and Receivables by day,
-/// week or month; Department-wise Expenses. Under them, the cards this screen had before (what needs attention, payments due, bank
+/// week or month; Department-wise Expenses. "Custom range" (2026-12-15) puts the cards, Sales, Receivables and Departments on days
+/// of the user's own, each against the period before. Under them, the cards this screen had before (what needs attention, payments due, bank
 /// balances, money owed, budget, GST & TDS, decisions, shortcuts — on the Month-End Review's numbers).
 class FinanceHeadDashboardScreen extends ConsumerStatefulWidget {
   const FinanceHeadDashboardScreen({super.key, this.now});
@@ -67,6 +69,11 @@ class _FinanceHeadDashboardScreenState
   /// The day the month is read at: today while it runs, else its last day.
   DateTime get _anchor => _isThisMonth ? DateTime(_now.year, _now.month, _now.day) : DateTime(_year, _month + 1, 0);
 
+  /// Days of the user's own ("Custom range", 2026-12-15): the 4 cards, Sales Overview, Receivables and Department-wise Expenses
+  /// read them instead of the month (the financial-year chart and the cards underneath stay on the month). null = the month.
+  DateTimeRange? _range;
+  ({String from, String to})? get _rangeKey => _range == null ? null : (from: fhDay(_range!.start), to: fhDay(_range!.end));
+
   Future<void> _pickMonth() async {
     final picked = await showMonthYearPicker(context, month: _month, year: _year);
     if (picked == null || !mounted) return;
@@ -75,12 +82,36 @@ class _FinanceHeadDashboardScreenState
     setState(() {
       _month = ahead ? _now.month : picked.month;
       _year = ahead ? _now.year : picked.year;
+      _range = null; // a month picked: the dashboard is that month again
     });
+  }
+
+  Future<void> _pickRange() async {
+    final today = DateTime(_now.year, _now.month, _now.day);
+    final monthEnd = DateTime(_year, _month + 1, 0);
+    final picked = await showRangeCalendar(
+      context,
+      initial: _range ?? DateTimeRange(start: DateTime(_year, _month), end: monthEnd.isAfter(today) ? today : monthEnd),
+      lastDate: today,
+      title: 'Dashboard dates',
+      now: widget.now,
+    );
+    if (picked == null || !mounted) return;
+    final start = DateTime(picked.start.year, picked.start.month, picked.start.day);
+    final end = DateTime(picked.end.year, picked.end.month, picked.end.day);
+    // at most a year, as the server reads it (its last day at most 366 days after its first)
+    if (DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays > 366) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choose a year or less.')));
+      return;
+    }
+    setState(() => _range = DateTimeRange(start: start, end: end));
   }
 
   void _refresh() {
     ref.invalidate(fhSummaryProvider);
     ref.invalidate(fhActivityProvider);
+    ref.invalidate(fhSummaryRangeProvider);
+    ref.invalidate(fhActivityRangeProvider);
     ref.invalidate(fhDepartmentsProvider);
     ref.invalidate(monthEndReviewProvider(_key));
     ref.invalidate(taxFilingBoardProvider(_key));
@@ -115,8 +146,17 @@ class _FinanceHeadDashboardScreenState
               const SizedBox(height: 16),
               _activity(wide),
               const SizedBox(height: 16),
-              FhDepartmentCard(month: DateTime(_year, _month), anchor: _anchor, now: widget.now),
+              FhDepartmentCard(month: DateTime(_year, _month), anchor: _anchor, now: widget.now, range: _range),
               const SizedBox(height: 28),
+              if (_range != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'The cards below are for ${DateFormat('MMMM yyyy').format(DateTime(_year, _month))}.',
+                    key: const Key('fh_below_month'),
+                    style: TextStyle(fontSize: 13, color: context.crmColors.textSecondary),
+                  ),
+                ),
               // the cards this screen had before the mockup
               review.when(
                 loading: () => const Padding(
@@ -155,8 +195,10 @@ class _FinanceHeadDashboardScreenState
                 style: TextStyle(fontSize: 14.5, color: crm.textSecondary)),
           ],
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton(
               key: const Key('fh_month'),
@@ -176,7 +218,7 @@ class _FinanceHeadDashboardScreenState
                 const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
               ]),
             ),
-            const SizedBox(width: 6),
+            _rangeButton(crm),
             IconButton(
               key: const Key('fh_refresh'),
               tooltip: 'Refresh',
@@ -189,10 +231,57 @@ class _FinanceHeadDashboardScreenState
     );
   }
 
+  /// "Custom range" — or, once one is picked, its days (filled) with a × back to the month.
+  Widget _rangeButton(CrmTheme crm) {
+    final r = _range;
+    if (r == null) {
+      return OutlinedButton.icon(
+        key: const Key('fh_custom'),
+        onPressed: _pickRange,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: crm.textPrimary,
+          backgroundColor: crm.surface,
+          side: BorderSide(color: crm.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        ),
+        icon: Icon(Icons.date_range_rounded, size: 18, color: crm.primary),
+        label: const Text('Custom range', style: TextStyle(fontWeight: FontWeight.w600)),
+      );
+    }
+    return Material(
+      color: crm.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        InkWell(
+          key: const Key('fh_custom'),
+          onTap: _pickRange,
+          borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.date_range_rounded, size: 18, color: Colors.white),
+              const SizedBox(width: 8),
+              Text(fhRangeLabel(r.start, r.end), style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+            ]),
+          ),
+        ),
+        IconButton(
+          key: const Key('fh_custom_clear'),
+          tooltip: 'Back to the month',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(() => _range = null),
+          icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white),
+        ),
+      ]),
+    );
+  }
+
   // ── The 4 cards and Revenue vs Expenses ──────────────────────────────────
   Widget _top(bool wide) {
     final crm = context.crmColors;
-    final async = ref.watch(fhSummaryProvider(_monthKey));
+    final rangeKey = _rangeKey;
+    final async = rangeKey != null ? ref.watch(fhSummaryRangeProvider(rangeKey)) : ref.watch(fhSummaryProvider(_monthKey));
     return switch (async) {
       AsyncValue(:final value?) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,6 +291,10 @@ class _FinanceHeadDashboardScreenState
               final cols = c.maxWidth >= 900 ? 4 : 2;
               final w = (c.maxWidth - 14 * (cols - 1)) / cols;
               final missing = value.accountsMissing;
+              // a custom range: revenue and expenses against its previous period, bank and cash against the day before it began
+              final flows = value.compare;
+              final opening = DateTime.tryParse(value.opening);
+              final balances = value.custom && opening != null ? DateFormat('d MMM').format(opening) : flows;
               final cards = [
                 FhKpiCard(
                   key: const Key('fh_card_bank'),
@@ -209,6 +302,7 @@ class _FinanceHeadDashboardScreenState
                   tint: fhRed,
                   label: 'Bank Balance',
                   figure: value.bank,
+                  against: balances,
                   note: missing > 0 ? '$missing account${missing == 1 ? '' : 's'} had no balance then' : null,
                   onTap: () => context.go('/company-finance/bank-balance'),
                 ),
@@ -218,6 +312,7 @@ class _FinanceHeadDashboardScreenState
                   tint: fhGreen,
                   label: 'Cash in Hand',
                   figure: value.cash,
+                  against: balances,
                   onTap: () => context.go('/company-finance/bank-balance'),
                 ),
                 FhKpiCard(
@@ -226,6 +321,7 @@ class _FinanceHeadDashboardScreenState
                   tint: crm.primary,
                   label: 'Total Revenue',
                   figure: value.revenue,
+                  against: flows,
                   onTap: () => context.go('/company-finance/profit-loss'),
                 ),
                 FhKpiCard(
@@ -234,6 +330,7 @@ class _FinanceHeadDashboardScreenState
                   tint: fhOrange,
                   label: 'Total Expenses',
                   figure: value.expenses,
+                  against: flows,
                   upIsGood: false,
                   onTap: () => context.go('/company-finance/expenses-by-category'),
                 ),
@@ -244,7 +341,10 @@ class _FinanceHeadDashboardScreenState
             FhRevenueExpenseCard(summary: value, wide: wide),
           ],
         ),
-      AsyncValue(:final error?) => AppErrorView(error: error, onRetry: () => ref.invalidate(fhSummaryProvider(_monthKey))),
+      AsyncValue(:final error?) => AppErrorView(
+          error: error,
+          onRetry: () => rangeKey != null ? ref.invalidate(fhSummaryRangeProvider(rangeKey)) : ref.invalidate(fhSummaryProvider(_monthKey)),
+        ),
       _ => const Padding(
           padding: EdgeInsets.symmetric(vertical: 60),
           child: Center(child: CircularProgressIndicator()),
@@ -254,8 +354,8 @@ class _FinanceHeadDashboardScreenState
 
   // ── Sales Overview | Receivables ──────────────────────────────────────────
   Widget _activity(bool wide) {
-    final sales = FhActivityCard(key: const Key('fh_sales'), month: _monthKey, receivables: false);
-    final recv = FhActivityCard(key: const Key('fh_receivables'), month: _monthKey, receivables: true);
+    final sales = FhActivityCard(key: const Key('fh_sales'), month: _monthKey, receivables: false, range: _rangeKey);
+    final recv = FhActivityCard(key: const Key('fh_receivables'), month: _monthKey, receivables: true, range: _rangeKey);
     if (!wide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sales, const SizedBox(height: 16), recv]);
     // (no IntrinsicHeight: the tiles and lines measure themselves with LayoutBuilders)
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

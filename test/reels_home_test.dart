@@ -112,19 +112,26 @@ class _Reels extends PortfolioService {
   /// page number → its JSON
   final Map<int, Map<String, dynamic>> pages;
   final Object? fail;
+
+  /// Pages that fail (while in here).
+  final failing = <int>{};
   final asked = <int>[];
   @override
   Future<ReelsPage> reels({int page = 1}) async {
     asked.add(page);
     if (fail != null) throw fail!;
+    if (failing.contains(page)) throw DioException(requestOptions: RequestOptions(path: '/artist-portfolio/reels'), type: DioExceptionType.connectionError);
     return ReelsPage.fromJson(pages[page] ?? {'page': page, 'hasMore': false, 'posts': []});
   }
 }
 
 const _artist = Access(AppRole.artist, {'calendar'}, roleKey: 'artist');
 
+/// An artist whose role opens Home (the dashboard) too.
+const _artistHome = Access(AppRole.artist, {'calendar', 'dashboard'}, roleKey: 'artist');
+
 /// The real shell around Reels, Home and Works; [start] = where the app opens.
-Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 844), String start = '/reels'}) async {
+Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 844), String start = '/reels', Access access = _artist}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -145,6 +152,14 @@ Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 
             path: '/works',
             builder: (_, _) => const Center(child: Text('WORKS PAGE')),
           ),
+          GoRoute(
+            path: '/calendar',
+            builder: (_, _) => const Center(child: Text('CALENDAR PAGE')),
+          ),
+          GoRoute(
+            path: '/hr/home',
+            builder: (_, _) => const Center(child: Text('MY HR PAGE')),
+          ),
         ],
       ),
     ],
@@ -155,7 +170,7 @@ Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 
         authSessionProvider.overrideWithValue(
           AuthSession(token: 't', userId: 'u1', name: 'Nihala', email: 'n@x', role: 'artist', employeeId: 'e1'),
         ),
-        effectiveAccessProvider.overrideWithValue(_artist),
+        effectiveAccessProvider.overrideWithValue(access),
         effectiveRoleProvider.overrideWithValue(AppRole.artist),
         isDualRoleProvider.overrideWithValue(false),
         unreadCountProvider.overrideWith((ref) async => 0),
@@ -284,15 +299,63 @@ void main() {
       expect(svc.asked, [1, 2], reason: 'nothing more to ask');
     });
 
+    // audit 2026-12-15: a later page that failed was kept to itself — the feed just ended, no word, no retry
+    testWidgets('the next page fails: she is told, with Try again — which brings it', (t) async {
+      final svc = _three(hasMore: true)..failing.add(2);
+      await _pump(t, svc);
+      expect(svc.asked, [1, 2]);
+      expect(find.byKey(const Key('reels_more_failed')), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.byKey(const Key('video_player')), findsOneWidget, reason: 'what she has keeps playing');
+      svc.failing.clear();
+      await t.tap(find.text('Try again'));
+      await _settle(t);
+      expect(svc.asked, [1, 2, 2]);
+      for (var i = 0; i < 3; i++) {
+        await t.drag(find.byKey(const Key('video_player')), const Offset(0, -600));
+        await _settle(t);
+      }
+      expect(_who(t), 'Ayana', reason: 'page 2 joined the end');
+    });
+
     testWidgets('no videos yet: straight to Home, as before', (t) async {
       await _pump(
         t,
         _Reels({
           1: {'page': 1, 'hasMore': false, 'posts': []},
         }),
+        access: _artistHome,
       );
       expect(find.text('HOME PAGE'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    // audit 2026-12-15: a role that does not open Home sent '/' straight back to Reels — a black spinner for good
+    testWidgets('no videos, and her role does not open Home: the first page it does open — never a spinner for good', (t) async {
+      expect(isRouteAllowed('/', _artist), isFalse, reason: 'this role leaves Home out');
+      expect(landingRouteFor(_artist), '/reels');
+      expect(landingRouteFor(_artist, skipReels: true), '/calendar');
+      await _pump(
+        t,
+        _Reels({
+          1: {'page': 1, 'hasMore': false, 'posts': []},
+        }),
+      );
+      expect(find.text('CALENDAR PAGE'), findsOneWidget);
+      expect(find.byKey(const Key('reels_loading')), findsNothing);
+    });
+
+    testWidgets('no videos, and her role opens nothing but Reels: her own HR page (every login has one) — not Reels again', (t) async {
+      const reelsOnly = Access(AppRole.artist, {'portfolio_only'}, roleKey: 'artist');
+      expect(landingRouteFor(reelsOnly, skipReels: true), '/hr/home');
+      await _pump(
+        t,
+        _Reels({
+          1: {'page': 1, 'hasMore': false, 'posts': []},
+        }),
+        access: reelsOnly,
+      );
+      expect(find.text('MY HR PAGE'), findsOneWidget);
     });
 
     testWidgets('not hers to open (refused): Home', (t) async {
@@ -305,7 +368,7 @@ void main() {
         ),
         type: DioExceptionType.badResponse,
       );
-      await _pump(t, _Reels(const {}, fail: refused));
+      await _pump(t, _Reels(const {}, fail: refused), access: _artistHome);
       expect(find.text('HOME PAGE'), findsOneWidget);
     });
 

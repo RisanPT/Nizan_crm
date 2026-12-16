@@ -14,6 +14,7 @@ import 'package:nizan_crm/core/theme/app_theme.dart';
 import 'package:nizan_crm/features/marketing/presentation/media/clip_player.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart';
+import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart' show FeedTile;
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart' show portfolioLinkOpenerProvider;
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
 
@@ -71,6 +72,9 @@ final _works = [
 /// "Client OK to post" the server puts on a work (post id → its answer) — only for those who may take works out of the app.
 final _consents = <String, Map<String, dynamic>>{};
 
+/// More works on the page, for one test (cleared after it).
+final _extra = <Map<String, dynamic>>[];
+
 class _Fake extends PortfolioService {
   _Fake() : super(Dio(BaseOptions(baseUrl: 'https://api.test/api')));
   final calls = <String>[];
@@ -84,6 +88,7 @@ class _Fake extends PortfolioService {
       _post('d1', source: 'dropbox', media: 'image', file: 'Amina.jpg'),
       _post('d2', source: 'dropbox', file: 'reel.mp4', booking: 'b1', title: 'Full film', day: '2026-11-20', client: 'Amina K'),
       if (q.work.isNotEmpty) _post('d3', source: 'dropbox', file: 'reel-short.mp4', booking: 'b1', title: 'Reel', day: '2026-11-20', client: 'Amina K'),
+      ..._extra,
     ];
     final posts = [
       for (final p in all.where((p) => (q.source.isEmpty || p['source'] == q.source) && (q.work.isEmpty || p['bookingId'] == q.work)))
@@ -293,6 +298,25 @@ void main() {
     await _tap(t, find.byKey(const Key('gallery_remove')));
     await _tap(t, find.byKey(const Key('gallery_remove_yes')));
     expect(f.calls, contains('remove:d2'));
+  });
+
+  // the 2026-12-15 audit: a video kept out as Rejected — for training autoplayed on the grid and a tap opened the player
+  testWidgets('a rejected video (heads only) is marked, never previewed, and a tap opens the work with why — not the player', (t) async {
+    _extra.add({
+      ..._post('r1', source: 'dropbox', file: 'retake.mp4', booking: 'b1', title: 'Retake', day: '2026-11-20', client: 'Amina K'),
+      'rejected': true,
+      'status': 'rejected',
+      'rejection': {'reasons': [{'key': 'editing', 'label': 'Editing (colour, cuts, music)'}], 'note': '', 'byName': 'Hasna Head', 'at': '2026-12-06T05:00:00.000Z'},
+    });
+    addTearDown(_extra.clear);
+    await _pump(t);
+    final tile = find.byKey(const Key('gallery_post_r1'));
+    expect(find.descendant(of: tile, matching: find.text('Rejected')), findsOneWidget);
+    expect(t.widget<FeedTile>(tile).previewId, '', reason: 'no autoplay preview');
+    expect(t.widget<FeedTile>(find.byKey(const Key('gallery_post_d2'))).previewId, 'd2', reason: 'the others still preview');
+    await _tap(t, tile);
+    expect(find.byKey(const Key('video_player')), findsNothing);
+    expect(find.byKey(const Key('gallery_work_dialog')), findsOneWidget);
   });
 
   testWidgets('Client OK to post (2026-12-10): without her yes the tile and the work say so, and Open in Dropbox asks first', (t) async {

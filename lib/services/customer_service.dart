@@ -135,13 +135,20 @@ class ClientQuery {
 /// A directory row: the customer plus the date it was added (not on the
 /// generated [Customer] model).
 class ClientRow {
-  const ClientRow(this.customer, this.createdAt);
+  const ClientRow(this.customer, this.createdAt, {this.teamLine = '', this.teamBookingId = ''});
   final Customer customer;
   final DateTime? createdAt;
+
+  /// Her team from her next work (else her latest booking): "Trial Asha · Makeup Riya · Hair Sana (outsource)"; '' when none is known.
+  /// The server's services/brideRecord.js attachBrideTeams.
+  final String teamLine;
+  final String teamBookingId;
 
   factory ClientRow.fromJson(Map<String, dynamic> json) => ClientRow(
         Customer.fromJson(json),
         DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal(),
+        teamLine: json['teamLine'] as String? ?? '',
+        teamBookingId: json['teamBookingId'] as String? ?? '',
       );
 }
 

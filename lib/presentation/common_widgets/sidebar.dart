@@ -2383,7 +2383,8 @@ class Sidebar extends ConsumerWidget {
           isSelected: currentPath == '/crm/my-work',
           onTap: () => context.go('/crm/my-work'),
         ),
-      if (access.canSeeCrmDashboard)
+      // the CRM report's weekly form and registers: the whole CRM team fills them in
+      if (access.canSeeCrmWork)
         _SidebarItem(
           key: const Key('sidebar_crm_weekly'),
           icon: Icons.summarize_outlined,

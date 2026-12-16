@@ -88,6 +88,7 @@ import '../../features/portfolio/presentation/head_reviews_screen.dart';
 import '../../features/portfolio/presentation/reel_reviews_screen.dart';
 import '../../features/portfolio/presentation/submissions_screen.dart';
 import '../../features/portfolio/presentation/ready_to_post_screen.dart';
+import '../../features/client_media/presentation/client_media_screen.dart';
 import '../../features/portfolio/presentation/review_panel_screen.dart';
 import '../../features/marketing/presentation/leadreport/lead_report_screen.dart';
 import '../../features/marketing/presentation/campaignhub/campaign_hub_screen.dart';
@@ -174,10 +175,9 @@ import 'package:nizan_crm/features/leave_cover/presentation/cover_screen.dart';
 import 'package:nizan_crm/features/allocation/presentation/screens/artist_management_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_case_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_cases_screen.dart';
-import 'package:nizan_crm/features/crm/presentation/screens/crm_dashboard_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_my_work_screen.dart';
 import 'package:nizan_crm/features/crm/presentation/screens/crm_re_engagement_screen.dart';
-import 'package:nizan_crm/features/crm/presentation/screens/crm_weekly_report_screen.dart';
+import 'package:nizan_crm/features/crm_report/presentation/crm_report_screen.dart';
 import 'package:nizan_crm/features/app_clients/presentation/app_clients_inbox_page.dart';
 import 'package:nizan_crm/features/app_clients/presentation/app_client_detail_page.dart';
 import 'package:nizan_crm/features/it/presentation/screens/it_projects_screen.dart';
@@ -466,6 +466,8 @@ bool isRouteAllowed(String path, Access access,
   if (path == '/portfolio-submissions') return access.canManageArtistGallery;
   // the approved videos Marketing posts on Instagram (posted with its link / not posting): Marketing, the CD, admin / management
   if (path == '/ready-to-post') return access.canPostArtistWork;
+  // the brides' own photos / videos (the server decides who: Marketing, the CD, the booking team, management)
+  if (path == '/client-media') return access.canSeeCreativeWork || access.canSeeBookings || access.isCeo;
   // the artists' portfolio — only the artists (and assistants) themselves
   if (path.startsWith('/portfolio')) return access.canSeePortfolio;
   // Reels — the artist's first screen (every artist's videos, the last uploaded first)
@@ -473,7 +475,8 @@ bool isRouteAllowed(String path, Access access,
   if (path.startsWith('/ceo')) return access.canSeeCeoHome;
   // The CRM team's work: the dashboard, a member's figures and the month-end review are the CRM Head's (and management's); a member's
   // own work, the cases and the call list are the whole team's. (The server decides what each sees inside — backend crmController.js.)
-  if (path == '/crm/dashboard' || path.startsWith('/crm/team') || path == '/crm/month-end' || path == '/crm/weekly') return access.canSeeCrmDashboard;
+  // the weekly form and the registers of the CRM report are the whole team's to fill in (the head approves)
+  if (path == '/crm/dashboard' || path.startsWith('/crm/team') || path == '/crm/month-end') return access.canSeeCrmDashboard;
   if (path.startsWith('/crm')) return access.canSeeCrmWork;
   // the smart booking allocation — before the generic '/booking' rule below
   if (path.startsWith('/booking/allocation') || path == '/artist-management') return access.canSeeAllocation;
@@ -693,8 +696,10 @@ bool isRouteAllowed(String path, Access access,
 /// this check the guard would redirect '/' → '/', which go_router treats as a
 /// no-op, so the dashboard would render despite being unticked. Here we fall
 /// back to the first section the role can actually reach.
+///
+/// [skipReels]: the first page that is NOT Reels — where Reels sends an artist when it has nothing to play.
 String landingRouteFor(Access access,
-    {bool inventoryAccess = false, bool inventoryManage = false}) {
+    {bool inventoryAccess = false, bool inventoryManage = false, bool skipReels = false}) {
   // The CRM Head lands on the CRM dashboard. (Their role's home on the server stays /booking/requests, which an older build knows.)
   if (access.isCrmHead) return '/crm/dashboard';
   // The CEO / Executive Director always land on Home (the Dashboard | Sales tabs) — never on another screen their role was given,
@@ -702,9 +707,10 @@ String landingRouteFor(Access access,
   if (access.isCeo) return '/ceo';
   // An artist (an assistant, the Creative Director — the artist role) opens on Reels: every artist's videos full screen, the last
   // uploaded first; its ☰ opens the whole app (the user, 2026-12-09). With nothing to play it goes on to Home (reels_home_screen.dart).
-  if (access.canSeePortfolio) return '/reels';
+  if (access.canSeePortfolio && !skipReels) return '/reels';
   final configured = access.homeRoute;
   if (configured.isNotEmpty &&
+      !(skipReels && configured == '/reels') &&
       isRouteAllowed(configured, access,
           inventoryAccess: inventoryAccess, inventoryManage: inventoryManage)) {
     return configured;
@@ -1137,6 +1143,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Videos from artists';
           } else if (state.uri.path == '/ready-to-post') {
             title = 'Ready to post';
+          } else if (state.uri.path == '/client-media') {
+            title = 'Client photos';
           } else if (state.uri.path == '/review-panel') {
             title = 'Review panel';
           } else if (state.uri.path == '/finance') {
@@ -1254,6 +1262,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/ready-to-post',
             builder: (context, state) => const ReadyToPostScreen(),
+          ),
+          // the photos / videos brides sent through their upload link (Marketing is told when they come in)
+          GoRoute(
+            path: '/client-media',
+            builder: (context, state) => const ClientMediaScreen(),
           ),
           // the artist login's first screen: Reels (its ☰ opens the whole app's menu)
           GoRoute(
@@ -1985,7 +1998,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           // ── CRM team work ──
           GoRoute(
             path: '/crm/dashboard',
-            builder: (context, state) => const CrmDashboardScreen(),
+            // the CRM Weekly & Monthly Report (it replaced the old team / queue / cases dashboard, 2026-12-14)
+            builder: (context, state) => CrmReportScreen(initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0),
           ),
           GoRoute(
             path: '/crm/my-work',
@@ -2017,7 +2031,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/crm/weekly',
-            builder: (context, state) => CrmWeeklyReportScreen(initialWeek: state.uri.queryParameters['week'] ?? ''),
+            // the CRM report's weekly form (the old weekly report screen is replaced)
+            builder: (context, state) => CrmReportScreen(initialTab: 1, initialWeek: state.uri.queryParameters['week'] ?? ''),
           ),
           GoRoute(
             path: '/crm/month-end',

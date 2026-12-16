@@ -1,6 +1,8 @@
 // The Finance Head dashboard's figures (GET /api/finance-head/*, 2026-12-07): the 4 cards, Revenue vs Expenses across the financial
 // year (Apr–Mar), Sales Overview and Receivables by day / week / month, and expenses by department. Money is in rupees.
 
+import 'package:intl/intl.dart';
+
 double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
 double? _dn(Object? v) => (v as num?)?.toDouble();
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -53,6 +55,14 @@ class FhSummary {
   final String month;
   final String anchor;
   final bool current;
+
+  /// Days of the user's own (?from=&to=): [from]–[to] (the last day cut to today), revenue and expenses set against [compare]
+  /// ('last month' | 'previous 3 months' | 'previous 10 days' | …), bank and cash against the end of [opening] (the day before).
+  final bool custom;
+  final String from;
+  final String to;
+  final String compare;
+  final String opening;
   final FhFigure bank;
   final FhFigure cash;
   final FhFigure revenue;
@@ -70,6 +80,11 @@ class FhSummary {
     this.month = '',
     this.anchor = '',
     this.current = true,
+    this.custom = false,
+    this.from = '',
+    this.to = '',
+    this.compare = 'last month',
+    this.opening = '',
     this.bank = const FhFigure(),
     this.cash = const FhFigure(),
     this.revenue = const FhFigure(),
@@ -90,6 +105,11 @@ class FhSummary {
       month: _s(j['month']),
       anchor: _s(j['anchor']),
       current: j['current'] != false,
+      custom: j['custom'] == true,
+      from: _s(j['from']),
+      to: _s(j['to']),
+      compare: _s(j['compare']).isEmpty ? 'last month' : _s(j['compare']),
+      opening: _s(j['opening']),
       bank: FhFigure.fromJson(_m(cards['bank'])),
       cash: FhFigure.fromJson(_m(cards['cash'])),
       revenue: FhFigure.fromJson(_m(cards['revenue'])),
@@ -146,9 +166,12 @@ class FhReceivables {
       FhReceivables(customers: _i(j['customers']), collected: _d(j['collected']), balance: _d(j['balance']));
 }
 
-/// Sales Overview and Receivables for one view ('daily' | 'weekly' | 'monthly').
+/// Sales Overview and Receivables for one view ('daily' | 'weekly' | 'monthly'), or over days of the user's own ('custom').
 class FhActivity {
   final String view;
+
+  /// Days of the user's own: how the line is drawn — 'day' | 'week' | 'month' ('' otherwise).
+  final String unit;
 
   /// What the figures are set against: 'last week' | 'last month' | 'last year'.
   final String compare;
@@ -160,6 +183,7 @@ class FhActivity {
 
   const FhActivity({
     this.view = 'daily',
+    this.unit = '',
     this.compare = 'last week',
     this.buckets = const [],
     this.sales = const FhSales(),
@@ -173,6 +197,7 @@ class FhActivity {
     final r = _m(j['receivables']);
     return FhActivity(
       view: _s(j['view']).isEmpty ? 'daily' : _s(j['view']),
+      unit: _s(j['unit']),
       compare: _s(j['compare']).isEmpty ? 'last week' : _s(j['compare']),
       buckets: _l(j['buckets']).map(FhBucket.fromJson).toList(),
       sales: FhSales.fromJson(_m(s['current'])),
@@ -210,6 +235,14 @@ class FhDepartments {
 
 /// 'YYYY-MM-DD' of a calendar day.
 String fhDay(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// A range on the dashboard: "5 Oct – 15 Dec 2026", "28 Dec 2025 – 3 Jan 2026", "9 Dec 2026" for one day.
+String fhRangeLabel(DateTime start, DateTime end) {
+  String f(DateTime d, String p) => DateFormat(p).format(d);
+  if (start.year == end.year && start.month == end.month && start.day == end.day) return f(start, 'd MMM yyyy');
+  if (start.year == end.year) return '${f(start, 'd MMM')} – ${f(end, 'd MMM yyyy')}';
+  return '${f(start, 'd MMM yyyy')} – ${f(end, 'd MMM yyyy')}';
+}
 
 /// 'YYYY-MM' of a month.
 String fhMonth(int year, int month) => '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';

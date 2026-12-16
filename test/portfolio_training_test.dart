@@ -131,6 +131,16 @@ class _Fake extends PortfolioService {
       });
   @override
   Future<List<HeadQueueItem>> headQueue() async => const [];
+
+  /// The work as the server has it after something was added (null: as if the server could not say — the sheet keeps what it showed).
+  Map<String, dynamic>? workAfter;
+  @override
+  Future<PortfolioWork> work(String bookingId) async {
+    calls.add('work:$bookingId');
+    final w = workAfter;
+    if (w == null) throw StateError('no work');
+    return PortfolioWork.fromJson(w);
+  }
   @override
   Future<RawFiles> raw(String bookingId, String day) async => RawFiles.fromJson(
     {'day': day, 'dropbox': true, 'files': [], 'links': []},
@@ -674,6 +684,25 @@ void main() {
         },
       );
     }
+
+    // the 2026-12-15 audit: the sheet showed the work as it was opened — her new files and a sent video did not show, and she could
+    // send the same video twice
+    testWidgets('after her videos are in, the sheet shows the work as it is now (not as it was opened)', (t) async {
+      final f = await _pump(t, WorkDetail(work: work()), access: _a('artist'), files: [_file('IMG_9.mp4', 4)]);
+      final now = workJson();
+      f.workAfter = {
+        ...now,
+        'posts': [
+          ...(now['posts'] as List),
+          {'id': 'fresh1', 'title': 'New look', 'contentType': 'image', 'mediaType': 'image', 'picture': '', 'permalink': '', 'publishedDay': '2026-12-05', 'source': 'dropbox'},
+        ],
+      };
+      expect(find.byKey(const Key('work_post_fresh1')), findsNothing);
+      await _tap(t, find.byKey(const Key('work_add_videos')));
+      expect(f.calls, contains('work:b1'));
+      expect(find.byKey(const Key('work_post_fresh1')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
 
     testWidgets('a video that fails says why; the others still go', (t) async {
       final f = await _pump(

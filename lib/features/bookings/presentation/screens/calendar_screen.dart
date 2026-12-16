@@ -8,6 +8,9 @@ import 'package:nizan_crm/core/extensions/space_extension.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/add_booking_mode_sheet.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/month_kpi_strip.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_marks.dart';
+import 'package:nizan_crm/features/bookings/data/bride_calendar.dart';
+import 'package:nizan_crm/core/utils/file_saver.dart';
 import 'package:nizan_crm/core/models/trial.dart';
 import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
@@ -271,8 +274,9 @@ class CalendarScreen extends HookConsumerWidget {
     List<Booking> bookings,
     List<Trial> trials,
     DateTime selectedDay,
-    void Function(DateTime) onSelectDay,
-  ) {
+    void Function(DateTime) onSelectDay, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
     final sel = DateTime(selectedDay.year, selectedDay.month, selectedDay.day);
     final days = [
       sel.subtract(const Duration(days: 1)),
@@ -296,6 +300,7 @@ class CalendarScreen extends HookConsumerWidget {
                   d,
                   selected: d == sel,
                   onSelectDay: onSelectDay,
+                  marks: marks,
                 ),
               ),
           ],
@@ -313,6 +318,7 @@ class CalendarScreen extends HookConsumerWidget {
     DateTime day, {
     required bool selected,
     required void Function(DateTime) onSelectDay,
+    CalendarMarks marks = const CalendarMarks(),
   }) {
     const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
     const mo = [
@@ -409,7 +415,9 @@ class CalendarScreen extends HookConsumerWidget {
               ),
             ),
           ),
-          if (entries.isEmpty && dayTrials.isEmpty)
+          // who is on leave, and any shoot, above the day's works (widgets/calendar_marks.dart)
+          CalendarDayMarks(marks: marks, day: day, dense: true, padding: const EdgeInsets.fromLTRB(8, 8, 8, 0)),
+          if (entries.isEmpty && dayTrials.isEmpty && !marks.hasOn(day))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
               child: Center(
@@ -430,7 +438,7 @@ class CalendarScreen extends HookConsumerWidget {
                     for (final g in groups)
                       (
                         minutes: _minutesOf(g.entries.first.serviceStart),
-                        child: _workChip(context, ref, crm, g),
+                        child: _workChip(context, ref, crm, g, marks: marks),
                       ),
                   ],
                   dayTrials,
@@ -532,8 +540,9 @@ class CalendarScreen extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     CrmTheme crm,
-    _DayChipGroup group,
-  ) {
+    _DayChipGroup group, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
     final entries = group.entries;
     final first = entries.first;
     final booking = first.booking;
@@ -707,6 +716,9 @@ class CalendarScreen extends HookConsumerWidget {
                           ),
                       ],
                     ),
+                    // the bride's team: trial artist, makeup, hair, draping
+                    if (!multi)
+                      BrideTeamLine(team: marks.teamOf(booking.id), bookingId: booking.id, color: Colors.white, fontSize: 10, top: 3),
                   ],
                 ),
               ),
@@ -1097,6 +1109,75 @@ class CalendarScreen extends HookConsumerWidget {
         ? filteredCalendarBookings
         : const <Booking>[];
 
+    // ── Shoots, approved leave and each work's team (widgets/calendar_marks.dart)
+    // For the month on screen (Day / Week: the selected day's month) and a week
+    // either side, so the week rows at its edges have theirs. They have no
+    // place, so a place filter hides shoots and leave (like trials); the teams
+    // stay. Each can be switched off from the colour key.
+    final marksMonth = viewMode.value == 'Month'
+        ? monthFocus.value
+        : DateTime(selectedDay.year, selectedDay.month, 1);
+    final marksRange = (
+      from: DateTime(marksMonth.year, marksMonth.month, 1 - 7),
+      to: DateTime(marksMonth.year, marksMonth.month + 1, 7),
+    );
+    final marksHiddenByPlace = activeGeoCount > 0;
+    final shownMarks = filterCalendarMarks(
+      ref.watch(calendarMarksProvider(marksRange)).value ?? const CalendarMarks(),
+      layers: marksHiddenByPlace ? const {} : ref.watch(calendarLayersProvider),
+      staffFilter: selectedArtistFilter.value,
+      associateIds: associateIds,
+    );
+
+    // ── Export: works, trials, shoots, leave — any or all — as PDF or Excel
+    // for any dates (up to two months), for the staff filter's people.
+    final exporting = useState(false);
+    Future<void> exportCalendar() async {
+      if (exporting.value) return;
+      final artist = selectedArtistFilter.value;
+      final who = artist == 'all'
+          ? 'Everyone'
+          : artist == 'unassigned'
+          ? 'Not assigned'
+          : artist == kAssociatesFilter
+          ? 'All associates'
+          : (allEmployees.where((e) => e.id == artist).map((e) => e.name).firstOrNull ?? 'One person');
+      final m = viewMode.value == 'Month' ? monthFocus.value : DateTime(selectedDay.year, selectedDay.month, 1);
+      final choice = await showCalendarExportDialog(
+        context,
+        from: DateTime(m.year, m.month, 1),
+        to: DateTime(m.year, m.month + 1, 0),
+        who: isSoloArtist ? 'Your own calendar' : who,
+      );
+      if (choice == null || !context.mounted) return;
+      exporting.value = true;
+      try {
+        final (name, bytes) = await ref.read(brideCalendarServiceProvider).export(
+          from: choice.from,
+          to: choice.to,
+          types: choice.types,
+          artist: artist,
+          format: choice.format,
+        );
+        await saveFileBytes(
+          name,
+          bytes,
+          mime: choice.format == 'pdf'
+              ? 'application/pdf'
+              : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        if (context.mounted) showSuccessSnackBar(context, 'Downloaded $name');
+      } catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e);
+      } finally {
+        exporting.value = false;
+      }
+    }
+
+    Widget exportIcon() => exporting.value
+        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : const Icon(Icons.download_outlined);
+
     // ── Monthly works report ─────────────────────────────────────────────
     // Month view → the month on screen; Day/Week view → the selected day's
     // month. Uses the same artist / location filters as the calendar. With an
@@ -1378,6 +1459,25 @@ class CalendarScreen extends HookConsumerWidget {
                       ],
                     ),
                   ),
+                  OutlinedButton.icon(
+                    key: const Key('cal_export'),
+                    onPressed: exporting.value ? null : exportCalendar,
+                    icon: exporting.value
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_outlined, size: 18),
+                    label: const Text('Export'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: crmColors.primary,
+                      side: BorderSide(
+                        color: crmColors.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  ),
+                  12.w,
                   Tooltip(
                     message:
                         associateFocusIds != null
@@ -1709,9 +1809,17 @@ class CalendarScreen extends HookConsumerWidget {
                       child: Row(
                         children: [
                           Expanded(
-                            child: CalendarColorKey(
-                              showsTrials: show.showsTrials,
-                              trialsHidden: trialsHiddenByPlace,
+                            child: Wrap(
+                              spacing: 16,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                CalendarColorKey(
+                                  showsTrials: show.showsTrials,
+                                  trialsHidden: trialsHiddenByPlace,
+                                ),
+                                CalendarLayerToggles(hidden: marksHiddenByPlace),
+                              ],
                             ),
                           ),
                           if (isMobile && canSeeTrials) ...[
@@ -1720,6 +1828,14 @@ class CalendarScreen extends HookConsumerWidget {
                               placeFilterOn: activeGeoCount > 0,
                             ),
                           ],
+                          if (isMobile)
+                            IconButton(
+                              key: const Key('cal_export'),
+                              tooltip: 'Export works, trials, shoots or leave (PDF / Excel)',
+                              color: crmColors.primary,
+                              onPressed: exporting.value ? null : exportCalendar,
+                              icon: exportIcon(),
+                            ),
                         ],
                       ),
                     ),
@@ -1733,6 +1849,7 @@ class CalendarScreen extends HookConsumerWidget {
                                 calendarTrials,
                                 monthFocus.value,
                                 now,
+                                marks: shownMarks,
                                 onOpenDay: (day, _) async => openDayView(day),
                               )
                             : viewMode.value == 'Day'
@@ -1749,6 +1866,7 @@ class CalendarScreen extends HookConsumerWidget {
                                           selectedDayIndex,
                                           shownBookings,
                                           calendarTrials,
+                                          marks: shownMarks,
                                         ),
                                         _dayWorksColumn(
                                           context,
@@ -1759,6 +1877,7 @@ class CalendarScreen extends HookConsumerWidget {
                                           selectedDay,
                                           selected: true,
                                           onSelectDay: goToDay,
+                                          marks: shownMarks,
                                         ),
                                       ],
                                     )
@@ -1770,6 +1889,7 @@ class CalendarScreen extends HookConsumerWidget {
                                       calendarTrials,
                                       selectedDay,
                                       goToDay,
+                                      marks: shownMarks,
                                     ))
                             : !isMobile
                             ? _weekView(
@@ -1779,6 +1899,7 @@ class CalendarScreen extends HookConsumerWidget {
                                 calendarTrials,
                                 weekDays,
                                 now,
+                                marks: shownMarks,
                               )
                             : Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1791,6 +1912,7 @@ class CalendarScreen extends HookConsumerWidget {
                                     selectedDayIndex,
                                     shownBookings,
                                     calendarTrials,
+                                    marks: shownMarks,
                                   ),
                                   _mobileDay(
                                     context,
@@ -1807,6 +1929,7 @@ class CalendarScreen extends HookConsumerWidget {
                                     ),
                                     calendarTrials,
                                     selectedDay,
+                                    marks: shownMarks,
                                   ),
                                 ],
                               ),
@@ -1829,8 +1952,9 @@ class CalendarScreen extends HookConsumerWidget {
     bool isSoloArtist,
     List<Booking> bookings,
     List<Trial> trials,
-    DateTime day,
-  ) {
+    DateTime day, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
     final entries = _entriesForDay(bookings, day);
     final dayTrials = trialsOnDay(trials, day);
     // Works and trials in time order (a trial before the first work after it).
@@ -1844,6 +1968,8 @@ class CalendarScreen extends HookConsumerWidget {
       rows.add(e);
     }
     rows.addAll(dayTrials.skip(ti));
+    // who is on leave, and any shoot, first (widgets/calendar_marks.dart)
+    if (marks.hasOn(day)) rows.insert(0, marks);
 
     if (rows.isEmpty) {
       return Center(
@@ -1886,6 +2012,7 @@ class CalendarScreen extends HookConsumerWidget {
       separatorBuilder: (context, index) => 12.h,
       itemBuilder: (ctx, i) {
         final row = rows[i];
+        if (row is CalendarMarks) return CalendarDayMarks(marks: row, day: day);
         if (row is Trial) return TrialCalendarCard(trial: row);
         final entry = row as BookingDisplayEntry;
         final b = entry.booking;
@@ -1993,6 +2120,8 @@ class CalendarScreen extends HookConsumerWidget {
                               ],
                             ),
                           ],
+                          // the bride's team: trial artist, makeup, hair, draping
+                          BrideTeamLine(team: marks.teamOf(b.id), bookingId: b.id),
                         ],
                       ),
                     ),
@@ -2072,6 +2201,7 @@ class CalendarScreen extends HookConsumerWidget {
     List<Trial> trials,
     DateTime month,
     DateTime now, {
+    CalendarMarks marks = const CalendarMarks(),
     required Future<void> Function(
       DateTime day,
       List<BookingDisplayEntry> entries,
@@ -2156,19 +2286,23 @@ class CalendarScreen extends HookConsumerWidget {
                         : <Trial>[];
                     final pills = isMobile
                         ? const <Widget>[]
-                        : _withTrials(
+                        : [
+                          ..._withTrials(
                             [
                               for (final g in artistGroups)
                                 (
                                   minutes: _minutesOf(
                                     g.bookings.first.serviceStart,
                                   ),
-                                  child: _buildMonthBookingPill(context, g),
+                                  child: _buildMonthBookingPill(context, g, marks: marks),
                                 ),
                             ],
                             dayTrials,
                             (t) => TrialCalendarPill(trial: t),
-                          );
+                          ),
+                          // approved leave and shoots after the works (widgets/calendar_marks.dart)
+                          if (isCurrentMonth) ...calendarMarkPills(marks, day),
+                        ];
                     // Phone: up to 3 work dots (violet for an influencer
                     // work) and one teal dot when the day has a trial.
                     final dots = <Color>[
@@ -2177,6 +2311,7 @@ class CalendarScreen extends HookConsumerWidget {
                             ? kInfluencerColor
                             : _colorForService(e.service),
                       if (dayTrials.isNotEmpty) kTrialColor,
+                      if (isCurrentMonth) ...calendarMarkDots(marks, day),
                     ];
 
                     return Container(
@@ -2195,7 +2330,7 @@ class CalendarScreen extends HookConsumerWidget {
                           : Material(
                               color: Colors.transparent,
                               child: InkWell(
-                                onTap: dayBookings.isEmpty && dayTrials.isEmpty
+                                onTap: dayBookings.isEmpty && dayTrials.isEmpty && !(isCurrentMonth && marks.hasOn(day))
                                     ? null
                                     : () => onOpenDay(day, dayBookings),
                                 borderRadius: BorderRadius.circular(
@@ -2314,8 +2449,9 @@ class CalendarScreen extends HookConsumerWidget {
     int selectedIndex,
     ValueNotifier<int> selectedDayIndex,
     List<Booking> bookings,
-    List<Trial> trials,
-  ) {
+    List<Trial> trials, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
     const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
     return Container(
@@ -2337,6 +2473,8 @@ class CalendarScreen extends HookConsumerWidget {
           final dayName = dayNames[day.weekday % 7];
           final dayBookings = _entriesForDay(bookings, day);
           final hasTrial = trialsOnDay(trials, day).isNotEmpty;
+          // a shoot (amber) and approved leave (slate) get a dot each
+          final markDots = calendarMarkDots(marks, day);
 
           return InkWell(
             onTap: () {
@@ -2384,7 +2522,7 @@ class CalendarScreen extends HookConsumerWidget {
                       color: isSelected ? Colors.white : crmColors.textPrimary,
                     ),
                   ),
-                  if (dayBookings.isNotEmpty || hasTrial) ...[
+                  if (dayBookings.isNotEmpty || hasTrial || markDots.isNotEmpty) ...[
                     4.h,
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -2414,6 +2552,14 @@ class CalendarScreen extends HookConsumerWidget {
                                   : kTrialColor,
                             ),
                           ),
+                        for (final c in markDots) ...[
+                          const SizedBox(width: 3),
+                          Container(
+                            width: 4,
+                            height: 4,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: isSelected ? Colors.white70 : c),
+                          ),
+                        ],
                       ],
                     ),
                   ] else ...[
@@ -2822,8 +2968,9 @@ class CalendarScreen extends HookConsumerWidget {
     List<Booking> bookings,
     List<Trial> trials,
     List<DateTime> weekDays,
-    DateTime now,
-  ) {
+    DateTime now, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
     const timelineHours = [
       '1 AM',
       '2 AM',
@@ -2916,21 +3063,25 @@ class CalendarScreen extends HookConsumerWidget {
                   ...weekDays.map((day) {
                     final dayBookings = _entriesForDay(bookings, day);
                     final artistGroups = _groupBookingsByArtist(dayBookings);
-                    final pills = _withTrials(
+                    final pills = [
+                      ..._withTrials(
                       [
                         for (final g in artistGroups)
                           (
                             minutes: _minutesOf(g.bookings.first.serviceStart),
-                            child: _buildReferencePill(
-                              context,
+                            child: _teamTip(
+                              _buildReferencePill(context, g, compact: true),
+                              marks,
                               g,
-                              compact: true,
                             ),
                           ),
                       ],
                       trialsOnDay(trials, day),
                       (t) => TrialCalendarPill(trial: t),
-                    );
+                    ),
+                      // approved leave and shoots after the works (widgets/calendar_marks.dart)
+                      ...calendarMarkPills(marks, day),
+                    ];
 
                     return Expanded(
                       child: Column(
@@ -3004,8 +3155,19 @@ class CalendarScreen extends HookConsumerWidget {
     );
   }
 
-  Widget _buildMonthBookingPill(BuildContext context, _ArtistDayGroup group) {
-    return _buildReferencePill(context, group, compact: true);
+  Widget _buildMonthBookingPill(
+    BuildContext context,
+    _ArtistDayGroup group, {
+    CalendarMarks marks = const CalendarMarks(),
+  }) {
+    return _teamTip(_buildReferencePill(context, group, compact: true), marks, group);
+  }
+
+  /// A month / week pill of ONE work says its bride's team on hover (the pill has no room for it).
+  static Widget _teamTip(Widget pill, CalendarMarks marks, _ArtistDayGroup group) {
+    final ids = group.bookings.map((e) => e.booking.id).toSet();
+    final team = ids.length == 1 ? marks.teamOf(ids.first) : null;
+    return team == null ? pill : Tooltip(message: team.line, child: pill);
   }
 
   Widget _buildReferencePill(

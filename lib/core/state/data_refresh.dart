@@ -373,6 +373,8 @@ class DataRefresh {
         // the Finance Head dashboard (its cards, chart, sales, receivables and departments read the same books)
         fhSummaryProvider,
         fhActivityProvider,
+        fhSummaryRangeProvider,
+        fhActivityRangeProvider,
         fhDepartmentsProvider,
       ]);
 
