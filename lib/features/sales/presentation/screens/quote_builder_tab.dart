@@ -1347,6 +1347,16 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     }
   }
 
+  /// A coupon picked from the list (2026-12-16): applied straight away.
+  void _pickCoupon(Coupon c) {
+    _changed(() {
+      _couponCode = c.code;
+      _couponPct = c.percent;
+      _couponInput.clear();
+    });
+    _showToast('Coupon ${c.code} applied: ${c.percentText} off the package price');
+  }
+
   void _removeCoupon() {
     _changed(() {
       _couponCode = '';
@@ -1570,8 +1580,10 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     );
   }
 
-  /// The coupon box in Adjustments: type a code + Apply, or the applied
-  /// coupon with a remove button.
+  /// The coupon box in Adjustments: the active coupons (Services → Coupons) as
+  /// a dropdown you can search by code, % or description — or, when they
+  /// can't be loaded, type a code + Apply; once applied, the coupon with a
+  /// remove button.
   Widget _couponField(_Quote q, _Pal pal) {
     if (q.hasCoupon) {
       final saved = q.multi
@@ -1604,6 +1616,25 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         ]),
       );
     }
+    final coupons = ref.watch(activeCouponsProvider);
+    final list = coupons.value;
+    // (a failed load is retried by itself: show the typed box meanwhile, not "Loading…")
+    if (list == null && coupons.isLoading && !coupons.hasError) {
+      return TextField(
+        key: const Key('quoteCouponLoading'),
+        enabled: false,
+        decoration: _inputDeco(pal, 'Loading coupons…'),
+      );
+    }
+    if (list != null && list.isEmpty) {
+      return Padding(
+        key: const Key('quoteCouponNone'),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Text('No active coupons yet — add one in Services → Coupons', style: TextStyle(fontSize: 13.5, color: pal.muted)),
+      );
+    }
+    if (list != null) return _couponPicker(list, pal);
+    // the list could not be loaded: type the code
     return Row(children: [
       Expanded(
         child: TextField(
@@ -1626,6 +1657,72 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         ),
       ),
     ]);
+  }
+
+  /// The active coupons as a dropdown: tap to see them all, type to search
+  /// (code, % or description); picking one applies it.
+  Widget _couponPicker(List<Coupon> list, _Pal pal) {
+    final coupons = [...list]..sort((a, b) => a.code.compareTo(b.code));
+    OutlineInputBorder b(Color c, [double w = 1]) =>
+        OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c, width: w));
+    return DropdownMenu<Coupon>(
+      key: const Key('quoteCouponPicker'),
+      controller: _couponInput,
+      expandedInsets: EdgeInsets.zero,
+      menuHeight: 300,
+      enableFilter: true,
+      requestFocusOnTap: true, // (phones too: type to search)
+      hintText: 'Search or pick a coupon',
+      leadingIcon: Icon(Icons.search_rounded, size: 18, color: pal.muted),
+      textStyle: TextStyle(fontSize: 15, color: pal.fg),
+      inputDecorationTheme: InputDecorationThemeData(
+        isDense: true,
+        filled: true,
+        fillColor: pal.bg,
+        hintStyle: TextStyle(color: pal.muted.withValues(alpha: 0.7)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+        border: b(pal.line),
+        enabledBorder: b(pal.line),
+        focusedBorder: b(pal.accent, 2),
+      ),
+      menuStyle: MenuStyle(backgroundColor: WidgetStatePropertyAll(pal.surface)),
+      filterCallback: (entries, filter) {
+        final f = filter.trim().toLowerCase();
+        if (f.isEmpty) return entries;
+        return entries
+            .where((e) =>
+                e.value.code.toLowerCase().contains(f) ||
+                e.value.description.toLowerCase().contains(f) ||
+                e.value.percentText.contains(f))
+            .toList();
+      },
+      dropdownMenuEntries: [
+        for (final c in coupons)
+          DropdownMenuEntry<Coupon>(
+            value: c,
+            label: c.code,
+            labelWidget: Column(
+              key: Key('quoteCouponOption_${c.code}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(c.code, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: pal.fg)),
+                if (c.description.trim().isNotEmpty)
+                  Text(c.description.trim(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: pal.muted)),
+              ],
+            ),
+            trailingIcon: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: const Color(0xFFE9F6EE), borderRadius: BorderRadius.circular(999)),
+              child: Text('${c.percentText} off',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1D7A46))),
+            ),
+          ),
+      ],
+      onSelected: (c) {
+        if (c != null) _pickCoupon(c);
+      },
+    );
   }
 
   Widget _builder(_Quote q, _Pal pal, District? district, List<District> districts) {
