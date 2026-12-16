@@ -49,7 +49,10 @@ class _RoyalClientsScreenState extends ConsumerState<RoyalClientsScreen> {
     final myId = ref.read(authSessionProvider)?.userId ?? '';
     final stylists = await ref.read(consultationStylistsProvider.future);
     if (!mounted) return null;
-    var chosen = myId;
+    // An admin is not a stylist: default to the first stylist and offer "Me"
+    // only to someone who is one.
+    final iAmStylist = stylists.any((s) => s.id == myId);
+    var chosen = iAmStylist || stylists.isEmpty ? myId : stylists.first.id;
     return showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -63,11 +66,11 @@ class _RoyalClientsScreenState extends ConsumerState<RoyalClientsScreen> {
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Stylist', border: OutlineInputBorder(), isDense: true),
               items: [
-                DropdownMenuItem(value: myId, child: const Text('Me')),
+                if (iAmStylist || stylists.isEmpty) DropdownMenuItem(value: myId, child: const Text('Me')),
                 for (final s in stylists.where((s) => s.id != myId))
                   DropdownMenuItem(value: s.id, child: Text(s.name)),
               ],
-              onChanged: (v) => setD(() => chosen = v ?? myId),
+              onChanged: (v) => setD(() => chosen = v ?? chosen),
             ),
           ]),
           actions: [

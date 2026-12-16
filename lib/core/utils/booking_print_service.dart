@@ -4,6 +4,12 @@ import 'booking_print_service_stub.dart'
     if (dart.library.html) 'booking_print_service_web.dart'
     as impl;
 
+/// Turns a print page (e.g. "Client PDF") into the PDF the server renders —
+/// the very same file WhatsApp sends. Set once at app start (main.dart) with
+/// the logged-in connection; used by Print/Share in the Windows / mobile app.
+typedef PrintPdfRenderer = Future<List<int>> Function(String html);
+PrintPdfRenderer? printPdfRenderer;
+
 enum BookingPrintVariant { clientInvoice, clientConfirmation, clientAdvanceReceipt, artist, trialInvoice }
 
 Future<void> printBookingDetails(

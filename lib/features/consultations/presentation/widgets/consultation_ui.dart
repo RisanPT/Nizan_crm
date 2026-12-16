@@ -146,7 +146,8 @@ class SchedulePickerFields extends StatelessWidget {
     final picked = await showDatePicker(
       context: context,
       initialDate: value,
-      firstDate: now.subtract(const Duration(days: 60)),
+      // Old calls can be entered for any past date (backlog entry).
+      firstDate: DateTime(2020),
       lastDate: now.add(const Duration(days: 365 * 2)),
     );
     if (picked == null) return;

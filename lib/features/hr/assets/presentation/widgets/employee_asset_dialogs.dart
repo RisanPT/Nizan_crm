@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/hr/assets/data/employee_asset_models.dart';
+import 'package:nizan_crm/features/hr/assets/presentation/widgets/employee_asset_detail_fields.dart';
 import 'package:nizan_crm/features/hr/assets/service/employee_asset_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_person_picker.dart';
 import 'package:nizan_crm/features/hr/assets/presentation/widgets/employee_assets_bulk.dart';
@@ -52,6 +53,19 @@ Future<bool> showIssueEmployeeAssetDialog(
   final serialCtrl = TextEditingController(text: a.serialNo);
   final condCtrl = TextEditingController(text: a.condition);
   final notesCtrl = TextEditingController(text: a.notes);
+  final details = AssetDetailsDraft.from(a);
+  String? error;
+  // Phones / tablets this employee holds — a SIM's "In phone" choices.
+  List<EmployeeAsset> theirs = const [];
+  try {
+    theirs = await ref.read(employeeAssetsForProvider(a.employeeId).future);
+  } catch (_) {}
+  final phoneOptions = [
+    for (final p in theirs)
+      if (p.id != a.id && (p.category == 'phone' || p.category == 'tablet') && (p.isIssued || p.id == a.linkedAssetId))
+        (p.id, p.item),
+  ];
+  if (!context.mounted) return false;
 
   final ok = await showDialog<bool>(
     context: context,
@@ -59,15 +73,13 @@ Future<bool> showIssueEmployeeAssetDialog(
       builder: (ctx, setDlg) => AlertDialog(
         title: Text('Edit asset', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
         content: SizedBox(
-          width: 440,
+          width: 520,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(a.employeeName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
-                TextField(controller: itemCtrl, decoration: const InputDecoration(labelText: 'Item *')),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: category,
@@ -79,7 +91,32 @@ Future<bool> showIssueEmployeeAssetDialog(
                   onChanged: (v) => setDlg(() => category = v ?? 'other'),
                 ),
                 const SizedBox(height: 12),
-                TextField(controller: serialCtrl, decoration: const InputDecoration(labelText: 'Serial / tag no.')),
+                TextField(
+                  controller: itemCtrl,
+                  onChanged: (_) => setDlg(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Item *',
+                    hintText: details.autoName(category).isNotEmpty ? details.autoName(category) : null,
+                    helperText: details.autoName(category).isNotEmpty ? 'Left empty, it is made from the details below' : null,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AssetDetailFields(
+                  key: ValueKey(category),
+                  category: category,
+                  draft: details,
+                  phoneOptions: phoneOptions,
+                  onChanged: () => setDlg(() {}),
+                ),
+                if (category != 'sim') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: serialCtrl,
+                    decoration: InputDecoration(
+                      labelText: (category == 'laptop' || category == 'desktop') ? 'Serial no. / Device ID' : 'Serial / tag no.',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () async {
@@ -103,6 +140,10 @@ Future<bool> showIssueEmployeeAssetDialog(
                   maxLines: 2,
                   decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
                 ),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(error!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12.5)),
+                ],
               ],
             ),
           ),
@@ -112,7 +153,15 @@ Future<bool> showIssueEmployeeAssetDialog(
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kAssetMaroon, foregroundColor: const Color(0xFFF5F3EF)),
             onPressed: () {
-              if (itemCtrl.text.trim().isEmpty) return;
+              if (itemCtrl.text.trim().isEmpty && details.autoName(category).isEmpty) {
+                setDlg(() => error = 'Please describe the item');
+                return;
+              }
+              final problem = details.validate(category);
+              if (problem != null) {
+                setDlg(() => error = problem);
+                return;
+              }
               Navigator.of(ctx).pop(true);
             },
             child: const Text('Save'),
@@ -121,12 +170,16 @@ Future<bool> showIssueEmployeeAssetDialog(
       ),
     ),
   );
+  final body = details.toJson(category);
+  final linked = details.linkedAssetId; // controllers left to GC like the others here (dialog may still be animating out)
   if (ok != true || !context.mounted) return false;
   try {
     await ref.read(employeeAssetServiceProvider).update(a.id, {
+      ...body,
+      if (category == 'sim') 'linkedAssetId': linked,
       'item': itemCtrl.text.trim(),
       'category': category,
-      'serialNo': serialCtrl.text.trim(),
+      'serialNo': category == 'sim' ? '' : serialCtrl.text.trim(),
       'issuedOn': issuedOn.toIso8601String(),
       'condition': condCtrl.text.trim(),
       'notes': notesCtrl.text.trim(),
@@ -144,6 +197,8 @@ Future<bool> showIssueEmployeeAssetDialog(
 Future<bool> showReturnEmployeeAssetDialog(BuildContext context, WidgetRef ref, EmployeeAsset a) async {
   DateTime returnedOn = DateTime.now();
   final condCtrl = TextEditingController();
+  // Accessories handed back — all ticked to start; untick what is missing.
+  final back = <String>{...a.accessories};
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -176,6 +231,20 @@ Future<bool> showReturnEmployeeAssetDialog(BuildContext context, WidgetRef ref, 
                 controller: condCtrl,
                 decoration: const InputDecoration(labelText: 'Condition on return (e.g. good, screen scratched)'),
               ),
+              if (a.accessories.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text('Accessories returned — untick anything missing',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                for (final acc in a.accessories)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: back.contains(acc),
+                    title: Text(acc, style: const TextStyle(fontSize: 13)),
+                    onChanged: (v) => setDlg(() => v == true ? back.add(acc) : back.remove(acc)),
+                  ),
+              ],
             ],
           ),
         ),
@@ -192,9 +261,15 @@ Future<bool> showReturnEmployeeAssetDialog(BuildContext context, WidgetRef ref, 
   );
   if (ok != true || !context.mounted) return false;
   try {
-    await ref.read(employeeAssetServiceProvider).markReturned(a.id, returnedOn: returnedOn, returnCondition: condCtrl.text.trim());
+    await ref.read(employeeAssetServiceProvider).markReturned(
+      a.id,
+      returnedOn: returnedOn,
+      returnCondition: condCtrl.text.trim(),
+      returnedAccessories: a.accessories.isEmpty ? null : a.accessories.where(back.contains).toList(),
+    );
     invalidateEmployeeAssets(ref, a.employeeId);
-    if (context.mounted) _snack(context, 'Marked returned');
+    final missing = a.accessories.where((x) => !back.contains(x)).toList();
+    if (context.mounted) _snack(context, missing.isEmpty ? 'Marked returned' : 'Marked returned · missing: ${missing.join(', ')}');
     return true;
   } catch (e) {
     if (context.mounted) _snack(context, friendlyErrorMessage(e));

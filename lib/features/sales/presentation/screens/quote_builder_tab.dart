@@ -19,10 +19,14 @@ import 'package:nizan_crm/core/models/addon_service.dart';
 import 'package:nizan_crm/core/models/district.dart';
 import 'package:nizan_crm/core/models/service_package.dart';
 import 'package:nizan_crm/core/models/spot_invoice.dart';
+import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/widgets/whatsapp_send_buttons.dart';
+import 'package:nizan_crm/features/bookings/data/booking_form.dart';
 import 'package:nizan_crm/services/addon_service_service.dart';
+import 'package:nizan_crm/services/coupon_service.dart';
 import 'package:nizan_crm/services/district_service.dart';
 import 'package:nizan_crm/services/package_service.dart';
+import 'package:nizan_crm/features/sales/utils/whatsapp_enquiry_parser.dart';
 
 import 'sales_leads_screen.dart' show LeadPrefill, kEventTypes, showCreateLeadDialog;
 
@@ -313,8 +317,10 @@ class _Line {
 }
 
 class _Totals {
-  final double base, add, total;
-  const _Totals(this.base, this.add, this.total);
+  /// [base] is the package price she pays (after any coupon); [listBase] the
+  /// price before the coupon (same as [base] without one).
+  final double base, add, total, listBase;
+  const _Totals(this.base, this.add, this.total, [double? listBase]) : listBase = listBase ?? base;
 }
 
 class _Quote {
@@ -331,6 +337,21 @@ class _Quote {
   final List<_Line> lines;
   final double travel, discount, advance;
   final Map<String, _Totals> totals;
+
+  /// Coupon from Services → Coupons: [couponPct] % off the package price only
+  /// (add-ons and travel stay full price). '' / 0 = none.
+  final String couponCode;
+  final double couponPct;
+  bool get hasCoupon => couponCode.isNotEmpty && couponPct > 0;
+
+  /// ₹ the coupon takes off this package price.
+  double couponOff(double price) => hasCoupon ? (price * couponPct / 100).roundToDouble() : 0;
+
+  /// The package price she pays (null = on request).
+  double? netPrice(double? price) => price == null ? null : price - couponOff(price);
+
+  /// "10%" / "12.5%"
+  String get couponPctText => '${couponPct == couponPct.roundToDouble() ? couponPct.round() : couponPct}%';
 
   /// Advance per quoted package (package advance; with add-ons 15% of
   /// package + add-ons when higher) and for a multi-day programme.
@@ -360,9 +381,12 @@ class _Quote {
   bool freeInProgram(_Addon a) => pkgs.any((p) => a.includedIn.contains(p.key));
 
   double get programTotal => program.fold(0.0, (s, d) => s + (d.amount ?? 0));
+
+  /// Multi-day: ₹ the coupon takes off the programme (each day's package price).
+  double get programCoupon => program.fold(0.0, (s, d) => s + (d.amount == null ? 0 : couponOff(d.amount!)));
   double get programAddons => lines.fold(
       0.0, (s, l) => s + (l.amount == null || freeInProgram(l.addon) ? 0 : l.amount!));
-  double get programGrandTotal => max(0, programTotal + programAddons + travel - discount);
+  double get programGrandTotal => max(0, programTotal - programCoupon + programAddons + travel - discount);
 
   /// Single-day quote with add-ons but no package ticked (add-ons only).
   bool get addonsOnly => !multi && pkgs.isEmpty && lines.isNotEmpty;
@@ -403,6 +427,8 @@ class _Quote {
     required this.discount,
     required this.advance,
     required this.totals,
+    this.couponCode = '',
+    this.couponPct = 0,
     this.advances = const {},
     this.programAdvance = 0,
     this.multi = false,
@@ -474,6 +500,12 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
   final _validDays = TextEditingController(text: '15');
   final _advance = TextEditingController(text: '0');
   final _notes = TextEditingController(text: _defaultNote);
+
+  /// Coupon applied to this quote (Services → Coupons); '' / 0 = none.
+  final _couponInput = TextEditingController();
+  String _couponCode = '';
+  double _couponPct = 0;
+  bool _checkingCoupon = false;
   final _sheetKey = GlobalKey();
   final _pdfSheetKey = GlobalKey();
 
@@ -526,7 +558,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _travel, _discount, _validDays, _advance, _notes]) {
+    for (final c in [_name, _phone, _travel, _discount, _validDays, _advance, _notes, _couponInput]) {
       c.dispose();
     }
     for (final d in _days) {
@@ -596,6 +628,12 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     _validDays.text = f['validDays'] ?? '15';
     _advance.text = f['advance'] ?? '0';
     _notes.text = f['notes'] ?? _defaultNote;
+    _couponCode = f['coupon'] as String? ?? '';
+    _couponPct = double.tryParse('${f['couponPct'] ?? ''}') ?? 0;
+    if (_couponCode.isEmpty || _couponPct <= 0) {
+      _couponCode = '';
+      _couponPct = 0;
+    }
     final ev = f['event'] as String?;
     if (ev != null) _event = ev;
     _date = DateTime.tryParse(f['date'] ?? '');
@@ -627,6 +665,8 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         'validDays': _validDays.text,
         'advance': _advance.text,
         'notes': _notes.text,
+        'coupon': _couponCode,
+        'couponPct': '$_couponPct',
         'event': _event,
         'date': _date == null ? '' : DateFormat('yyyy-MM-dd').format(_date!),
       },
@@ -744,13 +784,17 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           _Line(a, a.perPerson ? max(1, _sel[a.id]!.qty) : 1, prices[a.id]),
     ];
     final travel = _num(_travel), discount = _num(_discount);
+    // The coupon comes off the package price only (same rounding as _Quote.couponOff).
+    final hasCoupon = _couponCode.isNotEmpty && _couponPct > 0;
+    double net(double price) => hasCoupon ? price - (price * _couponPct / 100).roundToDouble() : price;
     final totals = {
       for (final p in pkgs)
         p.id: () {
-          final base = prices[p.id] ?? 0;
+          final list = prices[p.id] ?? 0;
+          final base = net(list);
           final add = lines.fold<double>(0, (s, l) =>
               s + (l.amount == null || l.addon.includedIn.contains(p.key) ? 0 : l.amount!));
-          return _Totals(base, add, max(0, base + add + travel - discount));
+          return _Totals(base, add, max(0, base + add + travel - discount), list);
         }(),
     };
     // The advance (ServicePackage.bookingAdvance): 15% of package + add-ons
@@ -770,9 +814,9 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     if (_multi) {
       final dayAdvances = [
         for (final d in program)
-          if (d.pkg != null && d.amount != null) d.pkg!.erp.bookingAdvance(price: d.amount!),
+          if (d.pkg != null && d.amount != null) d.pkg!.erp.bookingAdvance(price: net(d.amount!)),
       ];
-      final pTotal = program.fold<double>(0, (s, d) => s + (d.amount ?? 0));
+      final pTotal = program.fold<double>(0, (s, d) => s + (d.amount == null ? 0 : net(d.amount!)));
       final pAddons = lines.fold<double>(0, (s, l) =>
           s + (l.amount == null || used.any((p) => l.addon.includedIn.contains(p.key)) ? 0 : l.amount!));
       programAdvance = programmeAdvance(dayAdvances: dayAdvances, total: pTotal + pAddons);
@@ -799,6 +843,8 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
       discount: discount,
       advance: _num(_advance),
       totals: totals,
+      couponCode: hasCoupon ? _couponCode : '',
+      couponPct: hasCoupon ? _couponPct : 0,
       advances: advances,
       programAdvance: programAdvance,
       multi: _multi,
@@ -816,9 +862,10 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           ' (${q.programSpan})${q.venue.isNotEmpty ? ' at ${q.venue}' : ''}:',
       '',
     ]);
+    if (q.hasCoupon) l.addAll([_waCouponLine(q), '']);
     for (final d in q.program) {
       l.add('*Day ${d.no}* · ${d.date == null ? 'Date TBC' : _fmtDate(d.date!)} · ${d.event}');
-      l.add('${d.pkg?.name ?? 'Package to be chosen'}: *${d.amount == null ? 'on request' : _inr(d.amount!)}*');
+      l.add('${d.pkg?.name ?? 'Package to be chosen'}: ${_waPrice(q, d.amount)}');
     }
     l.add('');
     if (q.lines.isNotEmpty) {
@@ -842,6 +889,17 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     return l.join('\n');
   }
 
+  /// "🎟️ Coupon *TEAMN10* applied: 10% off the package price"
+  String _waCouponLine(_Quote q) => '🎟️ Coupon *${q.couponCode}* applied: ${q.couponPctText} off the package price';
+
+  /// A package price for WhatsApp: "*₹50,000*", or with a coupon
+  /// "~₹50,000~ *₹45,000*" (WhatsApp shows ~text~ struck through).
+  String _waPrice(_Quote q, double? price) {
+    if (price == null) return '*on request*';
+    final net = q.netPrice(price)!;
+    return net < price ? '~${_inr(price)}~ *${_inr(net)}*' : '*${_inr(price)}*';
+  }
+
   String _waText(_Quote q) {
     if (q.multi) return _waProgramText(q);
     final l = <String>[];
@@ -853,10 +911,11 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           '${q.venue.isNotEmpty ? ' at ${q.venue}' : ''}:',
       '',
     ]);
+    if (q.hasCoupon && q.pkgs.isNotEmpty) l.addAll([_waCouponLine(q), '']);
     for (final p in q.pkgs) {
       l.add('*${p.name.toUpperCase()}*${p.id == q.rec ? ' ⭐ _Recommended_' : ''}'
           '${p.tech.isNotEmpty ? ' · ${p.tech}' : ''}');
-      l.add('*${q.prices[p.id] != null ? _inr(q.prices[p.id]!) : 'Price on request'}*');
+      l.add(q.prices[p.id] != null ? _waPrice(q, q.prices[p.id]) : '*Price on request*');
       if (p.brief.isNotEmpty) l.add('_${p.brief}_');
       for (final e in p.features.entries) {
         if (e.value == true) l.add('✓ ${e.key}');
@@ -964,6 +1023,8 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         for (final l in q.lines)
           if (l.amount != null && !q.freeInProgram(l.addon))
             SpotInvoiceLine(label: l.qty > 1 ? '${l.addon.name} × ${l.qty}' : l.addon.name, amount: l.amount!),
+        if (q.programCoupon > 0)
+          SpotInvoiceLine(label: 'Coupon ${q.couponCode} (${q.couponPctText} off the package)', amount: -q.programCoupon),
         if (q.travel > 0) SpotInvoiceLine(label: 'Travel / location', amount: q.travel),
         if (q.discount > 0) SpotInvoiceLine(label: 'Discount', amount: -q.discount),
       ];
@@ -996,6 +1057,11 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         label: '${pkg.name}${pkg.tech.isNotEmpty ? ' · ${pkg.tech}' : ''}',
         amount: q.prices[pkg.id] ?? 0,
       ),
+      if (q.couponOff(q.prices[pkg.id] ?? 0) > 0)
+        SpotInvoiceLine(
+          label: 'Coupon ${q.couponCode} (${q.couponPctText} off the package)',
+          amount: -q.couponOff(q.prices[pkg.id] ?? 0),
+        ),
       for (final l in q.lines)
         if (l.amount != null && !l.addon.includedIn.contains(pkg.key))
           SpotInvoiceLine(label: l.qty > 1 ? '${l.addon.name} × ${l.qty}' : l.addon.name, amount: l.amount!),
@@ -1051,6 +1117,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     if (q.lines.isNotEmpty) {
       r.add('Add-ons: ${[for (final l in q.lines) l.qty > 1 ? '${l.addon.name} × ${l.qty}' : l.addon.name].join(', ')}');
     }
+    if (q.hasCoupon) r.add('Coupon: ${q.couponCode} (${q.couponPctText} off the package price)');
     if (q.travel > 0) r.add('Travel: ${_inr(q.travel)}');
     if (q.discount > 0) r.add('Discount: ${_inr(q.discount)}');
     if (q.multi) {
@@ -1073,6 +1140,147 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         remarks: r.join('\n'),
       ),
     );
+    // Lead saved → keep this quote on it for the client's booking form
+    // (quietly: if the lead was not saved there is nothing to keep it on).
+    if (mounted && q.phone.trim().isNotEmpty) await _saveQuoteToLead(q, quiet: true);
+  }
+
+  /// The quote as the client's booking form shows it: one option per quoted
+  /// package (single-day), the whole programme (multi-day) or the add-ons —
+  /// each with its final amount and advance. Prices "on request" are left out.
+  BookingFormQuote _formQuote(_Quote q) {
+    QuoteAddon addon(_Line l) => QuoteAddon(
+          addonServiceId: RegExp(r'^[a-f\d]{24}$').hasMatch(l.addon.id) ? l.addon.id : '',
+          service: l.addon.name,
+          amount: l.rate ?? 0,
+          persons: l.qty,
+        );
+    String day(DateTime? d) => d == null ? '' : DateFormat('yyyy-MM-dd').format(d);
+    // The coupon: each package line carries what she pays and, struck
+    // through on her form, the price before the coupon.
+    QuoteCoupon? coupon(double off) =>
+        q.hasCoupon && off > 0 ? QuoteCoupon(code: q.couponCode, percent: q.couponPct, amount: off) : null;
+    final options = <QuoteOption>[];
+    if (q.multi) {
+      final days = [for (final d in q.program) if (d.amount != null) d];
+      if (days.isNotEmpty) {
+        options.add(QuoteOption(
+          key: 'programme',
+          label: '${q.program.length}-day programme',
+          recommended: true,
+          lines: [
+            for (final d in days)
+              QuoteLine(
+                packageId: d.pkg?.id ?? '',
+                service: d.pkg?.name ?? d.event,
+                event: d.event,
+                date: day(d.date),
+                amount: q.netPrice(d.amount)!,
+                listAmount: q.couponOff(d.amount!) > 0 ? d.amount : null,
+              ),
+          ],
+          addons: [for (final l in q.lines) if (l.amount != null && !q.freeInProgram(l.addon)) addon(l)],
+          travel: q.travel,
+          discount: q.discount,
+          coupon: coupon(q.programCoupon),
+          total: q.programGrandTotal,
+          advance: q.advance > 0 ? q.advance : q.programAdvance,
+        ));
+      }
+    } else if (q.pkgs.isNotEmpty) {
+      for (final p in q.pkgs) {
+        final price = q.prices[p.id];
+        if (price == null) continue;
+        final off = q.couponOff(price);
+        options.add(QuoteOption(
+          key: p.id,
+          label: p.name,
+          recommended: p.id == q.rec,
+          lines: [
+            QuoteLine(
+              packageId: p.id,
+              service: p.name,
+              event: q.event,
+              date: day(q.date),
+              amount: price - off,
+              listAmount: off > 0 ? price : null,
+            ),
+          ],
+          addons: [
+            for (final l in q.lines)
+              if (l.amount != null && !l.addon.includedIn.contains(p.key)) addon(l),
+          ],
+          travel: q.travel,
+          discount: q.discount,
+          coupon: coupon(off),
+          total: q.totals[p.id]!.total,
+          advance: q.advance > 0 ? q.advance : (q.advances[p.id] ?? 0),
+        ));
+      }
+    } else if (q.addonsOnly) {
+      options.add(QuoteOption(
+        key: 'addons',
+        label: 'Add-on services',
+        addons: [for (final l in q.lines) if (l.amount != null) addon(l)],
+        travel: q.travel,
+        discount: q.discount,
+        total: q.addonsGrandTotal,
+        advance: q.advance,
+      ));
+    }
+    return BookingFormQuote(
+      no: q.no,
+      multi: q.multi,
+      districtId: _districtId ?? '',
+      district: q.venue,
+      venue: q.venue,
+      options: options,
+    );
+  }
+
+  /// "Save quote to lead": keeps this quote on the lead with the client's
+  /// number, so "Convert to booking" can send her the booking form.
+  Future<void> _saveQuoteToLead(_Quote q, {bool quiet = false}) async {
+    final quote = _formQuote(q);
+    // Always say what happened: a quote that silently did not reach the lead
+    // leaves "Convert to booking" without its "Copy link for client" button.
+    if (quote.options.isEmpty) {
+      _showToast(quiet
+          ? 'Quote not saved to the lead: no package has a price. Add a price, then tap "Save quote to lead".'
+          : 'Pick a package with a price first.');
+      return;
+    }
+    try {
+      final svc = ref.read(bookingFormServiceProvider);
+      var r = await svc.saveQuote(q.phone, quote, name: q.name);
+      if (!r.saved) {
+        // The number is on a different client's lead: never save silently.
+        if (!mounted) return;
+        final other = r.otherLeadName.isEmpty ? 'another client' : r.otherLeadName;
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            key: const Key('quoteLeadNameMismatch'),
+            title: const Text('Number is on another lead'),
+            content: Text('${q.phone} is already on $other\'s lead, not ${q.name.isEmpty ? 'this client' : q.name}.\n\n'
+                'If the number is wrong, correct it in the quote. A new lead cannot use a number that is already on a lead.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Save to $other\'s lead')),
+            ],
+          ),
+        );
+        if (go != true) {
+          if (mounted) _showToast('Quote not saved to any lead.');
+          return;
+        }
+        r = await svc.saveQuote(q.phone, quote, name: q.name, leadId: r.otherLeadId);
+      }
+      final name = r.leadName;
+      if (mounted) _showToast('Quote saved to ${name.isEmpty ? 'the lead' : name}\'s lead.');
+    } catch (e) {
+      if (mounted) _showToast('Quote not saved to the lead: ${friendlyErrorMessage(e)}');
+    }
   }
 
   void _newQuote() {
@@ -1102,8 +1310,49 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
       _validDays.text = '15';
       _advance.text = '0';
       _notes.text = _defaultNote;
+      _couponCode = '';
+      _couponPct = 0;
+      _couponInput.clear();
     });
     _showToast('Started a new quote');
+  }
+
+  /// Applies the typed coupon code: it must be an active coupon from
+  /// Services → Coupons (its % comes off the package price only).
+  Future<void> _applyCoupon() async {
+    final code = _couponInput.text.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    if (code.isEmpty) {
+      _showToast('Type the coupon code first');
+      return;
+    }
+    setState(() => _checkingCoupon = true);
+    try {
+      final coupons = await ref.read(couponServiceProvider).list(activeOnly: true);
+      final c = coupons.where((c) => c.code == code).firstOrNull;
+      if (!mounted) return;
+      if (c == null) {
+        _showToast('No active coupon called $code');
+        return;
+      }
+      _changed(() {
+        _couponCode = c.code;
+        _couponPct = c.percent;
+        _couponInput.clear();
+      });
+      _showToast('Coupon ${c.code} applied: ${c.percentText} off the package price');
+    } catch (e) {
+      if (mounted) _showToast(friendlyErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _checkingCoupon = false);
+    }
+  }
+
+  void _removeCoupon() {
+    _changed(() {
+      _couponCode = '';
+      _couponPct = 0;
+    });
+    _showToast('Coupon removed');
   }
 
   void _setOverride(String id, double? v, Map<String, double?> defaults) {
@@ -1134,6 +1383,61 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         },
       ),
     );
+  }
+
+  /// "Paste from WhatsApp": the executive pastes the client's message (our
+  /// enquiry template included) and the found details fill the Client fields.
+  /// Only fields that were found change; everything else stays as it is.
+  Future<void> _pasteFromWhatsapp(_Pal pal, List<District> districts) async {
+    final refs = [
+      for (final d in districts)
+        if (d.isActive) DistrictRef(d.id, d.name),
+    ];
+    final r = await showDialog<ParsedEnquiry>(
+      context: context,
+      builder: (_) => _PasteEnquiryDialog(pal: pal, districts: refs, multi: _multi),
+    );
+    if (r == null || r.isEmpty || !mounted) return;
+    final filled = <String>[];
+    _changed(() {
+      if (r.name.isNotEmpty) {
+        _name.text = r.name;
+        filled.add('name');
+      }
+      if (r.phone.isNotEmpty) {
+        _phone.text = r.phone;
+        filled.add('phone');
+      }
+      if (r.district != null) {
+        _districtId = r.district!.id;
+        filled.add('district');
+      }
+      if (_multi) {
+        // One programme day per date: existing days get the dates in order,
+        // extra dates add days like "Add day" does.
+        final days = [..._days];
+        for (var i = 0; i < r.dates.length; i++) {
+          if (i < days.length) {
+            days[i].date = r.dates[i];
+          } else {
+            final last = days.isEmpty ? null : days.last;
+            days.add(_ProgramDay(
+              date: r.dates[i],
+              event: last?.event ?? _events.first,
+              pkgId: last?.pkgId ?? (_catalog.isEmpty ? null : _catalog.first.id),
+            ));
+          }
+        }
+        if (r.event.isNotEmpty && days.isNotEmpty) days.first.event = r.event;
+        _days = days;
+      } else {
+        if (r.dates.isNotEmpty) _date = r.dates.first;
+        if (r.event.isNotEmpty) _event = r.event;
+      }
+      if (r.dates.isNotEmpty) filled.add(r.dates.length > 1 && _multi ? '${r.dates.length} dates' : 'date');
+      if (r.event.isNotEmpty) filled.add('event');
+    });
+    _showToast('Filled ${filled.join(', ')}');
   }
 
   // ── Build ──────────────────────────────────────────────────────────────
@@ -1266,6 +1570,64 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     );
   }
 
+  /// The coupon box in Adjustments: type a code + Apply, or the applied
+  /// coupon with a remove button.
+  Widget _couponField(_Quote q, _Pal pal) {
+    if (q.hasCoupon) {
+      final saved = q.multi
+          ? q.programCoupon
+          : q.pkgs.fold<double>(0, (m, p) => max(m, q.couponOff(q.prices[p.id] ?? 0)));
+      return Container(
+        key: const Key('quoteCouponApplied'),
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE9F6EE),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF9CD3B1)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.local_offer_outlined, size: 18, color: Color(0xFF1D7A46)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${q.couponCode} · ${q.couponPctText} off the package'
+              '${saved > 0 ? (q.multi || q.pkgs.length == 1 ? ' (−${_inr(saved)})' : ' (up to −${_inr(saved)})') : ''}',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF1D7A46)),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove coupon',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            onPressed: _removeCoupon,
+          ),
+        ]),
+      );
+    }
+    return Row(children: [
+      Expanded(
+        child: TextField(
+          key: const Key('quoteCouponInput'),
+          controller: _couponInput,
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_\- ]'))],
+          onSubmitted: (_) => _applyCoupon(),
+          style: TextStyle(fontSize: 15, color: pal.fg),
+          decoration: _inputDeco(pal, 'e.g. TEAMN10'),
+        ),
+      ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 92,
+        child: _Btn(
+          pal: pal,
+          label: _checkingCoupon ? '…' : 'Apply',
+          onTap: _checkingCoupon ? null : _applyCoupon,
+        ),
+      ),
+    ]);
+  }
+
   Widget _builder(_Quote q, _Pal pal, District? district, List<District> districts) {
     Widget field(String label, Widget input) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1311,6 +1673,12 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         ),
         const SizedBox(height: 16),
         _Panel(pal: pal, title: 'Client', children: [
+          _Btn(
+            pal: pal,
+            icon: Icons.content_paste_go_outlined,
+            label: 'Paste from WhatsApp',
+            onTap: () => _pasteFromWhatsapp(pal, districts),
+          ),
           field('Bride / customer name', text(_name, hint: 'e.g. Ayesha Rahman')),
           if (_multi)
             row2(
@@ -1365,6 +1733,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
               pal: pal,
               pkg: p,
               price: q.prices[p.id],
+              netPrice: q.netPrice(q.prices[p.id]),
               addons: q.totals[p.id]?.add ?? 0,
               districtPrice: district != null &&
                   p.erp.districtPrices.any((d) => d.districtId == district.id),
@@ -1419,6 +1788,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         ]),
         const SizedBox(height: 16),
         _Panel(pal: pal, title: 'Adjustments', children: [
+          field('Coupon code (% off the package price)', _couponField(q, pal)),
           row2(
             field('Travel / location charge (₹)', text(_travel, number: true)),
             field('Discount (₹)', text(_discount, number: true)),
@@ -1498,6 +1868,14 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           label: 'Create lead from this quote',
           icon: Icons.person_add_alt_1_rounded,
           onTap: q.name.isEmpty && q.phone.isEmpty ? null : () => _createLead(q),
+        ),
+        const SizedBox(height: 8),
+        // Lead already exists: keep this quote on it for the client's booking form.
+        _Btn(
+          pal: pal,
+          label: 'Save quote to lead',
+          icon: Icons.bookmark_add_outlined,
+          onTap: q.phone.trim().isEmpty ? null : () => _saveQuoteToLead(q),
         ),
         const SizedBox(height: 8),
         _Btn(pal: pal, label: 'New quote', onTap: _newQuote),
@@ -1868,6 +2246,9 @@ class _PkgOption extends StatelessWidget {
   final _Pal pal;
   final _Pkg pkg;
   final double? price;
+
+  /// The price after the quote's coupon (shown with [price] struck through).
+  final double? netPrice;
   final bool on, rec;
 
   /// True when [price] is the chosen district's own price.
@@ -1880,6 +2261,7 @@ class _PkgOption extends StatelessWidget {
     required this.pal,
     required this.pkg,
     required this.price,
+    this.netPrice,
     this.districtPrice = false,
     this.addons = 0,
     required this.on,
@@ -1911,12 +2293,20 @@ class _PkgOption extends StatelessWidget {
                   children: [
                     Text.rich(TextSpan(children: [
                       TextSpan(text: pkg.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      TextSpan(text: '  ${price != null ? _inr(price!) : 'On request'}'),
+                      if (price != null && netPrice != null && netPrice! < price!) ...[
+                        const TextSpan(text: '  '),
+                        TextSpan(
+                          text: _inr(price!),
+                          style: TextStyle(color: pal.muted, decoration: TextDecoration.lineThrough),
+                        ),
+                        TextSpan(text: ' ${_inr(netPrice!)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ] else
+                        TextSpan(text: '  ${price != null ? _inr(price!) : 'On request'}'),
                     ]), style: TextStyle(fontSize: 15, color: pal.fg)),
                     Text(
                       [
                         if (pkg.tech.isNotEmpty) pkg.tech,
-                        _advanceFor(pkg, price, addons: on ? addons : 0),
+                        _advanceFor(pkg, netPrice ?? price, addons: on ? addons : 0),
                         if (districtPrice) 'district price',
                       ].join(' · '),
                       style: TextStyle(fontSize: 12, color: pal.muted),
@@ -2128,6 +2518,190 @@ class _Qty extends StatelessWidget {
           ),
           btn('+', 1),
         ],
+      ),
+    );
+  }
+}
+
+/// Paste box for a client's WhatsApp reply, with a live preview of what was
+/// found. Returns the [ParsedEnquiry] on "Fill", null on cancel.
+class _PasteEnquiryDialog extends StatefulWidget {
+  final _Pal pal;
+  final List<DistrictRef> districts;
+  final bool multi;
+  const _PasteEnquiryDialog({required this.pal, required this.districts, required this.multi});
+
+  @override
+  State<_PasteEnquiryDialog> createState() => _PasteEnquiryDialogState();
+}
+
+class _PasteEnquiryDialogState extends State<_PasteEnquiryDialog> {
+  final _text = TextEditingController();
+  ParsedEnquiry _r = const ParsedEnquiry();
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(_parse);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _parse() => setState(() => _r = parseWhatsappEnquiry(_text.text, widget.districts));
+
+  Future<void> _fromClipboard() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final t = data?.text ?? '';
+      if (t.trim().isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Clipboard is empty. Copy the message in WhatsApp first.')),
+          );
+        }
+        return;
+      }
+      _text.text = t;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read the clipboard. Paste into the box instead.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    final r = _r;
+    final typed = _text.text.trim().isNotEmpty;
+
+    Widget row(String label, String? value, {String? note}) {
+      final ok = value != null && value.isNotEmpty;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(ok ? Icons.check_circle : Icons.remove_circle_outline,
+                size: 18, color: ok ? _sOk : pal.muted.withValues(alpha: 0.6)),
+            const SizedBox(width: 8),
+            SizedBox(width: 72, child: Text(label, style: TextStyle(fontSize: 13.5, color: pal.muted))),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(ok ? value : 'not found',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: ok ? FontWeight.w600 : FontWeight.w400,
+                      color: ok ? pal.fg : pal.muted.withValues(alpha: 0.8),
+                    )),
+                if (note != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(note, style: TextStyle(fontSize: 12, color: pal.muted)),
+                  ),
+              ]),
+            ),
+          ],
+        ),
+      );
+    }
+
+    String? dateNote;
+    if (r.dates.length > 1) {
+      dateNote = widget.multi
+          ? 'Fills ${r.dates.length} programme days'
+          : 'Only the first date is used. Switch to Multi-day program to use all ${r.dates.length}.';
+    }
+
+    return Dialog(
+      backgroundColor: pal.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Paste from WhatsApp',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: pal.fg)),
+              const SizedBox(height: 4),
+              Text(
+                'Copy the client\'s whole reply in WhatsApp and paste it here. '
+                'No need to delete our message text, it is ignored.',
+                style: TextStyle(fontSize: 13, color: pal.muted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _text,
+                autofocus: true,
+                minLines: 5,
+                maxLines: 9,
+                keyboardType: TextInputType.multiline,
+                style: TextStyle(fontSize: 14, color: pal.fg),
+                decoration: _inputDeco(pal, 'NAME: …\nDISTRICT: …\nPHONE: …\nDATE: …'),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _fromClipboard,
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: const Text('Paste from clipboard'),
+                  style: TextButton.styleFrom(foregroundColor: pal.accent),
+                ),
+              ),
+              if (typed) ...[
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: pal.bg,
+                    border: Border.all(color: pal.line),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    row('Name', r.name),
+                    row('Phone', r.phone),
+                    row(
+                      'District',
+                      r.district?.name,
+                      note: r.district == null && r.districtText.isNotEmpty
+                          ? '"${r.districtText}" is not in the district list. Pick it yourself.'
+                          : null,
+                    ),
+                    row('Date', r.dates.isEmpty ? null : r.dates.map(_fmtDate).join(', '), note: dateNote),
+                    if (r.event.isNotEmpty) row('Event', r.event),
+                  ]),
+                ),
+                const SizedBox(height: 6),
+                Text('Only the found details are filled. Other fields stay as they are.',
+                    style: TextStyle(fontSize: 12, color: pal.muted)),
+              ],
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: _Btn(pal: pal, label: 'Cancel', onTap: () => Navigator.pop(context))),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _Btn(
+                    pal: pal,
+                    primary: true,
+                    icon: Icons.check,
+                    label: 'Fill details',
+                    onTap: r.isEmpty ? null : () => Navigator.pop(context, r),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2578,8 +3152,16 @@ class _QuoteSheet extends StatelessWidget {
                 ],
                 Text(p.name, style: display.copyWith(fontSize: 28, height: 1, letterSpacing: 1.12, color: _wine)),
                 const SizedBox(height: 8),
-                Text(price != null ? _inr(price) : 'On request',
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.3)),
+                if (price != null && q.couponOff(price) > 0) ...[
+                  Text(_inr(price),
+                      style: const TextStyle(
+                          fontSize: 16, height: 1.2, color: _sMuted, decoration: TextDecoration.lineThrough)),
+                  Text(_inr(q.netPrice(price)!),
+                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.3)),
+                  _couponTag(),
+                ] else
+                  Text(price != null ? _inr(price) : 'On request',
+                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.3)),
                 if (p.brief.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(p.brief, style: const TextStyle(fontSize: 13.5, fontStyle: FontStyle.italic, color: _sBody)),
@@ -2637,6 +3219,39 @@ class _QuoteSheet extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// "Coupon TEAMN10 · 10% off" (green pill under a reduced price).
+  Widget _couponTag() => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(color: const Color(0xFFE9F6EE), borderRadius: BorderRadius.circular(999)),
+          child: Text('Coupon ${q.couponCode} · ${q.couponPctText} off',
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _sOk)),
+        ),
+      );
+
+  /// A price cell: "₹45,000", or "~~₹50,000~~ ₹45,000" when the coupon
+  /// brought [list] down to [net].
+  Widget _strikePrice(double list, double net, {TextStyle style = const TextStyle(), TextAlign align = TextAlign.right}) {
+    if (net >= list) return Text(_inr(net), textAlign: align, style: style);
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(
+          text: _inr(list),
+          style: style.copyWith(
+            fontWeight: FontWeight.w400,
+            fontSize: (style.fontSize ?? 14) - 1,
+            color: style.color == Colors.white ? const Color(0xFFE6C9CF) : _sMuted,
+            decoration: TextDecoration.lineThrough,
+          ),
+        ),
+        const TextSpan(text: '  '),
+        TextSpan(text: _inr(net), style: style),
+      ]),
+      textAlign: align,
     );
   }
 
@@ -2734,7 +3349,7 @@ class _QuoteSheet extends StatelessWidget {
               if ((d.pkg?.tech ?? '').isNotEmpty)
                 Text(d.pkg!.tech, style: const TextStyle(fontSize: 12.5, color: _sMuted)),
             ]),
-            d.amount == null ? req : Text(_inr(d.amount!), textAlign: TextAlign.right),
+            d.amount == null ? req : _strikePrice(d.amount!, q.netPrice(d.amount)!),
           ],
       ],
     );
@@ -2753,7 +3368,12 @@ class _QuoteSheet extends StatelessWidget {
       widths: const {0: FlexColumnWidth(2), 1: FlexColumnWidth(1)},
       lastIsTotal: true,
       rows: [
-        row('Programme (${q.program.length} event${q.program.length == 1 ? '' : 's'})', _inr(q.programTotal), sub),
+        [
+          Text('Programme (${q.program.length} event${q.program.length == 1 ? '' : 's'})', style: sub),
+          _strikePrice(q.programTotal, q.programTotal - q.programCoupon, style: sub),
+        ],
+        if (q.programCoupon > 0)
+          row('Coupon ${q.couponCode} (${q.couponPctText} off the package)', '− ${_inr(q.programCoupon)}', disc),
         if (q.lines.isNotEmpty) row('Add-ons & guests', _inr(q.programAddons), sub),
         if (q.travel > 0) row('Travel / location', _inr(q.travel), sub),
         if (q.discount > 0) row('Discount', '− ${_inr(q.discount)}', disc),
@@ -2881,7 +3501,11 @@ class _QuoteSheet extends StatelessWidget {
       lastIsTotal: true,
       minWidth: 160.0 + 120 * n,
       rows: [
-        row('Bridal package', sub, (p) => _inr(q.totals[p.id]!.base)),
+        [
+          Text(q.hasCoupon ? 'Bridal package (coupon ${q.couponCode} · ${q.couponPctText} off)' : 'Bridal package',
+              style: sub),
+          for (final p in q.pkgs) _strikePrice(q.totals[p.id]!.listBase, q.totals[p.id]!.base, style: sub),
+        ],
         if (q.lines.isNotEmpty) row('Add-ons & guests', sub, (p) => _inr(q.totals[p.id]!.add)),
         if (q.travel > 0) row('Travel / location', sub, (_) => _inr(q.travel)),
         if (q.discount > 0) row('Discount', disc, (_) => '− ${_inr(q.discount)}'),

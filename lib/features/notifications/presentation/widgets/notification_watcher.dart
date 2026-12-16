@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../controllers/live_notifications.dart';
 import '../../controllers/notification_providers.dart';
 import '../../data/app_notification.dart';
+import '../../services/notification_sound.dart';
 import '../../services/web_notifier.dart';
 import '../../../../core/providers/auth_provider.dart';
 import '../../../../core/state/data_refresh.dart';
@@ -121,10 +122,22 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
     for (final n in toShow) {
       _popup(n);
     }
+    // Stylist call notices (reminders, assigned, moved, cancelled) also make a
+    // short sound — once per batch, however many arrived together.
+    if (toShow.any((n) => NotificationSound.forType(n.type))) {
+      NotificationSound.play();
+    }
   }
 
   void _popup(AppNotification n) {
+    // Closing or tapping a stylist call popup silences its sound at once.
+    final sounds = NotificationSound.forType(n.type);
+    void silence() {
+      if (sounds) NotificationSound.stop();
+    }
+
     void openLink() {
+      silence();
       if (mounted && n.link.isNotEmpty) context.go(n.link);
     }
 
@@ -139,7 +152,10 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
       body: n.body,
       icon: _iconFor(n.type),
       onTap: n.link.isNotEmpty ? openLink : null,
-      onDismissed: () => closeWebNotification(n.id),
+      onDismissed: () {
+        silence();
+        closeWebNotification(n.id);
+      },
     );
   }
 

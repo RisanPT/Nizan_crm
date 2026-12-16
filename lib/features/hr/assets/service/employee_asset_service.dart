@@ -23,7 +23,8 @@ class EmployeeAssetService {
     }
   }
 
-  Future<void> issue({
+  /// Issues one item; returns the new record's id ('' if the reply has none).
+  Future<String> issue({
     required String employeeId,
     required String item,
     String category = 'other',
@@ -31,9 +32,11 @@ class EmployeeAssetService {
     DateTime? issuedOn,
     String condition = '',
     String notes = '',
+    Map<String, dynamic> details = const {}, // category fields (brand, imei1, simNumber, accessories…)
   }) async {
     try {
-      await _dio.post('/employee-assets', data: {
+      final res = await _dio.post('/employee-assets', data: {
+        ...details,
         'employeeId': employeeId,
         'item': item,
         'category': category,
@@ -42,6 +45,8 @@ class EmployeeAssetService {
         'condition': condition,
         'notes': notes,
       });
+      final body = res.data;
+      return body is Map ? (body['_id'] ?? body['id'] ?? '').toString() : '';
     } catch (e) {
       throw AppException(e, action: 'issue asset');
     }
@@ -55,9 +60,12 @@ class EmployeeAssetService {
     }
   }
 
-  Future<void> markReturned(String id, {DateTime? returnedOn, String returnCondition = '', String notes = ''}) async {
+  /// [returnedAccessories] = accessories ticked as handed back; null → all.
+  Future<void> markReturned(String id,
+      {DateTime? returnedOn, String returnCondition = '', String notes = '', List<String>? returnedAccessories}) async {
     try {
       await _dio.post('/employee-assets/$id/return', data: {
+        'returnedAccessories': ?returnedAccessories,
         if (returnedOn != null) 'returnedOn': returnedOn.toIso8601String(),
         'returnCondition': returnCondition,
         if (notes.isNotEmpty) 'notes': notes,

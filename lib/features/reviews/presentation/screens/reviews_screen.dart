@@ -655,6 +655,7 @@ class _SubmittedCard extends StatelessWidget {
                 if (r.marketingConsent && r.testimonial.trim().isNotEmpty)
                   _badge('Testimonial OK', crm.success, icon: Icons.campaign_outlined),
                 if (r.reviewPosted) _badge('Posted', crm.accent, icon: Icons.check_circle_outline),
+                if (r.showOnWebsite) _badge('On website', crm.primary, icon: Icons.language),
               ]),
             ]),
           ),
@@ -1149,7 +1150,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
   bool _saving = false;
 
   // editable internal state
-  late bool _complaint, _compliment, _followUp, _reviewPosted, _referral;
+  late bool _complaint, _compliment, _followUp, _reviewPosted, _referral, _website;
   final _commentsCtrl = TextEditingController();
 
   @override
@@ -1172,6 +1173,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
       _followUp = r.followUpRequired;
       _reviewPosted = r.reviewPosted;
       _referral = r.referralOpportunity;
+      _website = r.showOnWebsite;
       _commentsCtrl.text = r.managerComments;
       if (mounted) setState(() { _r = r; _loading = false; });
     } catch (e) {
@@ -1183,15 +1185,18 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(reviewServiceProvider).updateInternal(
+      final saved = await ref.read(reviewServiceProvider).updateInternal(
             widget.reviewId,
             complaint: _complaint,
             compliment: _compliment,
             followUpRequired: _followUp,
             reviewPosted: _reviewPosted,
             referralOpportunity: _referral,
+            // only sent when it changed, so an old review never trips the website rule
+            showOnWebsite: _website != _r?.showOnWebsite ? _website : null,
             managerComments: _commentsCtrl.text.trim(),
           );
+      if (mounted) setState(() { _r = saved; _website = saved.showOnWebsite; });
       // List, analytics and artist performance all derive from these flags.
       ref.refreshData.reviews();
       messenger.showSnackBar(const SnackBar(content: Text('Saved')));
@@ -1319,6 +1324,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
               _sw(crm, 'Follow-up required', _followUp, (v) => setState(() => _followUp = v)),
               _sw(crm, 'Review posted', _reviewPosted, (v) => setState(() => _reviewPosted = v)),
               _sw(crm, 'Referral opportunity', _referral, (v) => setState(() => _referral = v)),
+              _websiteSwitch(crm, r),
               8.0.vgap,
               TextField(
                 controller: _commentsCtrl,
@@ -1442,6 +1448,28 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
           ],
         ),
       );
+
+  // Team N website: only a submitted review with a testimonial and the client's
+  // marketing consent can be shown. Taking one down is always allowed.
+  Widget _websiteSwitch(CrmTheme crm, Review r) {
+    final allowed = r.canShowOnWebsite || _website;
+    final why = !r.isSubmitted
+        ? 'Not submitted yet'
+        : !r.marketingConsent
+            ? 'Client did not allow marketing use'
+            : r.testimonial.trim().isEmpty
+                ? 'No testimonial written'
+                : 'Shows the testimonial, first name + initial and rating';
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      title: Text('Show on Team N website', style: TextStyle(color: crm.textPrimary, fontSize: 14)),
+      subtitle: Text(why, style: TextStyle(color: crm.textSecondary, fontSize: 12)),
+      value: _website,
+      activeThumbColor: crm.primary,
+      onChanged: allowed ? (v) => setState(() => _website = v) : null,
+    );
+  }
 
   Widget _sw(CrmTheme crm, String label, bool value, ValueChanged<bool> onChanged) =>
       SwitchListTile(

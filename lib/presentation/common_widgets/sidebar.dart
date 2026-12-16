@@ -392,6 +392,14 @@ class Sidebar extends ConsumerWidget {
                           currentPath.startsWith('/artist-head/artist'),
                       onTap: () => context.go('/artist-head/artists'),
                     ),
+                    // The Artist Head assigns trainings (2026-12-14).
+                    _SidebarItem(
+                      icon: Icons.school_outlined,
+                      title: 'Training',
+                      isCollapsed: isCollapsed,
+                      isSelected: currentPath == '/hr/lms',
+                      onTap: () => context.go('/hr/lms?tab=training'),
+                    ),
                   ],
                   // every artist's finished work (the Creative Director, an Artist Head who is an artist)
                   if (access.canSeeArtistGallery)
@@ -2548,6 +2556,15 @@ class Sidebar extends ConsumerWidget {
           isCollapsed: isCollapsed,
           isSelected: currentPath.startsWith('/artist-head/artist'),
           onTap: () => context.go('/artist-head/artists'),
+        ),
+        // The Artist Head assigns trainings (2026-12-14).
+        _SidebarItem(
+          key: const Key('sidebar_artist_head_training'),
+          icon: Icons.school_outlined,
+          title: 'Training',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/hr/lms',
+          onTap: () => context.go('/hr/lms?tab=training'),
         ),
       ],
       // every artist's finished work (the Artist Head, management)

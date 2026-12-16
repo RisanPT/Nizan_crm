@@ -996,9 +996,9 @@ class _DayAgenda extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!past)
-                IconButton.filledTonal(
-                  tooltip: 'Schedule on this day',
+              // Past days too, so old calls can be entered from the calendar.
+              IconButton.filledTonal(
+                  tooltip: past ? 'Add a past call on this day' : 'Schedule on this day',
                   onPressed: onSchedule,
                   icon: const Icon(Icons.add),
                 ),

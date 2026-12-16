@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/utils/branded_pdf.dart';
 import 'package:nizan_crm/core/models/employee.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
@@ -1207,7 +1208,17 @@ class TrainingReportsTab extends ConsumerWidget {
             );
 
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _sectionTitle(crm, 'Training reports', 'From the training sheet'),
+          _sectionTitle(
+            crm,
+            'Training reports',
+            'From the training sheet',
+            trailing: FilledButton.icon(
+              key: const Key('training_report_pdf'),
+              onPressed: all.isEmpty ? null : () => _downloadTrainingReport(context, all),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('Download PDF'),
+            ),
+          ),
           const SizedBox(height: 12),
           Wrap(spacing: 12, runSpacing: 12, children: [
             kpi('${all.length}', 'Trainings assigned', Icons.assignment_outlined),
@@ -1242,6 +1253,72 @@ class TrainingReportsTab extends ConsumerWidget {
         ]);
       },
     );
+  }
+}
+
+/// Saves the PDF (browser download on web). Tests swap it for a recorder.
+typedef TrainingReportSaver = Future<void> Function({
+  required String fileName,
+  required String title,
+  String? subtitle,
+  required List<PdfSection> sections,
+});
+TrainingReportSaver trainingReportSaver = saveBrandedReportPdf;
+
+/// The training report as PDF tables (2026-12-14) — the same figures as the
+/// Reports tab: a summary, then by course, by trainer and by trainee.
+List<PdfSection> trainingReportSections(List<TrainingRow> all) {
+  String pct(int a, int b) => b == 0 ? '0%' : '${(a * 100 / b).round()}%';
+  int count(Iterable<TrainingRow> r, String st) => r.where((t) => t.status == st).length;
+  final byCourse = <String, List<TrainingRow>>{};
+  final byTrainer = <String, List<TrainingRow>>{};
+  for (final t in all) {
+    byCourse.putIfAbsent(t.courseTitle, () => []).add(t);
+    byTrainer.putIfAbsent(t.trainerName, () => []).add(t);
+  }
+  return [
+    PdfSection('Summary', ['Measure', 'Value'], [
+      ['Trainings assigned', '${all.length}'],
+      ['Completion (approved)', pct(count(all, 'approved'), all.length)],
+      ['Awaiting approval', '${count(all, 'submitted')}'],
+      ['Result photos uploaded', '${all.fold<int>(0, (s, t) => s + t.photos.length)}'],
+    ]),
+    PdfSection('By course', ['Course', 'Assigned', 'In training', 'Submitted', 'Approved', 'Completion'], [
+      for (final e in byCourse.entries)
+        [
+          e.key,
+          '${e.value.length}',
+          '${count(e.value, 'in_training')}',
+          '${count(e.value, 'submitted')}',
+          '${count(e.value, 'approved')}',
+          pct(count(e.value, 'approved'), e.value.length),
+        ],
+    ]),
+    PdfSection('By trainer', ['Trainer', 'Trainees', 'Approved', 'Completion'], [
+      for (final e in byTrainer.entries)
+        [e.key, '${e.value.length}', '${count(e.value, 'approved')}', pct(count(e.value, 'approved'), e.value.length)],
+    ]),
+    PdfSection('By trainee', ['Trainee', 'Course', 'Trainer', 'Date', 'Status', 'Approved by', 'Photos'], [
+      for (final t in all)
+        [t.traineeName, t.courseTitle, t.trainerName, _fmtDate(t.date), trainingStatusLabel(t.status), t.approvedByName, '${t.photos.length}'],
+    ]),
+  ];
+}
+
+Future<void> _downloadTrainingReport(BuildContext context, List<TrainingRow> all) async {
+  final now = DateTime.now();
+  final stamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  try {
+    await trainingReportSaver(
+      fileName: 'Training_Report_$stamp.pdf',
+      title: 'Training Report',
+      subtitle: '${all.length} trainings  -  as of ${_fmtDate(now)}',
+      sections: trainingReportSections(all),
+    );
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Could not make the PDF: $e')));
+    }
   }
 }
 

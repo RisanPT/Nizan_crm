@@ -6,7 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:dio/dio.dart';
+
 import 'core/routing/app_router.dart';
+import 'core/utils/booking_print_service.dart';
+import 'providers/dio_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/alarm_ring_overlay.dart';
 import 'core/network/connection_banner.dart';
@@ -44,7 +48,7 @@ void _installGlobalErrorHandlers() {
   PlatformDispatcher.instance.onError = (error, stack) {
     debugPrint('Unhandled async error: $error\n$stack');
     return true;
-  };
+  };  
   if (kReleaseMode) {
     ErrorWidget.builder = (details) => const Material(
       color: Colors.transparent,
@@ -76,6 +80,14 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
+    // Print/Share (Windows / mobile): the server renders the print page into
+    // the same PDF WhatsApp sends.
+    printPdfRenderer = (html) async {
+      final res = await ref.read(dioProvider).post<List<int>>('/whatsapp/pdf',
+          data: {'html': html},
+          options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 120)));
+      return res.data ?? const <int>[];
+    };
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _sub = Alarm.ringing.listen((alarmSet) {
         final active = alarmSet.alarms.isEmpty ? null : alarmSet.alarms.first;

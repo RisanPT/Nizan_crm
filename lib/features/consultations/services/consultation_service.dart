@@ -80,6 +80,7 @@ class ConsultationService {
     String? status,
     String? stylistId,
     String? leadId,
+    int? limit,
   }) async {
     try {
       final res = await _dio.get('/consultations', queryParameters: {
@@ -88,6 +89,7 @@ class ConsultationService {
         if (status != null && status.isNotEmpty) 'status': status,
         if (stylistId != null && stylistId.isNotEmpty) 'stylistId': stylistId,
         if (leadId != null && leadId.isNotEmpty) 'leadId': leadId,
+        'limit': ?limit,
       });
       return (res.data as List)
           .whereType<Map<String, dynamic>>()

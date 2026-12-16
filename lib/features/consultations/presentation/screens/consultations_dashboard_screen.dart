@@ -18,6 +18,7 @@ import '../../services/consultation_service.dart';
 import '../widgets/consultation_dialogs.dart';
 import '../widgets/consultation_ui.dart';
 import '../widgets/stylist_client_ui.dart';
+import '../widgets/stylist_report_dialog.dart';
 
 /// Stylist "Today" page (SRS FR-13), built around one question: what needs me
 /// now? A single list, most urgent first — calls that ended without an outcome,
@@ -128,6 +129,21 @@ class _ConsultationsDashboardScreenState extends ConsumerState<ConsultationsDash
                 ),
               ),
               const SizedBox(width: 12),
+              if (wide)
+                OutlinedButton.icon(
+                  key: const Key('stylist_report_open'),
+                  onPressed: () => showStylistReportDialog(context, team: s?.isTeam ?? false),
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Report'),
+                )
+              else
+                IconButton.outlined(
+                  key: const Key('stylist_report_open'),
+                  tooltip: 'Download report',
+                  onPressed: () => showStylistReportDialog(context, team: s?.isTeam ?? false),
+                  icon: const Icon(Icons.download_outlined),
+                ),
+              const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: () => context.push('/consultations/new'),
                 icon: const Icon(Icons.add, size: 18),

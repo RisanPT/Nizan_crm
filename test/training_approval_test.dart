@@ -42,7 +42,7 @@ Future<_Fake> _pump(
   WidgetTester t, {
   required String role,
   required String employeeId,
-  int initialTab = 9,
+  String? initialTab = 'assignments',
 }) async {
   t.view.physicalSize = const Size(1440, 1600);
   t.view.devicePixelRatio = 1;
@@ -137,7 +137,7 @@ void main() {
   testWidgets('without the link it opens on the Orientation Plan as before', (
     t,
   ) async {
-    await _pump(t, role: 'hr', employeeId: 'eHR', initialTab: 0);
+    await _pump(t, role: 'hr', employeeId: 'eHR', initialTab: null);
     expect(find.text('Training assignments'), findsNothing);
   });
 }

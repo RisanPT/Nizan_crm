@@ -185,6 +185,22 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
                   label: Text(isMobile ? 'Artists' : 'Manage Artists'),
                 ),
                 8.wgap,
+                // Assign and follow staff training (2026-12-14).
+                if (isMobile)
+                  IconButton.filledTonal(
+                    key: const Key('artist_head_training'),
+                    tooltip: 'Assign Training',
+                    onPressed: () => context.push('/hr/lms?tab=training'),
+                    icon: const Icon(Icons.school_outlined, size: 18),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: const Key('artist_head_training'),
+                    onPressed: () => context.push('/hr/lms?tab=training'),
+                    icon: const Icon(Icons.school_outlined, size: 18),
+                    label: const Text('Assign Training'),
+                  ),
+                8.wgap,
                 // the head's reviews of the artists' work (the artists' portfolio) — an icon on a phone, where the row is full
                 if (isMobile)
                   IconButton.filledTonal(

@@ -20,8 +20,18 @@ class EmployeeAssetTile extends ConsumerWidget {
     final crm = context.crmColors;
     final a = asset;
     final color = employeeAssetStatusColor(a.status);
+    // SIM → the phone it sits in (same employee's list, cached per employee).
+    String inPhone = '';
+    if (a.category == 'sim' && a.linkedAssetId.isNotEmpty) {
+      final theirs = ref.watch(employeeAssetsForProvider(a.employeeId)).asData?.value ?? const <EmployeeAsset>[];
+      for (final p in theirs) {
+        if (p.id == a.linkedAssetId) inPhone = p.item;
+      }
+    }
     final details = <String>[
       employeeAssetCategoryLabel(a.category),
+      ...a.detailParts,
+      if (inPhone.isNotEmpty) 'In $inPhone',
       if (a.serialNo.isNotEmpty) 'S/N ${a.serialNo}',
       'Issued ${fmtAssetDate(a.issuedOn)}',
       if (a.status == 'returned') 'Returned ${fmtAssetDate(a.returnedOn)}',
@@ -58,6 +68,11 @@ class EmployeeAssetTile extends ConsumerWidget {
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: crm.textPrimary),
                 ),
                 Text(details.join('  ·  '), style: TextStyle(fontSize: 11, color: crm.textSecondary)),
+                if (a.accessories.isNotEmpty)
+                  Text('With: ${a.accessories.join(', ')}', style: TextStyle(fontSize: 11, color: crm.textSecondary)),
+                if (a.missingAccessories.isNotEmpty)
+                  Text('Not returned: ${a.missingAccessories.join(', ')}',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
                 if (a.notes.isNotEmpty)
                   Text(a.notes, style: TextStyle(fontSize: 11, color: crm.textSecondary, fontStyle: FontStyle.italic)),
                 if (narrow)
@@ -107,8 +122,12 @@ class EmployeeAssetTile extends ConsumerWidget {
     switch (c) {
       case 'laptop':
         return Icons.laptop_mac_rounded;
+      case 'desktop':
+        return Icons.desktop_windows_outlined;
       case 'phone':
         return Icons.smartphone_rounded;
+      case 'tablet':
+        return Icons.tablet_android_rounded;
       case 'kit':
         return Icons.brush_rounded;
       case 'uniform':

@@ -13,6 +13,7 @@ import 'package:nizan_crm/features/marketing/presentation/portfolio/booking_cont
 import 'package:nizan_crm/core/extensions/space_extension.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/booking_date_picker.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/booking_form_card.dart';
 import 'package:nizan_crm/core/models/district.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
 import 'package:nizan_crm/features/fleet/presentation/widgets/fleet_availability_widgets.dart';
@@ -944,10 +945,18 @@ class ManageBookingScreen extends HookConsumerWidget {
           advanceAmount: filteredItems.isNotEmpty ? printAdvanceAmount : updatedBooking.advanceAmount,
         );
 
-        await printBookingDetails(
-          printBooking,
-          variant: BookingPrintVariant.clientConfirmation,
-        );
+        try {
+          await printBookingDetails(
+            printBooking,
+            variant: BookingPrintVariant.clientConfirmation,
+          );
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+            );
+          }
+        }
       } else if (action == 'artist') {
         await printBookingDetails(
           updatedBooking,
@@ -1890,6 +1899,10 @@ class ManageBookingScreen extends HookConsumerWidget {
                   ),
                 ],
                 24.h,
+
+                // ── The client's booking confirmation form behind this booking (nothing for other bookings) ──
+                if (bookingId != 'new' && booking.id.isNotEmpty)
+                  BookingFormCard(bookingId: booking.id),
 
                 // ── CRM care: verified with the client, photos, client health ──
                 if (Access.of(ref.watch(authSessionProvider)).canSeeCrmWork) ...[

@@ -52,10 +52,10 @@ Color hrDepartmentColor(String d, CrmTheme crm) {
 }
 
 class HrLmsScreen extends ConsumerStatefulWidget {
-  const HrLmsScreen({super.key, this.initialTab = 0});
+  const HrLmsScreen({super.key, this.initialTab});
 
-  /// The tab it opens on — 9 = Training Assignments (`/hr/lms?tab=assignments`, HR's "Training to approve" notice; 2026-12-08).
-  final int initialTab;
+  /// `?tab=training` / `assignments` / `reports` opens that tab (Artist Head's shortcut, HR's approval notice).
+  final String? initialTab;
 
   @override
   ConsumerState<HrLmsScreen> createState() => _HrLmsScreenState();
@@ -65,12 +65,15 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   late TabController _tabController;
   int _activeTabIndex = 0;
 
+  // 'assignments' = HR's "Training to approve" notice (utils/myTraining.js TRAINING_APPROVAL_LINK).
+  static const _tabByName = {'courses': 8, 'training': 9, 'assignments': 9, 'reports': 10, 'paths': 11};
+
   @override
   void initState() {
     super.initState();
     // 0–7: orientation + older tabs; 8–11: Training & LMS (2026-12-04).
-    _tabController = TabController(length: 12, vsync: this, initialIndex: widget.initialTab.clamp(0, 11));
-    _activeTabIndex = _tabController.index;
+    _activeTabIndex = _tabByName[widget.initialTab] ?? 0;
+    _tabController = TabController(length: 12, vsync: this, initialIndex: _activeTabIndex);
     _tabController.addListener(() {
       if (_tabController.index != _activeTabIndex && mounted) {
         setState(() => _activeTabIndex = _tabController.index);
@@ -81,8 +84,11 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
   @override
   void didUpdateWidget(covariant HrLmsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // opened again from a notice while already on this screen
-    if (widget.initialTab != oldWidget.initialTab) _tabController.index = widget.initialTab.clamp(0, 11);
+    final want = _tabByName[widget.initialTab];
+    if (widget.initialTab != oldWidget.initialTab && want != null) {
+      _tabController.index = want;
+      setState(() => _activeTabIndex = want);
+    }
   }
 
   @override
@@ -98,7 +104,9 @@ class _HrLmsScreenState extends ConsumerState<HrLmsScreen> with SingleTickerProv
     final canManage = access.isFullAccess ||
         access.isDepartmentHead ||
         access.has('lms', false) ||
-        access.canSeeStaff;
+        access.canSeeStaff ||
+        // The Artist Head assigns most trainings (2026-12-14).
+        access.canSeeArtistHead;
     // Course catalogue and orientation PLAN documents are company master data:
     // HR only (the server refuses department heads). Heads still assign
     // orientation and sign off days for their own team.

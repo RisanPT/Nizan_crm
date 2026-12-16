@@ -124,10 +124,12 @@ class ReviewService {
     bool? followUpRequired,
     bool? reviewPosted,
     bool? referralOpportunity,
+    bool? showOnWebsite,
     String? managerComments,
   }) async {
     try {
       final res = await _dio.put('/reviews/$id', data: {
+        'showOnWebsite': ?showOnWebsite,
         'complaint': ?complaint,
         'compliment': ?compliment,
         'followUpRequired': ?followUpRequired,
