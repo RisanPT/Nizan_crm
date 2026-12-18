@@ -77,7 +77,7 @@ phone with the same behaviour:
 If a test only checked the old phone look (for example "the pill row scrolls sideways"), I will say which and why before
 changing it.
 
-## 6. Open questions — please answer before Phase 3
+## 6. Open questions — answered 18 Dec 2026: every proposal below approved (see the progress doc, "Decisions")
 
 1. **Colleagues' works.** Today the phone opens on "All" (her works mixed with her colleagues') with a search bar and an
    "Other Artists" pill. An Instagram profile shows only her. **Proposal:** a search icon in the top bar opens today's view (search +

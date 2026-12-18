@@ -12,7 +12,8 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   are blocked. Passwords stay in `.ux/.auth/test-users.json` (git-ignored).
 - Screenshots: `SHOTS_ENV_FILE=.ux/shots.env tool/shots.sh <folder> all` signs in as each role and shoots its bottom tabs + 3
   busiest inner screens (`tool/shots_routes/<role>.txt`) at 360/390/430/560 px (top and end of page) and 1024/1440.
-  Baseline: `.ux/baseline/` (522 sets, 0 failures), contact sheets in `.ux/baseline/_sheets/`.
+  Baseline: `.ux/baseline/` (522 sets, 0 failures), contact sheets in `.ux/baseline/_sheets/` (29). Re-shot 18 Dec in the
+  Android look (see Phase 1); the first, macOS-look set is kept in `.ux/baseline_macUA/`.
 - `docs/MOBILE_BROKEN_UI_AUDIT.md`: 63 problems (2 × severity 4, 14 × 3, 29 × 2, 18 × 1) from screenshots, a code sweep
   and the overflow test + 9 shared fixes + the table question.
 - Overflow test: `test/layout_overflow_test.dart` now pumps 24 main phone screens at 360×800 and at 1.3× text. 35 pass,
@@ -22,8 +23,36 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   test font). Every phone fix must leave them unchanged: `flutter test test/goldens/`.
 - `docs/MOBILE_PORTFOLIO_PLAN.md`: before shots, 7 problems, target → existing widgets/providers, the 3 numbers, keys.
 
+**Phase 1 · Shared fixes (18 Dec 2026)**, all phone-only (< 600 px); desktop goldens unchanged (13/13)
+- `context.isPhone` + `kPhonePageGutter` (16) in `lib/core/utils/responsive_builder.dart` (S8, S5). Ad-hoc breakpoints are
+  replaced per screen as each is touched; the gutter is applied per screen.
+- `PhoneFrame` (`lib/core/widgets/phone_frame.dart`, wraps the app in `main.dart`'s builder) (S1, S3): default dialog side
+  margin 40 → 16 px (a 360 phone gets 328 px dialogs, not 280) and text size capped at 1.3×. Dialogs that set their own
+  `insetPadding` (56 files) keep it; they are looked at per screen. Test: `test/phone_frame_test.dart`.
+- `showAppSheet` (`lib/core/widgets/app_sheet.dart`) (S2): on phones a sheet opens over the whole app (covers the bottom tabs,
+  dims the app bar), sizes to its content up to 90% of the screen, keeps clear of the notch and moves above the keyboard.
+  Desktop: exactly `showModalBottomSheet`. Nothing uses it yet: sheets move to it screen by screen in Phase 2, each with a
+  phone look (content that relied on the old 9/16 cap gets more room). Test: `test/app_sheet_test.dart`.
+- Help tab (S6), phones only: its lowest place is 176 px above the bottom (was 104, over the calendar's ＋ and manage booking's
+  Save); the "Need help?" bubble shows 5 s (was 10) and goes at the first touch on the page (the touch still works).
+  `test/help/help_tab_test.dart` "slimmer (20 wide)…" now expects 176 instead of 104, for this reason. New:
+  `test/help/help_nudge_phone_test.dart`, `help_nudge_phone_timing_test.dart`. 600–699 px tablets keep today's place.
+- `SideScrollHint` (`lib/core/widgets/side_scroll_hint.dart`) (S9): on phones, a table wider than the screen fades at its right
+  edge and says "Swipe for more →" until scrolled to the end. Used by the dashboards' shared `DashTable` (Finance "Monthly
+  summary", Marketing tables). Cards for Artist Collections / Invoice Balances and the hint for the Sales EOD ledger come with
+  those screens. Test: `test/side_scroll_hint_test.dart`.
+- Shot tool: phones now report Android (`navigator.platform`), so shots show the phone look (on a Mac host Chrome kept
+  "MacIntel" and Flutter drew macOS scrollbars and small tap areas); the mouse leaves the page so no hover tooltip shows.
+- Not done in Phase 1, by decision: **S4** (driver double header) moves to Phase 2 as a driver-screen fix, because the driver's
+  own header has no menu or bell, so hiding the shell bar would lose the drawer and notifications. **S7** (pull-to-refresh
+  40% rule) stays: the tall fixed headers are fixed per screen in Phase 2 (calendar first), which lets pull work; checked
+  after the calendar fix. **S1 tap targets**: Android/iOS already use 48 px tap areas by default; small targets are fixed
+  per screen.
+- Checks: `flutter analyze` 2 info notes, both from before (no new); goldens 13/13; overflow test 35 pass / 19 known skipped
+  (unchanged: Phase 1 fixes none of those rows); new tests 24 pass; full `flutter test`: see "Things to know".
+
 ## In progress
-- Nothing: Phase 0 is done and waits for your go.
+- Nothing: Phase 1 is done and waits for your go.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -32,18 +61,33 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - Goldens skip Artist Finance (forces its phone layout in tests), admin Dashboard, CEO Home and Clients (show today's date).
 
 ## Next (after your go)
-- **Phase 1** shared fixes S1–S9 (audit), each behind `context.isPhone`, with before/after shots and the goldens unchanged.
-- **Phase 2** severity 4 and 3 rows, busiest screens first (#1 Artist Head header, #2 booking-request dialog, …).
-- **Phase 3** Portfolio (after your yes on the plan's 4 questions).
+- **Phase 2** severity 4 and 3 rows, busiest screens first (#1 Artist Head header, #2 booking-request dialog, …), plus S4
+  (driver header). Sheets on those screens move to `showAppSheet`.
+- **Phase 3** Portfolio, as decided below.
 - **Phase 4** severity 2 and 1, performance, text scale. **Phase 5** final check.
 
+## Decisions (you, 18 Dec 2026: "all your proposals are fine")
+1. Portfolio profile shows only her works; a search icon in the top bar opens today's view (search, All, Other Artists,
+   filters) unchanged.
+2. The 3 numbers: Works · Posts · Rating (`totalWorks`, `totalPosts`, `avgClientScore` with the `clientReviews` count).
+3. Edit profile = a sheet with photo + Instagram handle. Share shares `instagram.com/<handle>` (`share_plus`); hidden without a
+   handle.
+4. The Videos tab shows her own videos only.
+5. Tables: cards for Artist Collections and Invoice Balances; sideways scroll with "Swipe for more" for the Sales EOD ledger and
+   `DashTable`.
+6. Audit rows 44 and 62: the audit's fixes, in Phase 4 (drop the repeated page title on phones; shorter phone app bar titles).
+
 ## Open questions
-- Portfolio plan §6, questions 1–4.
-- Tables on phones: cards or sideways scroll, per table (audit, "Tables reachable on a phone").
-- Audit row 44 (page title repeating the app bar title) and row 62 (cut app bar titles): fix or leave?
+- None.
 
 ## Before / after
 
 | Phase | Screen | Before | After | Commit |
 |---|---|---|---|---|
-| 0 | all | `.ux/baseline/` | — | 9413e00…(docs) |
+| 0 | all | `.ux/baseline/` | — | 9413e00…8a8ba61 |
+| 1 | Dashboard → Download Report dialog (360) | 280 px wide, 40 px margins, 9 rows of chips | 328 px wide, 16 px margins, chips 2 a row, shorter | 40a5188 |
+| 1 | Dashboard → Finance "Monthly summary" table (360) | right columns cut at "Col…", no sign there is more | right edge fades, "Swipe for more →" under the table | cfdf522 |
+| 1 | Help tab (all phone pages) | rests 104 px above the bottom, over ＋/Save; bubble 10 s over the page | rests 176 px above the bottom; bubble 5 s, gone at first touch | 671df32 |
+| 1 | Bottom sheets | — (helper only, no screen uses it yet) | — | 38a3bfc |
+
+Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
