@@ -21,7 +21,7 @@ import 'package:nizan_crm/features/marketing/services/shoot_cost_service.dart' s
 // The Finance Head dashboard laid out after the user's mockup (2026-12-07): the 4 cards against last month, Revenue vs Expenses over
 // the financial year (monthly / quarterly), Sales Overview and Receivables each with its own Daily / Weekly / Monthly, and
 // Department-wise Expenses for a day, a week, the month or a range picked on the calendar. The cards that were on the screen before
-// stay underneath.
+// stay underneath. "Custom range" (2026-12-15) puts the cards, Sales, Receivables and Departments on days of the user's own.
 
 final _today = DateTime(2026, 12, 9); // a Wednesday
 
@@ -88,6 +88,43 @@ const _departments = {
 late List<String> months;
 late List<String> views;
 late List<String> ranges;
+late List<String> customs; // the header's custom ranges asked (summary and activity)
+
+// a custom range: its days, what they are set against, and (activity) a line by day
+Map<String, dynamic> _rangeSummaryJson(String from, String to) {
+  final last30 = from == '2026-11-10';
+  return {
+    ..._summaryJson('2026-12'),
+    'custom': true,
+    'from': from,
+    'to': to,
+    'anchor': to,
+    'compare': last30 ? 'previous 30 days' : 'last month',
+    'opening': last30 ? '2026-11-09' : '2026-10-31',
+  };
+}
+
+Map<String, dynamic> _rangeActivityJson(String from, String to) {
+  final start = DateTime.parse(from);
+  final n = DateTime.parse(to).difference(start).inDays + 1;
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return {
+    ..._activityJson('daily'),
+    'view': 'custom',
+    'unit': 'day',
+    'compare': from == '2026-11-10' ? 'previous 30 days' : 'last month',
+    'buckets': [
+      for (var i = 0; i < n; i++)
+        {
+          'label': '${start.add(Duration(days: i)).day} ${mon[start.add(Duration(days: i)).month - 1]}',
+          'future': false,
+          'customers': i % 3,
+          'collected': 10000.0 * i,
+        },
+    ],
+  };
+}
+
 
 Future<void> _pump(WidgetTester t, {Size size = const Size(1440, 3000), int missing = 0, bool noDepartments = false}) async {
   t.view.physicalSize = size;
@@ -96,6 +133,7 @@ Future<void> _pump(WidgetTester t, {Size size = const Size(1440, 3000), int miss
   months = [];
   views = [];
   ranges = [];
+  customs = [];
   final overrides = <Override>[
     fhSummaryProvider.overrideWith((ref, month) async {
       months.add(month);
@@ -104,6 +142,14 @@ Future<void> _pump(WidgetTester t, {Size size = const Size(1440, 3000), int miss
     fhActivityProvider.overrideWith((ref, q) async {
       views.add(q.view);
       return FhActivity.fromJson(_activityJson(q.view));
+    }),
+    fhSummaryRangeProvider.overrideWith((ref, q) async {
+      customs.add('summary ${q.from}..${q.to}');
+      return FhSummary.fromJson(_rangeSummaryJson(q.from, q.to));
+    }),
+    fhActivityRangeProvider.overrideWith((ref, q) async {
+      customs.add('activity ${q.from}..${q.to}');
+      return FhActivity.fromJson(_rangeActivityJson(q.from, q.to));
     }),
     fhDepartmentsProvider.overrideWith((ref, q) async {
       ranges.add('${q.from}..${q.to}');
@@ -261,6 +307,119 @@ void main() {
     expect(find.text('Bank balances'), findsOneWidget);
     expect(find.text('Shortcuts'), findsOneWidget);
   });
+
+  // ── Custom range (2026-12-15) ───────────────────────────────────────────────────────────────────────────────────────────────
+  Future<void> pickRange(WidgetTester t, String shortcut) async {
+    await t.tap(find.byKey(const Key('fh_custom')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('rangeCalShortcut_$shortcut')).first);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('rangeCalApply')));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('Custom range: the cards, Sales, Receivables and Departments read the days picked, each against the period before', (
+    t,
+  ) async {
+    await _pump(t);
+    expect(_texts(t, find.byKey(const Key('fh_custom'))), contains('Custom range'));
+    expect(find.byKey(const Key('fh_custom_clear')), findsNothing);
+    await pickRange(t, 'last30');
+
+    expect(customs.toSet(), {
+      'summary 2026-11-10..2026-12-09',
+      'activity 2026-11-10..2026-12-09',
+    }, reason: 'Sales and Receivables share one request');
+    expect(_texts(t, find.byKey(const Key('fh_custom'))), contains('10 Nov – 9 Dec 2026'));
+    expect(_texts(t, find.byKey(const Key('fh_card_revenue'))), allOf(contains('₹30.9L'), contains('14% vs previous 30 days')));
+    expect(_texts(t, find.byKey(const Key('fh_card_expenses'))), contains('vs previous 30 days'));
+    expect(
+      _texts(t, find.byKey(const Key('fh_card_bank'))),
+      contains('27% vs 9 Nov'),
+      reason: 'the balance the day before the range began',
+    );
+    expect(_texts(t, find.byKey(const Key('fh_card_cash'))), contains('vs 9 Nov'));
+    // Sales / Receivables: no Daily / Weekly / Monthly — the line is by day over the 30 days
+    expect(find.byKey(const Key('fh_sales_daily')), findsNothing);
+    expect(t.widget<Text>(find.byKey(const Key('fh_sales_unit'))).data, 'By day');
+    expect(t.widget<Text>(find.byKey(const Key('fh_recv_unit'))).data, 'By day');
+    expect(_texts(t, find.byKey(const Key('fh_sales_customers'))), contains('vs previous 30 days'));
+    final line = t.widget<LineChart>(find.descendant(of: find.byKey(const Key('fh_sales_line')), matching: find.byType(LineChart)));
+    expect(line.data.lineBarsData.single.spots.length, 30);
+    // Departments start on the range; the cards underneath stay on the month and say so
+    expect(ranges.last, '2026-11-10..2026-12-09');
+    expect(find.byKey(const Key('fh_dept_monthly')), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('fh_below_month'))).data, 'The cards below are for December 2026.');
+    expect(months, ['2026-12'], reason: 'the month was not asked again');
+
+    // × goes back to the month
+    final before = views.length;
+    await t.tap(find.byKey(const Key('fh_custom_clear')));
+    await t.pumpAndSettle();
+    expect(_texts(t, find.byKey(const Key('fh_card_revenue'))), contains('vs last month'));
+    expect(find.byKey(const Key('fh_sales_daily')), findsOneWidget);
+    expect(ranges.last, '2026-12-01..2026-12-31');
+    expect(find.byKey(const Key('fh_below_month')), findsNothing);
+    expect(views.length, greaterThanOrEqualTo(before));
+  });
+
+  testWidgets('Custom range: a whole month is set against last month; picking a month goes back to months', (t) async {
+    await _pump(t);
+    await pickRange(t, 'lastMonth');
+    expect(customs.toSet(), {'summary 2026-11-01..2026-11-30', 'activity 2026-11-01..2026-11-30'});
+    expect(_texts(t, find.byKey(const Key('fh_card_revenue'))), contains('vs last month'));
+    expect(_texts(t, find.byKey(const Key('fh_card_bank'))), contains('vs 31 Oct'));
+    expect(_texts(t, find.byKey(const Key('fh_custom'))), contains('1 Nov – 30 Nov 2026'));
+
+    await t.tap(find.byKey(const Key('fh_month')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Oct').last);
+    await t.pumpAndSettle();
+    expect(months.last, '2026-10');
+    expect(find.byKey(const Key('fh_custom_clear')), findsNothing);
+    expect(_texts(t, find.byKey(const Key('fh_custom'))), contains('Custom range'));
+    expect(ranges.last, '2026-10-01..2026-10-31');
+  });
+
+  testWidgets('a custom range\'s line shows as many day labels as fit', (t) async {
+    final labels = [for (var i = 1; i <= 31; i++) '$i Dec'];
+    Future<int> shown(double width, {required bool fit}) async {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: FhLineChart(labels: labels, values: [for (var i = 0; i < 31; i++) i.toDouble()], fit: fit),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      return labels.where((l) => find.text(l).evaluate().isNotEmpty).length;
+    }
+
+    expect(await shown(320, fit: true), lessThanOrEqualTo(8));
+    expect(await shown(900, fit: true), greaterThan(await shown(320, fit: true)));
+    expect(await shown(900, fit: true), lessThanOrEqualTo(22));
+    expect(t.takeException(), isNull);
+  });
+
+  for (final size in const [Size(1440, 3000), Size(390, 4200)]) {
+    testWidgets('a custom range lays out without overflow at ${size.width.toInt()} wide', (t) async {
+      await _pump(t, size: size);
+      await pickRange(t, 'lastMonth'); // (a phone's shortcuts are a sideways row: the first ones are in view)
+      expect(t.takeException(), isNull);
+      double h(String k) => t.getSize(find.byKey(Key(k))).height;
+      expect(h('fh_sales_advance'), h('fh_sales_customers'), reason: 'a row of tiles stays even');
+      expect(h('fh_card_cash'), h('fh_card_bank'));
+      expect(h('fh_card_expenses'), h('fh_card_revenue'));
+      expect(find.byKey(const Key('fh_custom_clear')), findsOneWidget);
+      expect(find.byKey(const Key('fh_card_expenses')), findsOneWidget);
+    });
+  }
 
   for (final size in const [Size(1440, 3000), Size(390, 4200)]) {
     testWidgets('lays out without overflow at ${size.width.toInt()} wide', (t) async {

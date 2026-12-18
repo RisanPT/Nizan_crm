@@ -1409,6 +1409,8 @@ class _ClientTableRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: 11.5, color: crm.textSecondary)),
+                      // her team: trial artist, makeup, hair, draping
+                      if (row.teamLine.isNotEmpty) _TeamLine(row.teamLine),
                     ],
                   ),
                 ),
@@ -1469,6 +1471,35 @@ class _ClientTableRow extends StatelessWidget {
   }
 }
 
+/// The bride's team on her row and card (the CRM report's "front view"): "Trial Asha · Makeup Riya · Hair Sana (outsource)".
+class _TeamLine extends StatelessWidget {
+  const _TeamLine(this.text, {this.maxLines = 2});
+  final String text;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Tooltip(
+        message: text,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.groups_2_outlined, size: 13, color: crm.primary)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(text,
+                key: const Key('client_team_line'),
+                maxLines: maxLines,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: crm.primary, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _ClientCard extends StatelessWidget {
   const _ClientCard(
       {required this.row, required this.onOpen, required this.onDelete});
@@ -1521,6 +1552,8 @@ class _ClientCard extends StatelessWidget {
                   _iconLine(crm, Icons.phone_outlined,
                       (c.phone ?? '').isEmpty ? '—' : c.phone!),
                   if (email != null) _iconLine(crm, Icons.mail_outline, email),
+                  // her team: trial artist, makeup, hair, draping
+                  if (row.teamLine.isNotEmpty) _TeamLine(row.teamLine, maxLines: 3),
                   8.h,
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

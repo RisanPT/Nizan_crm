@@ -207,6 +207,8 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.lock_rounded;
       case 'portfolio_approved':
         return Icons.check_circle_rounded;
+      case 'client_media_received':
+        return Icons.add_photo_alternate_rounded;
       case 'portfolio_posted':
         return Icons.campaign_rounded;
       case 'story_removed':

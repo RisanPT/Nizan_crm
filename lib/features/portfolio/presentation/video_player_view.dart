@@ -60,6 +60,7 @@ class PlayItem {
     this.subtitle = '',
     this.picture = '',
     this.onOpenOutside,
+    this.outsideLabel = 'Dropbox',
     this.onDetails,
     this.detailsLabel = 'Details',
     this.onRate,
@@ -119,6 +120,7 @@ class PlayItem {
         subtitle: subtitle,
         picture: picture,
         onOpenOutside: onOpenOutside,
+        outsideLabel: outsideLabel,
         sources: sources,
         pins: sentBack?.marks.isNotEmpty == true ? sentBack!.marks : pins,
         startAt: at,
@@ -140,6 +142,7 @@ class PlayItem {
         subtitle: subtitle,
         picture: picture,
         onOpenOutside: onOpenOutside,
+        outsideLabel: outsideLabel,
         onDetails: onDetails,
         detailsLabel: detailsLabel,
         onRate: onRate,
@@ -172,8 +175,9 @@ class PlayItem {
   /// Where and when ("Kozhikode", "8 Nov 2026"); [subtitle] when there are neither.
   final String place, day, subtitle;
 
-  /// Open it in Dropbox.
+  /// Open it outside the app — in [outsideLabel] (Dropbox, or Instagram for a post that is there).
   final Future<void> Function()? onOpenOutside;
+  final String outsideLabel;
 
   /// Open what it belongs to (the player closes first).
   final VoidCallback? onDetails;
@@ -745,7 +749,7 @@ class _VideoPlayerViewState extends ConsumerState<VideoPlayerView> {
               onTap: _details,
             ),
           if (it.onDetails != null && it.onOpenOutside != null) const SizedBox(height: 18),
-          if (it.onOpenOutside != null) _action(key: const Key('player_open_outside'), icon: Icons.open_in_new_rounded, label: 'Dropbox', onTap: _openOutside),
+          if (it.onOpenOutside != null) _action(key: const Key('player_open_outside'), icon: Icons.open_in_new_rounded, label: it.outsideLabel, onTap: _openOutside),
         ],
       ),
     );
@@ -1109,7 +1113,7 @@ class _VideoPlayerViewState extends ConsumerState<VideoPlayerView> {
                   },
                   style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: const Text('Open in Dropbox'),
+                  label: Text('Open in ${_item.outsideLabel}'),
                 ),
             ],
           ),

@@ -112,191 +112,215 @@ class LockedCover extends StatelessWidget {
             ),
           ),
         const ColoredBox(color: Color(0xA6000000)),
+        // NOT a scroll view: it sits on a page of the Reels player (a vertical PageView) — an inner scroll would take her swipe up and she
+        // could not move on to the next reel on a phone. It fits instead: a long note / many pins are cut short here ("See all" opens
+        // them in full), and on a very small screen the whole card is drawn a little smaller.
         SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(22, topInset + 8, 22, 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: glass,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: edge),
-                      ),
-                      child: const Icon(Icons.lock_rounded, color: Colors.white, size: 30),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Sent back to you',
-                      key: Key('locked_title'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800),
-                    ),
-                    if (title.isNotEmpty || version > 1)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          [if (title.isNotEmpty) title, 'version $version'].join(' · '),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(22, topInset + 8, 22, 24),
+            child: LayoutBuilder(
+              builder: (context, box) => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: box.maxWidth.isFinite ? (box.maxWidth < 400 ? box.maxWidth : 400) : 400,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: glass,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: edge),
+                          ),
+                          child: const Icon(Icons.lock_rounded, color: Colors.white, size: 30),
                         ),
-                      ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Only you see it. It stays out of Reels till the Creative Director approves your new version.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.35),
-                    ),
-                    if (sb != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        key: const Key('locked_kind'),
-                        padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
-                        decoration: BoxDecoration(color: Reel.red, borderRadius: BorderRadius.circular(20)),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(sb.newVideo ? Icons.video_call_rounded : Icons.content_cut_rounded, size: 16, color: Colors.white),
-                            const SizedBox(width: 6),
-                            Text(
-                              sb.kindLabel,
-                              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Sent back to you',
+                          key: Key('locked_title'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800),
+                        ),
+                        if (title.isNotEmpty || version > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              [if (title.isNotEmpty) title, 'version $version'].join(' · '),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Only you see it. It stays out of Reels till the Creative Director approves your new version.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.35),
+                        ),
+                        if (sb != null) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            key: const Key('locked_kind'),
+                            padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
+                            decoration: BoxDecoration(color: Reel.red, borderRadius: BorderRadius.circular(20)),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(sb.newVideo ? Icons.video_call_rounded : Icons.content_cut_rounded, size: 16, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Text(
+                                  sb.kindLabel,
+                                  style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (sb.reasons.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final r in sb.reasons)
+                                  Container(
+                                    key: Key('locked_reason_${r.key}'),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: glass,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: edge),
+                                    ),
+                                    child: Text(
+                                      r.label,
+                                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ],
-                        ),
-                      ),
-                      if (sb.reasons.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final r in sb.reasons)
-                              Container(
-                                key: Key('locked_reason_${r.key}'),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: glass,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: edge),
-                                ),
-                                child: Text(
-                                  r.label,
-                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-                                ),
+                          if (sb.marks.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              key: const Key('locked_pins'),
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                              decoration: BoxDecoration(
+                                color: glass,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: edge),
                               ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    onWatchAt != null ? 'On the video — tap one to watch from there' : 'On the video',
+                                    style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  for (final (n, m) in sb.marks.take(kLockedPinsShown).indexed)
+                                    PinRow(
+                                      key: Key('locked_pin_$n'),
+                                      pin: m,
+                                      dark: true,
+                                      onTap: onWatchAt == null ? null : () => onWatchAt!(m.time),
+                                    ),
+                                  // no note: who sent it back closes this list (no box of its own)
+                                  if (sb.note.isEmpty && by.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        '— $by',
+                                        key: const Key('locked_by'),
+                                        style: const TextStyle(color: Colors.white60, fontSize: 11.5, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ],
-                        ),
-                      ],
-                      if (sb.marks.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          key: const Key('locked_pins'),
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                          decoration: BoxDecoration(
-                            color: glass,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: edge),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                onWatchAt != null ? 'On the video — tap one to watch from there' : 'On the video',
-                                style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700),
+                          if (sb.note.isNotEmpty || (by.isNotEmpty && sb.marks.isEmpty)) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                              decoration: BoxDecoration(
+                                color: glass,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: edge),
                               ),
-                              const SizedBox(height: 2),
-                              for (final (n, m) in sb.marks.indexed)
-                                PinRow(
-                                  key: Key('locked_pin_$n'),
-                                  pin: m,
-                                  dark: true,
-                                  onTap: onWatchAt == null ? null : () => onWatchAt!(m.time),
-                                ),
-                              // no note: who sent it back closes this list (no box of its own)
-                              if (sb.note.isEmpty && by.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    '— $by',
-                                    key: const Key('locked_by'),
-                                    style: const TextStyle(color: Colors.white60, fontSize: 11.5, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                            ],
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (sb.note.isNotEmpty)
+                                    Text(
+                                      sb.note,
+                                      key: const Key('locked_note'),
+                                      maxLines: kLockedNoteLines,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+                                    ),
+                                  if (by.isNotEmpty)
+                                    Padding(
+                                      padding: EdgeInsets.only(top: sb.note.isEmpty ? 0 : 6),
+                                      child: Text(
+                                        '— $by',
+                                        key: const Key('locked_by'),
+                                        style: const TextStyle(color: Colors.white60, fontSize: 11.5, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                        if (sb != null && (sb.marks.length > kLockedPinsShown || sb.note.length > 160))
+                          TextButton(
+                            key: const Key('locked_all'),
+                            onPressed: () => _showAll(context, sb),
+                            style: TextButton.styleFrom(foregroundColor: Colors.white),
+                            child: Text(
+                              sb.marks.length > kLockedPinsShown ? 'See all ${sb.marks.length} notes on the video' : 'Read the whole note',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                decoration: TextDecoration.underline,
+                                decorationColor: Colors.white,
+                              ),
+                            ),
                           ),
-                        ),
+                        const SizedBox(height: 18),
+                        if (onNewVersion != null)
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              key: const Key('locked_new_version'),
+                              onPressed: onNewVersion,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: Reel.ink,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.upload_rounded, size: 20),
+                              label: const Text('Upload new version', style: TextStyle(fontWeight: FontWeight.w800)),
+                            ),
+                          ),
+                        if (onWatch != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: TextButton.icon(
+                              key: const Key('locked_watch'),
+                              onPressed: onWatch,
+                              style: TextButton.styleFrom(foregroundColor: Colors.white),
+                              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                              label: const Text('Watch it'),
+                            ),
+                          ),
                       ],
-                      if (sb.note.isNotEmpty || (by.isNotEmpty && sb.marks.isEmpty)) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                          decoration: BoxDecoration(
-                            color: glass,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: edge),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (sb.note.isNotEmpty)
-                                Text(
-                                  sb.note,
-                                  key: const Key('locked_note'),
-                                  style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
-                                ),
-                              if (by.isNotEmpty)
-                                Padding(
-                                  padding: EdgeInsets.only(top: sb.note.isEmpty ? 0 : 6),
-                                  child: Text(
-                                    '— $by',
-                                    key: const Key('locked_by'),
-                                    style: const TextStyle(color: Colors.white60, fontSize: 11.5, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 18),
-                    if (onNewVersion != null)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          key: const Key('locked_new_version'),
-                          onPressed: onNewVersion,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: Reel.ink,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: const Icon(Icons.upload_rounded, size: 20),
-                          label: const Text('Upload new version', style: TextStyle(fontWeight: FontWeight.w800)),
-                        ),
-                      ),
-                    if (onWatch != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: TextButton.icon(
-                          key: const Key('locked_watch'),
-                          onPressed: onWatch,
-                          style: TextButton.styleFrom(foregroundColor: Colors.white),
-                          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                          label: const Text('Watch it'),
-                        ),
-                      ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -305,7 +329,34 @@ class LockedCover extends StatelessWidget {
       ],
     );
   }
+
+  /// Everything the Creative Director said (the whole note, every pin) on a sheet of its own — it scrolls there, not on the reel.
+  void _showAll(BuildContext context, SendBack sb) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (sheet) => SingleChildScrollView(
+      key: const Key('locked_all_sheet'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: SendBackCard(
+        sentBack: sb,
+        onWatchAt: onWatchAt == null
+            ? null
+            : (at) {
+                Navigator.pop(sheet);
+                onWatchAt!(at);
+              },
+      ),
+    ),
+  );
 }
+
+/// Pins shown on the locked reel itself; the rest are under "See all".
+const kLockedPinsShown = 3;
+
+/// The note's lines on the locked reel itself; all of it is under "See all".
+const kLockedNoteLines = 5;
 
 /// Why a video was sent back, on a light card (her video's sheet, the Creative Director's list): who and when, what to do, the reasons,
 /// the note, the notes pinned on the video (a tap plays it from there — [onWatchAt]).

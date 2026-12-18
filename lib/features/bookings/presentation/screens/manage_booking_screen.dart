@@ -46,6 +46,8 @@ import 'package:nizan_crm/core/widgets/map_link_distance_helper.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart' show PostConsentButton;
+import 'package:nizan_crm/features/client_media/presentation/client_media_widgets.dart' show ClientPhotosButton;
+import 'package:nizan_crm/features/bookings/presentation/widgets/bride_record_card.dart';
 
 /// 'YYYY-MM-DD' key used for a booking's per-date map overrides (`dateMaps`).
 String _dateKey(DateTime d) =>
@@ -1471,6 +1473,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                   // "Client OK to post": may we post her photos / videos
                   PostConsentButton(bookingId: booking.id),
                   12.w,
+                  // her own photos / videos of the day: the upload link (WhatsApp / copy) and what she sent
+                  ClientPhotosButton(bookingId: booking.id, customerName: booking.customerName, phone: booking.phone),
+                  12.w,
                   OutlinedButton.icon(
                     onPressed: isDeleting.value
                         ? null
@@ -1554,6 +1559,9 @@ class ManageBookingScreen extends HookConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // ── The bride record: her team, review, photos, links (widgets/bride_record_card.dart)
+                BrideRecordCard(bookingId: booking.id),
+                24.h,
                 // ── Packages/slots in this booking (item-based bookings) ──
                 _SectionCard(
                   title: 'Bride / Client Reference Looks',

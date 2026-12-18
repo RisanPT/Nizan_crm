@@ -16,6 +16,7 @@ import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
 import 'package:nizan_crm/features/portfolio/presentation/gallery_work_picker.dart';
 import 'package:nizan_crm/features/portfolio/presentation/item_rejection_widgets.dart';
 import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart';
+import 'package:nizan_crm/features/portfolio/presentation/protected_photo.dart';
 import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/story_library.dart' show StoryLibraryPill, StoryLibraryView, storyLibraryOpenProvider;
 import 'package:nizan_crm/features/portfolio/presentation/story_widgets.dart' show ArtistStoryStrip, StoriesBar;
@@ -59,6 +60,7 @@ PlayItem galleryPlayItem(OthersPost post, {required Future<bool> Function(Uri) o
       day: _day(post.workDay.isNotEmpty ? post.workDay : post.publishedDay),
       picture: post.picture,
       onOpenOutside: post.permalink.isEmpty ? null : () async => opener(Uri.parse(post.permalink)),
+      outsideLabel: post.isDropbox ? 'Dropbox' : 'Instagram',
       onDetails: details,
       detailsLabel: detailsLabel,
       locked: post.locked,
@@ -73,7 +75,8 @@ PlayItem galleryPlayItem(OthersPost post, {required Future<bool> Function(Uri) o
 /// [label] = where it was opened from. With Autoplay on, the next one follows when one ends.
 Future<void> playGalleryVideos(BuildContext context, WidgetRef ref,
     {required OthersPost post, required List<OthersPost> posts, void Function(OthersPost)? details, String detailsLabel = 'Details', String label = 'Artist Gallery'}) {
-  final videos = [for (final x in posts) if (x.isDropbox && x.isVideo) x];
+  // a video kept out as Rejected — for training never follows on by itself (it still plays when opened on its own: [post])
+  final videos = [for (final x in posts) if (x.isDropbox && x.isVideo && !x.rejected) x];
   final list = videos.any((x) => x.id == post.id) ? videos : [post];
   final opener = ref.read(portfolioLinkOpenerProvider);
   return showVideoPlayer(
@@ -154,7 +157,8 @@ class _Gallery extends ConsumerWidget {
             if (canTrain || canPost || canManage) ...[
               const SizedBox(width: 12),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: phone ? double.infinity : 520),
+                // a phone: room for four round buttons a line, the rest on the next (never past the screen's edge)
+                constraints: BoxConstraints(maxWidth: phone ? 220 : 520),
                 child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
                   if (canTrain)
                     // on a phone just the icon: the header also carries "Add work"
@@ -175,6 +179,8 @@ class _Gallery extends ConsumerWidget {
                       ),
                   // the approved videos to post on Instagram (Marketing, the CD, admin)
                   if (canPost) _ReadyButton(phone: phone),
+                  // the photos / videos brides sent through their upload link
+                  if (canPost) _ClientPhotosButton(phone: phone),
                   if (canManage) ...[
                     // the videos artists sent, waiting for the Creative Director
                     _SubmissionsButton(phone: phone),
@@ -308,9 +314,10 @@ class _GalleryTile extends ConsumerWidget {
       // rejected by the Artist Head: only the reviewers above the artists are sent it, marked (out of everyone else's gallery)
       badge: post.rejected ? 'Rejected' : consent?.text,
       badgeColor: post.rejected ? Reel.red : consent?.color,
-      previewId: post.previewId,
+      // a rejected one (heads only) is not played on the grid: no preview, and a tap opens the work with why it was kept out
+      previewId: post.rejected ? '' : post.previewId,
       // a Dropbox video plays at once (Details in the player opens the work); anything else opens the work
-      onTap: post.isDropbox && post.isVideo ? () => playGalleryVideos(context, ref, post: post, posts: page, details: (x) => showGalleryWork(context, post: x, canManage: canManage)) : details,
+      onTap: post.isDropbox && post.isVideo && !post.rejected ? () => playGalleryVideos(context, ref, post: post, posts: page, details: (x) => showGalleryWork(context, post: x, canManage: canManage)) : details,
       menu: [
         (label: 'Details', icon: Icons.info_outline_rounded, onTap: details),
         if (canManage && (post.isDropbox || post.bookingId.isNotEmpty)) (label: 'Edit credits', icon: Icons.groups_2_outlined, onTap: () => editGalleryCredits(context, ref, post)),
@@ -360,6 +367,25 @@ class _ReadyButton extends ConsumerWidget {
       onPressed: open,
       icon: icon,
       label: Text(n > 0 ? 'Ready to post ($n)' : 'Ready to post'),
+      style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+    );
+  }
+}
+
+/// "Client photos": what brides sent through their upload link (lib/features/client_media).
+class _ClientPhotosButton extends StatelessWidget {
+  const _ClientPhotosButton({required this.phone});
+  final bool phone;
+  @override
+  Widget build(BuildContext context) {
+    void open() => context.go('/client-media');
+    const icon = Icon(Icons.add_photo_alternate_outlined, size: 20);
+    if (phone) return IconButton.outlined(key: const Key('gallery_client_photos'), tooltip: 'Client photos', onPressed: open, icon: icon);
+    return OutlinedButton.icon(
+      key: const Key('gallery_client_photos'),
+      onPressed: open,
+      icon: icon,
+      label: const Text('Client photos'),
       style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
     );
   }
@@ -433,23 +459,31 @@ class _WorkDialogState extends ConsumerState<_WorkDialog> {
       final relay = m.stream.isEmpty ? '' : mediaStreamAddress(svc.apiBase, m.stream);
       final url = m.directUrl.isNotEmpty ? m.directUrl : relay;
       if (!mounted) return;
-      if (url.isEmpty) return await _openOutside();
+      if (url.isEmpty) {
+        // nothing to show it from here: those who may take it out open it in Dropbox; anyone else is told
+        if (p.permalink.isNotEmpty) return await _openOutside();
+        return showErrorSnackBar(context, null, fallback: 'The photo could not be shown. Try again in a moment.');
+      }
       await showDialog<void>(
         context: context,
         builder: (c) => Dialog(
           key: const Key('gallery_photo_view'),
           insetPadding: const EdgeInsets.all(12),
           child: Stack(children: [
-            InteractiveViewer(
-              child: Image.network(
-                url,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('The photo could not be shown here.'),
-                    TextButton(onPressed: _openOutside, child: const Text('Open in Dropbox')),
-                  ]),
+            // the viewer's name over it, covered while the screen is recorded — as on the videos (protected_photo.dart)
+            ProtectedPhoto(
+              child: InteractiveViewer(
+                child: Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('The photo could not be shown here.'),
+                      // only for those who may take it out of the app (an artist is never sent the Dropbox link)
+                      if (widget.post.permalink.isNotEmpty) TextButton(onPressed: _openOutside, child: const Text('Open in Dropbox')),
+                    ]),
+                  ),
                 ),
               ),
             ),
@@ -506,10 +540,18 @@ class _WorkDialogState extends ConsumerState<_WorkDialog> {
   Future<void> _putBack() async {
     setState(() => _busy = true);
     try {
-      await ref.read(portfolioServiceProvider).setItemOutcome(widget.post.id, ItemOutcome.approved);
+      final back = await ref.read(portfolioServiceProvider).setItemOutcome(widget.post.id, ItemOutcome.approved);
       refreshPortfolioScreens(ref);
       if (mounted) {
-        showSuccessSnackBar(context, 'Back in the gallery');
+        // an artist's video the Creative Director had not approved goes back to where it was — not into the gallery
+        showSuccessSnackBar(
+          context,
+          switch (back.status) {
+            'submitted' => 'Back with the Creative Director — waiting for her OK',
+            'returned' => 'Back with the artist — waiting for her new version',
+            _ => 'Back in the gallery',
+          },
+        );
         Navigator.pop(context);
       }
     } catch (e) {

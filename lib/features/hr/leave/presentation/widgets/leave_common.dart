@@ -11,6 +11,7 @@ import 'package:nizan_crm/features/hr/approvals/presentation/widgets/hr_reason_d
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart';
 import 'package:nizan_crm/features/hr/leave/data/leave_models.dart';
 import 'package:nizan_crm/features/hr/leave/service/leave_service.dart';
+import 'package:nizan_crm/features/hr/leave/presentation/widgets/leave_clash_warning.dart';
 import 'package:nizan_crm/features/hr/leave/service/pay_review_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 
@@ -237,7 +238,17 @@ Future<bool> decideLeave(BuildContext context, WidgetRef ref, LeaveRequest r, {r
   }
 
   var note = '';
-  if (!approve) {
+  if (approve) {
+    // an optional comment for the employee, and a warning when they already have a work, trial or shoot then (leave_clash_warning.dart)
+    final comment = await askHrReason(context,
+        title: 'Approve ${r.employeeName.isEmpty ? 'leave' : '${r.employeeName}\'s leave'}?',
+        header: LeaveClashWarning(leaveId: r.id),
+        label: 'Comment (sent to the employee, optional)',
+        confirmLabel: 'Approve',
+        required: false);
+    if (comment == null) return false;
+    note = comment;
+  } else {
     // A reason is required; the dialog owns (and disposes) its controller.
     final reason = await askHrReason(
       context,

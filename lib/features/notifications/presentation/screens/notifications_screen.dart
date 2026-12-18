@@ -466,6 +466,9 @@ _TypeMeta _typeMeta(String type) {
     case 'portfolio_approved':
       return const _TypeMeta(Icons.check_circle_outline_rounded, Color(0xFF15803D));
     // Marketing posted her approved video on Instagram (to its artists)
+    // a bride sent her own photos / videos through the upload link (to Marketing)
+    case 'client_media_received':
+      return const _TypeMeta(Icons.add_photo_alternate_outlined, Color(0xFF0F766E));
     case 'portfolio_posted':
       return const _TypeMeta(Icons.campaign_outlined, Color(0xFFC13584));
     // her story was taken down by the Creative Director / admin, and why (opens her Portfolio)

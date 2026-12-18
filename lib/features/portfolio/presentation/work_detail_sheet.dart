@@ -11,6 +11,7 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/marketing/presentation/footage/work_footage_card.dart';
 import 'package:nizan_crm/features/marketing/services/footage_service.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
+import 'package:nizan_crm/features/portfolio/presentation/protected_photo.dart';
 import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show showGalleryWork;
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
 import 'package:nizan_crm/features/portfolio/presentation/item_rejection_widgets.dart';
@@ -62,7 +63,20 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
   final List<UploadRow> _videos = [];
   bool _sendingVideos = false;
 
-  PortfolioWork get w => widget.work;
+  /// The work as the server has it now, after she sent or added something here (null = as it was opened).
+  PortfolioWork? _fresh;
+  PortfolioWork get w => _fresh ?? widget.work;
+
+  /// After she sent / added something from this sheet: the work again, so it shows straight away (a "Waiting for CD" tile, her new
+  /// photos…) — otherwise the sheet still showed the work as it was opened, and she could send the same video twice.
+  Future<void> _reload() async {
+    try {
+      final fresh = await ref.read(portfolioServiceProvider).work(w.bookingId);
+      if (mounted) setState(() => _fresh = fresh);
+    } catch (_) {
+      // it keeps what it showed; the screens behind it refresh on their own (refreshPortfolioScreens)
+    }
+  }
 
   Future<void> _addVideos() async {
     final picked = await ref.read(portfolioMediaPickerProvider)(videosOnly: true);
@@ -104,6 +118,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$sent video${sent == 1 ? '' : 's'} added to the work\'s Dropbox.')));
       refreshPortfolioScreens(ref);
       refreshFootage(ref);
+      _reload();
     }
   }
 
@@ -117,6 +132,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n photo${n == 1 ? '' : 's'} added to the work\'s Dropbox.')));
       refreshPortfolioScreens(ref);
       refreshFootage(ref);
+      _reload();
     } catch (e) {
       if (mounted) showErrorSnackBar(context, e);
     } finally {
@@ -263,7 +279,10 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
                   showName: true,
                   badge: p.sentBack ? 'Sent back' : 'Waiting for CD',
                   badgeColor: p.sentBack ? Reel.red : null,
-                  onTap: () => showMySubmission(context, post: p, client: w.client),
+                  onTap: () async {
+                    await showMySubmission(context, post: p, client: w.client);
+                    _reload(); // she may have taken it back, or sent a new version
+                  },
                 ),
               ),
             ),
@@ -278,7 +297,9 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
           key: const Key('work_submit'),
-          onPressed: () => showSubmitWorkSheet(context, SubmitTarget.work(bookingId: w.bookingId, client: w.client, days: [for (final d in w.days) d.day])),
+          onPressed: () async {
+            if (await showSubmitWorkSheet(context, SubmitTarget.work(bookingId: w.bookingId, client: w.client, days: [for (final d in w.days) d.day]))) _reload();
+          },
           icon: const Icon(Icons.send_rounded, size: 18),
           label: const Text('Submit to Creative Director'),
         ),
@@ -378,7 +399,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         builder: (c) => Dialog(
           insetPadding: const EdgeInsets.all(12),
           child: Stack(children: [
-            InteractiveViewer(child: Image.network(f.url, fit: BoxFit.contain)),
+            ProtectedPhoto(child: InteractiveViewer(child: Image.network(f.url, fit: BoxFit.contain))),
             Positioned(right: 4, top: 4, child: IconButton.filledTonal(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded))),
           ]),
         ),

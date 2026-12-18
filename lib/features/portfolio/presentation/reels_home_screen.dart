@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:nizan_crm/core/auth/workspace.dart' show effectiveAccessProvider;
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/providers/auth_provider.dart' show authSessionProvider;
+import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed, landingRouteFor;
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show galleryPlayItem;
 import 'package:nizan_crm/features/portfolio/presentation/submit_work_sheet.dart';
@@ -35,6 +38,9 @@ class _ReelsHomeScreenState extends ConsumerState<ReelsHomeScreen> {
   int _page = 0;
   bool _hasMore = true, _loading = false;
   Object? _error;
+
+  /// Nothing to play and no other page this login may open: said here (never a spinner going round for good).
+  bool _nothing = false;
 
   /// A new version went: the player starts again without that one (a new key — its own place in the list is gone).
   int _round = 0;
@@ -71,10 +77,34 @@ class _ReelsHomeScreenState extends ConsumerState<ReelsHomeScreen> {
         _loading = false;
         _error = e;
       });
+      // more of them could not be had while she watches: say so, with Try again — the feed no longer just ends (audit 2026-12-15)
+      if (_posts.isNotEmpty) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              key: const Key('reels_more_failed'),
+              content: Text(friendlyErrorMessage(e, fallback: 'More videos could not be loaded.')),
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(label: 'Try again', onPressed: _more),
+            ),
+          );
+      }
     }
   }
 
-  void _home() => context.go('/');
+  /// Nothing to play: Home, as before — or, when this login may not open Home (a role without the dashboard), the first page it may
+  /// open; '/' would send it straight back here, to a spinner for good (audit 2026-12-15).
+  void _home() {
+    final access = ref.read(effectiveAccessProvider);
+    final s = ref.read(authSessionProvider);
+    final inv = s?.inventoryAccess ?? false, manage = s?.inventoryManage ?? false;
+    final to = isRouteAllowed('/', access, inventoryAccess: inv, inventoryManage: manage)
+        ? '/'
+        : landingRouteFor(access, inventoryAccess: inv, inventoryManage: manage, skipReels: true);
+    if (to == '/reels' || to == '/login') return setState(() => _nothing = true);
+    context.go(to);
+  }
 
   /// A new version of a video sent back to her: once it went, it waits for the Creative Director — out of her Reels.
   Future<void> _newVersion(OthersPost p) async {
@@ -101,7 +131,17 @@ class _ReelsHomeScreenState extends ConsumerState<ReelsHomeScreen> {
         child: Stack(
           children: [
             Center(
-              child: _error != null
+              child: _nothing
+                  ? const Padding(
+                      key: Key('reels_nothing'),
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'No videos yet. Open the menu (☰) for the rest of the app.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white, fontSize: 15, height: 1.4),
+                      ),
+                    )
+                  : _error != null
                   ? Padding(
                       padding: const EdgeInsets.all(24),
                       // the app's own error card, on a light card over the black

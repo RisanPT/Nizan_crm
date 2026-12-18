@@ -25,6 +25,9 @@ class ArtistFinanceCollectionsView extends StatelessWidget {
   final ValueChanged<String> onViewReceipt;
   final bool canVerify;
 
+  /// The total cards and the breakdown — off for an artist, who gets no money overview (the user, 2026-12-14).
+  final bool showSummary;
+
   /// A page is being fetched / failed to load (the last page that did load stays on screen).
   final bool loading;
   final Object? error;
@@ -47,6 +50,7 @@ class ArtistFinanceCollectionsView extends StatelessWidget {
     required this.onDelete,
     required this.onViewReceipt,
     this.canVerify = true,
+    this.showSummary = true,
     this.loading = false,
     this.error,
     this.onRetry,
@@ -79,6 +83,7 @@ class ArtistFinanceCollectionsView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (showSummary) ...[
           AfKpiRow(
             cards: [
               AfKpiCard(
@@ -120,6 +125,7 @@ class ArtistFinanceCollectionsView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+          ],
           AfListPanel<ArtistCollection>(
             title: 'Collections',
             noun: 'collections',
@@ -140,7 +146,7 @@ class ArtistFinanceCollectionsView extends StatelessWidget {
               artists: artists,
               searchHint: 'Search client, artist, service, booking no., notes or amount',
             ),
-            breakdown: s == null
+            breakdown: s == null || !showSummary
                 ? null
                 : AfBreakdownTile(
                     storageKey: 'afCollectionBreakdown',

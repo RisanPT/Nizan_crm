@@ -9,7 +9,7 @@ import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart';
 import 'package:nizan_crm/features/fleet/data/fleet_models.dart' show formatKm;
 import 'package:nizan_crm/features/fleet/data/km_report.dart';
 import 'package:nizan_crm/features/fleet/presentation/widgets/fleet_report_widgets.dart';
-import 'package:nizan_crm/presentation/common_widgets/export_report_dialog.dart';
+import 'package:nizan_crm/features/fleet/presentation/widgets/km_report_exports.dart';
 
 /// Km driven per driver and per vehicle over a chosen date range, from the
 /// odometer readings drivers enter at trip start and completion.
@@ -26,71 +26,9 @@ class _FleetKmReportScreenState extends ConsumerState<FleetKmReportScreen> {
   var _range = fleetRangeFor(FleetRangePreset.thisMonth);
 
   /// The vehicles and drivers with their km and approved bills, and a total line — what the Expenses export writes.
-  void _exportExpenses(KmReport r) {
-    final rows = <_ExpenseLine>[
-      for (final v in r.vehicles)
-        _ExpenseLine('Vehicle', [v.name, v.registrationNumber].where((s) => s.isNotEmpty).join(' '), v.trips, v.km, v.fuelSpend, v.expenses),
-      for (final d in r.drivers) _ExpenseLine('Driver', d.name.isEmpty ? 'Unknown driver' : d.name, d.trips, d.km, null, d.expenses),
-      _ExpenseLine('Total', 'All approved bills', r.trips, r.totalKm, null, r.expenses.total),
-      if (r.expenses.pendingCount > 0)
-        _ExpenseLine('Waiting', '${r.expenses.pendingCount} bill${r.expenses.pendingCount == 1 ? '' : 's'} waiting for approval (not in the total)', 0, 0, null, r.expenses.pendingAmount),
-    ];
-    showDialog(
-      context: context,
-      builder: (_) => ExportReportDialog<_ExpenseLine>(
-        title: 'Fleet Expenses ${fleetDay(_range.from)} - ${fleetDay(_range.to)}',
-        items: rows,
-        getVehicleName: (l) => l.type == 'Vehicle' ? l.name : null,
-        getDriverName: (l) => l.type == 'Driver' ? l.name : null,
-        headers: const ['Type', 'Name', 'Trips', 'Km', 'Fuel (₹)', 'All bills (₹)', '₹ per km'],
-        buildRow: (l) => [
-          l.type,
-          l.name,
-          l.type == 'Waiting' ? '' : '${l.trips}',
-          l.type == 'Waiting' ? '' : l.km.toStringAsFixed(1),
-          l.fuel == null ? '' : l.fuel!.round().toString(),
-          l.expenses.round().toString(),
-          l.km > 0 && l.expenses > 0 ? (l.expenses / l.km).toStringAsFixed(1) : '',
-        ],
-      ),
-    );
-  }
+  void _exportExpenses(KmReport r) => showKmExpensesExport(context, r, from: _range.from, to: _range.to);
 
-  void _export(KmReport r) {
-    showDialog(
-      context: context,
-      builder: (_) => ExportReportDialog<KmTrip>(
-        title: 'Km Report ${fleetDay(_range.from)} - ${fleetDay(_range.to)}',
-        items: r.tripList,
-        getVehicleName: (t) => t.vehicleName.isEmpty ? null : t.vehicleName,
-        getDriverName: (t) => t.driverName.isEmpty ? null : t.driverName,
-        headers: const [
-          'Completed',
-          'Booking',
-          'Customer',
-          'Driver',
-          'Vehicle',
-          'Start km',
-          'End km',
-          'Km driven',
-        ],
-        buildRow: (t) => [
-          t.completedAt == null
-              ? ''
-              : DateFormat('yyyy-MM-dd HH:mm').format(t.completedAt!),
-          t.bookingNumber,
-          t.customerName,
-          t.driverName,
-          [t.vehicleName, t.registrationNumber]
-              .where((s) => s.isNotEmpty)
-              .join(' '),
-          t.startKm.toString(),
-          t.endKm.toString(),
-          t.km.toStringAsFixed(1),
-        ],
-      ),
-    );
-  }
+  void _export(KmReport r) => showKmTripsExport(context, r, from: _range.from, to: _range.to);
 
   @override
   Widget build(BuildContext context) {
@@ -506,16 +444,6 @@ extension on String {
 }
 
 /// A line of the Expenses export: a vehicle, a driver, the total, or what still waits for approval.
-class _ExpenseLine {
-  final String type;
-  final String name;
-  final int trips;
-  final double km;
-  final double? fuel;
-  final double expenses;
-  const _ExpenseLine(this.type, this.name, this.trips, this.km, this.fuel, this.expenses);
-}
-
 /// What the fleet spent in the report's dates, by kind of bill — approved bills only (as in the books); bills still waiting for
 /// approval are said apart, rejected ones never count.
 class _ExpensesSection extends StatelessWidget {

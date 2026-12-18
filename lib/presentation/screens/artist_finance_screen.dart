@@ -163,10 +163,12 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     final isScopedToOwn = role.isScopedToOwnEntries;
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     final useDesktopLayout = !isMobile && !isTest;
-    // Desktop: Overview, Collections, Month check*, Expenses, By Work*, Payouts, Reports (* Accounts only).
+    // Desktop: Overview†, Collections, Month check*, Expenses, By Work*, Payouts, Reports (* Accounts only).
     // Phone: Collections, Expenses, By work*, Month check* (last, so the first three stay where they were on a narrow bar).
+    // † An artist gets no money overview — no Overview tab, no totals card on a phone (the user, 2026-12-14).
+    final showOverview = !isScopedToOwn;
     final tabCtrl = useTabController(
-      initialLength: useDesktopLayout ? (canVerify ? 7 : 5) : (canVerify ? 4 : 2),
+      initialLength: useDesktopLayout ? (canVerify ? 7 : (showOverview ? 5 : 4)) : (canVerify ? 4 : 2),
     );
     useListenable(tabCtrl);
     final asyncBookings = ref.watch(bookingProvider);
@@ -250,13 +252,13 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     // collected the most (verified only).
     final ovFrom = collectionQuery.value.from;
     final ovTo = collectionQuery.value.to;
-    final asyncOvCollections = useDesktopLayout
+    final asyncOvCollections = useDesktopLayout && showOverview
         ? ref.watch(financeCollectionsPageProvider(FinanceQuery(from: ovFrom, to: ovTo, limit: 8)))
         : null;
-    final asyncOvExpenses = useDesktopLayout
+    final asyncOvExpenses = useDesktopLayout && showOverview
         ? ref.watch(financeExpensesPageProvider(FinanceQuery(from: ovFrom, to: ovTo, statuses: const {'pending', 'verified'}, limit: 8)))
         : null;
-    final asyncOvTop = useDesktopLayout
+    final asyncOvTop = useDesktopLayout && showOverview
         ? ref.watch(financeCollectionsPageProvider(FinanceQuery(from: ovFrom, to: ovTo, statuses: const {'verified'}, limit: 1)))
         : null;
     final lastOvCollections = useRef<FinancePage<ArtistCollection>?>(null);
@@ -3189,7 +3191,8 @@ class ArtistFinanceScreen extends HookConsumerWidget {
               currentRange: range.value,
               onSetPeriod: setPeriod,
               activeTabIndex: tabCtrl.index,
-              expensesTabIndex: canVerify ? 3 : 2,
+              collectionsTabIndex: showOverview ? 1 : 0,
+              expensesTabIndex: (showOverview ? 1 : 0) + (canVerify ? 2 : 1),
               onAddExpense: () => addExpenseDialog(),
               onAddCollection: addCollectionDialog,
             ),
@@ -3200,13 +3203,14 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                 color: Colors.white,
                 border: Border(bottom: BorderSide(color: AfTheme.border)),
               ),
-              child: _buildDesktopTabBar(tabCtrl, canVerify),
+              child: _buildDesktopTabBar(tabCtrl, canVerify, showOverview: showOverview),
             ),
             Expanded(
               child: TabBarView(
                 controller: tabCtrl,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
+                  if (showOverview)
                   ArtistFinanceOverviewView(
                     collections: asyncOvCollections?.value ?? lastOvCollections.value,
                     expenses: asyncOvExpenses?.value ?? lastOvExpenses.value,
@@ -3260,6 +3264,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                     ),
                     onViewReceipt: (url) => showImageDialog(url),
                     canVerify: canVerify,
+                    showSummary: showOverview,
                   ),
                   if (canVerify)
                     CollectionMonthCheckTab(
@@ -3301,6 +3306,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                     ),
                     onViewReceipt: (url) => showImageDialog(url),
                     canVerify: canVerify,
+                    showSummary: showOverview,
                   ),
                   if (canVerify)
                     ArtistFinanceByWorkView(
@@ -3372,7 +3378,9 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                       onAll: () => setPeriod(FinancePeriod.all),
                     ),
                     12.h,
-                    // What the period holds: collected (verified only) and what still waits — one card, two halves
+                    // What the period holds: collected (verified only) and what still waits — one card, two halves.
+                    // Not for an artist: no money overview on their login (the user, 2026-12-14).
+                    if (showOverview)
                     Container(
                       key: const Key('financeSummaryCard'),
                       decoration: BoxDecoration(
@@ -3413,7 +3421,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    12.h,
+                    if (showOverview) 12.h,
                     // Add: two equal buttons — Collection the main one, Expense beside it (clearly a button, not a disabled one)
                     Row(
                       children: [
@@ -3591,6 +3599,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     required DateTimeRange? currentRange,
     required Function(FinancePeriod, {DateTime? newMonth, DateTimeRange? newRange}) onSetPeriod,
     required int activeTabIndex,
+    required int collectionsTabIndex,
     required int expensesTabIndex,
     required VoidCallback onAddExpense,
     required VoidCallback onAddCollection,
@@ -3662,7 +3671,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                       elevation: 0,
                     ),
                   )
-                else if (activeTabIndex == 1)
+                else if (activeTabIndex == collectionsTabIndex)
                   ElevatedButton.icon(
                     onPressed: onAddCollection,
                     icon: const Icon(Icons.add, size: 16),
@@ -3838,15 +3847,16 @@ class ArtistFinanceScreen extends HookConsumerWidget {
     );
   }
 
-  Widget _buildDesktopTabBar(TabController tabCtrl, bool canVerify) {
+  Widget _buildDesktopTabBar(TabController tabCtrl, bool canVerify, {bool showOverview = true}) {
+    final s = showOverview ? 1 : 0; // an artist has no Overview tab, so every tab moves one place left
     final tabs = [
-      (0, 'Overview', Icons.grid_view_rounded),
-      (1, 'Collections', Icons.layers_outlined),
-      if (canVerify) (2, 'Month check', Icons.fact_check_outlined),
-      (canVerify ? 3 : 2, 'Expenses', Icons.receipt_long_outlined),
-      if (canVerify) (4, 'By Work', Icons.work_outline_rounded),
-      (canVerify ? 5 : 3, 'Payouts', Icons.payments_outlined),
-      (canVerify ? 6 : 4, 'Reports', Icons.bar_chart_rounded),
+      if (showOverview) (0, 'Overview', Icons.grid_view_rounded),
+      (s, 'Collections', Icons.layers_outlined),
+      if (canVerify) (s + 1, 'Month check', Icons.fact_check_outlined),
+      (canVerify ? s + 2 : s + 1, 'Expenses', Icons.receipt_long_outlined),
+      if (canVerify) (s + 3, 'By Work', Icons.work_outline_rounded),
+      (canVerify ? s + 4 : s + 2, 'Payouts', Icons.payments_outlined),
+      (canVerify ? s + 5 : s + 3, 'Reports', Icons.bar_chart_rounded),
     ];
     // Wraps onto a second line on a narrow window rather than scrolling or overflowing.
     return Wrap(
