@@ -2903,6 +2903,31 @@ class _LeadCardState extends State<_LeadCard> {
                     const SizedBox(height: 6),
                   ],
                   const Divider(height: 12),
+                  // phones: the 3 main actions at 44 px, the rest in a ⋯ menu (8 icons of 32 px, Edit beside Delete, were
+                  // hard to hit); desktop: the row of icons as before
+                  if (context.isPhone)
+                    _PhoneLeadActions(
+                      main: [
+                        _LeadAction(Icons.call_rounded, 'Call (Cloud/SIM)', const Color(0xFF22C55E),
+                            () => _initiateCallFlow(context, lead.phone)),
+                        _LeadAction(Icons.chat_bubble_outline_rounded, 'WhatsApp Message', const Color(0xFF25D366),
+                            () => _launchWhatsApp(context, lead.phone)),
+                        _LeadAction(Icons.add_circle_outline_rounded, 'Record Outcome', Colors.orange,
+                            widget.onRecordOutcome),
+                      ],
+                      more: [
+                        _LeadAction(Icons.visibility_outlined, 'View Details', Colors.blue, widget.onViewDetails),
+                        if (canConvertLead(lead))
+                          _LeadAction(Icons.event_available_outlined, 'Convert to Booking', const Color(0xFFEAB308),
+                              widget.onConvert),
+                        if (canAddAnotherBooking(lead))
+                          _LeadAction(Icons.add_task_outlined, 'Add Another Booking', const Color(0xFF10B981),
+                              () => addAnotherBookingForLead(context, lead)),
+                        _LeadAction(Icons.edit_outlined, 'Edit', const Color(0xFF6C63FF), widget.onEdit),
+                        _LeadAction(Icons.delete_outline, 'Delete', Colors.red, widget.onDelete),
+                      ],
+                    )
+                  else
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -2965,6 +2990,62 @@ class _LeadCardState extends State<_LeadCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One lead action: its icon, name (tooltip / menu text), colour and what it does.
+class _LeadAction {
+  const _LeadAction(this.icon, this.label, this.color, this.onPressed);
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+}
+
+/// A lead card's actions on a phone: [main] as 44 px icon buttons, [more] in a ⋯ menu (same icons and colours).
+class _PhoneLeadActions extends StatelessWidget {
+  const _PhoneLeadActions({required this.main, required this.more});
+
+  final List<_LeadAction> main;
+  final List<_LeadAction> more;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final a in main)
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              icon: Icon(a.icon, size: 22),
+              tooltip: a.label,
+              color: a.color,
+              onPressed: a.onPressed,
+            ),
+          ),
+        const Spacer(),
+        PopupMenuButton<_LeadAction>(
+          tooltip: 'More actions',
+          icon: const Icon(Icons.more_horiz),
+          onSelected: (a) => a.onPressed(),
+          itemBuilder: (_) => [
+            for (final a in more)
+              PopupMenuItem<_LeadAction>(
+                value: a,
+                child: Row(
+                  children: [
+                    Icon(a.icon, size: 20, color: a.color),
+                    const SizedBox(width: 12),
+                    Text(a.label, style: a.color == Colors.red ? const TextStyle(color: Colors.red) : null),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
