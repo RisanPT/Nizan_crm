@@ -1,0 +1,33 @@
+# Routes for tool/shots.sh: one per line, written as in lib/core/routing/app_router.dart.
+# The app uses # URLs (http://localhost:8765/#/clients); the script adds the "#".
+# Lines starting with # are ignored.
+#
+# Every route except /login needs the saved login (tool/shots.sh --login).
+# A route the signed-in role may not open redirects; the script reports where it landed.
+# For another role, keep a second list and run: SHOTS_ROUTES=tool/shots_routes_artist.txt tool/shots.sh <folder>
+
+/login
+
+# Shell + home (admin / manager / crm)
+/
+/clients
+/calendar
+/booking/requests
+/booking/add
+/finance
+/notifications
+/profile
+
+# Sales
+/sales/home
+/sales/leads
+
+# Artist
+/works
+/portfolio
+
+# Other role homes
+/accounts/dashboard
+/hr/home
+/marketing/dashboard
+/ceo

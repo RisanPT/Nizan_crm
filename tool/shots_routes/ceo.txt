@@ -1,0 +1,7 @@
+# ceo: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/ceo
+/ceo/decisions
+/accounts/dashboard
+/calendar
+/notifications
+/profile

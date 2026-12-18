@@ -1,0 +1,8 @@
+# fleetManager: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/fleet/assignments
+/fleet/vehicles
+/fleet/drivers
+/calendar
+/fleet/fuel
+/fleet/day-sheet
+/notifications

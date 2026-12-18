@@ -1,0 +1,9 @@
+# crm: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/
+/clients
+/calendar
+/booking/requests
+/finance
+/booking/manage/{booking1}
+/booking/add
+/notifications
