@@ -293,7 +293,8 @@ class _DesktopBookingRow extends StatelessWidget {
   final Booking booking;
   final bool isSelected;
   final ValueChanged<bool?> onSelectChanged;
-  final VoidCallback onDelete;
+  /// null: not a manager — no Delete (only managers delete a booking; Access.canDeleteBookings)
+  final VoidCallback? onDelete;
   final VoidCallback? onRowTap;
 
   /// While filtering by a package, the row shows only that package (with
@@ -428,6 +429,7 @@ class _DesktopBookingRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   _ConfirmationWhatsApp(booking: booking),
+                  if (onDelete != null)
                   IconButton(
                     onPressed: onDelete,
                     tooltip: 'Delete booking',
@@ -451,7 +453,8 @@ class _MobileBookingCard extends StatelessWidget {
   final Booking booking;
   final bool isSelected;
   final ValueChanged<bool?> onSelectChanged;
-  final VoidCallback onDelete;
+  /// null: not a manager — no Delete (only managers delete a booking; Access.canDeleteBookings)
+  final VoidCallback? onDelete;
   final VoidCallback? onRowTap;
 
   /// See [_DesktopBookingRow.packageFilter].
@@ -578,6 +581,7 @@ class _MobileBookingCard extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                         _ConfirmationWhatsApp(booking: booking),
+                        if (onDelete != null)
                         TextButton.icon(
                           onPressed: onDelete,
                           style: TextButton.styleFrom(

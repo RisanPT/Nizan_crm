@@ -3,6 +3,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nizan_crm/core/widgets/employee_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nizan_crm/core/models/auth_session.dart';
 import 'package:nizan_crm/core/models/employee.dart';
@@ -173,9 +174,10 @@ void main() {
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Anjali'));
     await tester.pumpAndSettle();
     expect(find.text('Trainees (1 selected)'), findsOneWidget);
-    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.byType(DropdownButtonFormField<String>)).at(1));
+    // the trainer: the searchable picker (2026-12-17)
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.byType(EmployeePickerField)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Anjali (Senior MUA)').last);
+    await tester.tap(find.widgetWithText(ListTile, 'Anjali').last);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(CheckboxListTile, 'Anjali'), findsNothing);
     expect(find.widgetWithText(CheckboxListTile, 'Sneha'), findsOneWidget);

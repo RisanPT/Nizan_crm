@@ -22,6 +22,7 @@ import '../../../../services/package_service.dart';
 import 'package:nizan_crm/core/models/service_package.dart';
 import 'package:nizan_crm/features/bookings/utils/package_filter.dart';
 import '../../../../core/providers/auth_provider.dart';
+import 'package:nizan_crm/core/auth/access_control.dart';
 import '../../../../presentation/widgets/export_sales_report_dialog.dart';
 import '../../../../core/utils/booking_print_service.dart';
 import 'package:nizan_crm/core/utils/booking_whatsapp.dart';
@@ -102,6 +103,8 @@ class SalesBookingsScreen extends HookConsumerWidget {
         .cast<ServicePackage?>()
         .firstWhere((p) => p?.id == selectedPackageId.value, orElse: () => null);
     final session = ref.watch(authSessionProvider);
+    // only a manager deletes a booking (the server refuses everyone else)
+    final canDelete = Access.of(session).canDeleteBookings;
     // Managers / admins / CRM / department heads may slice by who added a booking.
     final canFilterByCreator = session != null &&
         (session.role == 'admin' ||
@@ -1643,7 +1646,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                     ),
                     8.w,
                   ],
-                  if (selectedIds.value.isNotEmpty)
+                  if (selectedIds.value.isNotEmpty && canDelete)
                     ElevatedButton.icon(
                       onPressed: () => deleteBookings(
                         selectedIds.value.toList(growable: false),
@@ -1733,7 +1736,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                                     }
                                     selectedIds.value = next;
                                   },
-                                  onDelete: () => deleteBookings(
+                                  onDelete: !canDelete ? null : () => deleteBookings(
                                     [booking.id],
                                     bookings.length,
                                     clearAllSelections: true,
@@ -1789,7 +1792,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                                   }
                                   selectedIds.value = next;
                                 },
-                                onDelete: () => deleteBookings(
+                                onDelete: !canDelete ? null : () => deleteBookings(
                                   [booking.id],
                                   bookings.length,
                                   clearAllSelections: true,

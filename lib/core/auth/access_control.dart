@@ -307,6 +307,11 @@ class Access {
   /// sees everyone's figures (the server decides the same way — backend utils/crmAccess.js).
   bool get isCrmHead => role == AppRole.crm && (roleKey == 'crm_manager' || isDepartmentHead);
 
+  /// Deleting a booking (user 2026-12-18): managers only — the admin, a manager, a sales manager, a regional manager or the CRM Head
+  /// (the server decides the same way — backend utils/bookingDelete.js). Everyone else cancels.
+  bool get canDeleteBookings =>
+      const {'admin', 'manager', 'sales_manager', 'regional_manager'}.contains(roleKey) || isCrmHead;
+
   /// The CRM Head's dashboard (team figures, assigning work, reports): the head and management.
   // not the CEO / Executive Director: the user took the CRM out of the leadership login (2026-12-04)
   bool get canSeeCrmDashboard => isFullAccess || isCrmHead;
