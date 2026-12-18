@@ -46,3 +46,15 @@ app.*.map.json
 
 # Backend folder
 backend/
+
+# Mobile redesign tooling: screenshots, the web build for shots, local Playwright, saved login
+.ux/*
+!.ux/cujs/
+# Claude Code personal settings
+.claude/settings.local.json
+# Never commit new env files, archives or documents (files already tracked are not affected)
+.env*
+*.zip
+*.pdf
+# Claude Code agent worktrees (temporary)
+.claude/worktrees/
