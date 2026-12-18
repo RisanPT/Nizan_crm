@@ -644,7 +644,9 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
             onTap: () => setState(() => _summaryExpanded = !_summaryExpanded),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
+              // phones: the mini stats go on a line under the title (beside it they overflowed by up to 131 px)
+              child: _SummaryHeaderLayout(
+                phone: isMobile && !_summaryExpanded,
                 children: [
                   Text('PAYMENT SUMMARY',
                       style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.2, color: crm.textSecondary)),
@@ -1008,10 +1010,11 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
               ),
             ),
           ),
-          child: ListTile(
+          // phones: a see-through Material of its own, so a tap shows its ripple (on the list's coloured box it was hidden)
+          child: _phoneInkLayer(context, ListTile(
           selected: isSelected,
           selectedTileColor: crm.primary.withValues(alpha: 0.05),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          contentPadding: EdgeInsets.symmetric(horizontal: context.isPhone ? kPhonePageGutter : 24, vertical: 8),
           onTap: () {
             Navigator.push(
               context,
@@ -1029,9 +1032,10 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
               ),
             );
           },
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // phones: three lines (number + tag · amount / date · balance / client · status) instead of four ~70 px columns,
+          // where the "INVOICE PENDING" tag painted over the client name and the amounts were cut
+          title: _InvoiceRowLayout(
+            phone: context.isPhone,
             children: [
               Expanded(
                 flex: 2,
@@ -1146,7 +1150,7 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
               ),
             ],
           ),
-          ),
+          )),
         );
       },
     );
@@ -1778,3 +1782,72 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
   }
 
 }
+
+/// An invoice row's title. [children] = number + date, client, status pill and amounts, each in an Expanded. Desktop: one Row of
+/// four columns, as before. Phones: number + date beside the amounts, then the client beside the status.
+class _InvoiceRowLayout extends StatelessWidget {
+  const _InvoiceRowLayout({required this.phone, required this.children});
+
+  final bool phone;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!phone || children.length != 4) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: children,
+      );
+    }
+    Widget unwrap(Widget w) => w is Expanded ? w.child : w;
+    final status = unwrap(children[2]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Expanded(child: unwrap(children[0])), const SizedBox(width: 12), unwrap(children[3])],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(child: unwrap(children[1])),
+            const SizedBox(width: 8),
+            status is Align && status.child != null ? status.child! : status,
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The payment summary's header. [children] = the title, a gap, the mini stats (an Expanded) and then the Details / Hide
+/// control. Normally one Row. With [phone] (collapsed on a phone) the mini stats go on their own line under the rest.
+class _SummaryHeaderLayout extends StatelessWidget {
+  const _SummaryHeaderLayout({required this.phone, required this.children});
+
+  final bool phone;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final statsAt = children.indexWhere((w) => w is Expanded);
+    if (!phone || statsAt < 0) return Row(children: children);
+    final rest = [...children]..removeAt(statsAt);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(children: [rest.first, const Spacer(), ...rest.skip(2)]),
+        const SizedBox(height: 6),
+        (children[statsAt] as Expanded).child,
+      ],
+    );
+  }
+}
+
+/// Phones: [child] on a see-through Material of its own (its ripple shows); desktop: [child] as is.
+Widget _phoneInkLayer(BuildContext context, Widget child) =>
+    context.isPhone ? Material(type: MaterialType.transparency, child: child) : child;

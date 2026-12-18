@@ -1,6 +1,7 @@
 // The main phone screens of the layout audit (test/layout_overflow_test.dart),
 // each with the login that uses it and long, realistic fake data.
 import 'package:nizan_crm/core/models/auth_session.dart';
+import 'package:nizan_crm/features/accounts/presentation/screens/accounts_invoices_screen.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/accounts_collections_screen.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/add_booking_screen.dart';
@@ -162,6 +163,15 @@ List<PhoneScreen> phoneScreens() => [
     session: session('accounts'),
     api: fakeApi,
     build: (_) => const AccountsCollectionsScreen(),
+  ),
+  PhoneScreen(
+    name: 'accounts invoices',
+    file:
+        'lib/features/accounts/presentation/screens/accounts_invoices_screen.dart',
+    route: '/accounts/invoices',
+    session: session('accounts'),
+    api: fakeApi,
+    build: (_) => const AccountsInvoicesScreen(),
   ),
   PhoneScreen(
     name: 'driver jobs',

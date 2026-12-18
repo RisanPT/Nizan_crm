@@ -543,6 +543,13 @@ List<Override> calendarOverrides() => [
   ),
 ];
 
+/// Accounts → Invoices: the month's works (none fully paid yet, so all show "INVOICE PENDING").
+List<Override> accountsInvoicesOverrides() => [
+  bookingProvider.overrideWith(() => GoldenBookings()),
+  allTrialsProvider.overrideWith((ref) async => const <Trial>[]),
+  packagesProvider.overrideWith((ref) async => const []),
+];
+
 List<Override> manageBookingOverrides() => [
   bookingProvider.overrideWith(() => GoldenBookings()),
   singleBookingProvider.overrideWith(
