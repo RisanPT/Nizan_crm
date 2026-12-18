@@ -140,6 +140,62 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
       ..sort((a, b) => (b.createdAt ?? b.bookingDate)
           .compareTo(a.createdAt ?? a.bookingDate));
 
+    final headerTitle = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Artist Head Dashboard 👋',
+            style: TextStyle(
+                fontSize: isMobile ? 22 : 28,
+                fontWeight: FontWeight.w800,
+                color: crm.textPrimary)),
+        4.gap,
+        Text('Welcome back, $name!',
+            style: TextStyle(color: crm.textSecondary)),
+      ],
+    );
+    final headerButtons = <Widget>[
+      FilledButton.tonalIcon(
+        onPressed: () => context.push('/calendar'),
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: Text(isMobile ? 'Calendar' : 'Works Calendar'),
+      ),
+      FilledButton.tonalIcon(
+        onPressed: () => context.push('/artist-head/artists'),
+        icon: const Icon(Icons.groups_2_outlined, size: 18),
+        label: Text(isMobile ? 'Artists' : 'Manage Artists'),
+      ),
+      // Assign and follow staff training (2026-12-14).
+      if (isMobile)
+        IconButton.filledTonal(
+          key: const Key('artist_head_training'),
+          tooltip: 'Assign Training',
+          onPressed: () => context.push('/hr/lms?tab=training'),
+          icon: const Icon(Icons.school_outlined, size: 18),
+        )
+      else
+        FilledButton.tonalIcon(
+          key: const Key('artist_head_training'),
+          onPressed: () => context.push('/hr/lms?tab=training'),
+          icon: const Icon(Icons.school_outlined, size: 18),
+          label: const Text('Assign Training'),
+        ),
+      // the head's reviews of the artists' work (the artists' portfolio) — an icon on a phone, where the row is full
+      if (isMobile)
+        IconButton.filledTonal(
+          key: const Key('artist_head_reviews_button'),
+          tooltip: 'Review artists\' work',
+          onPressed: () => context.push('/artist-head/reviews'),
+          icon: const Icon(Icons.rate_review_outlined, size: 18),
+        )
+      else
+        FilledButton.tonalIcon(
+          key: const Key('artist_head_reviews_button'),
+          onPressed: () => context.push('/artist-head/reviews'),
+          icon: const Icon(Icons.rate_review_outlined, size: 18),
+          label: const Text('Review Work'),
+        ),
+    ];
+
     return Scaffold(
       backgroundColor: crm.background,
       body: RefreshIndicator(
@@ -154,70 +210,20 @@ class ArtistHeadDashboardScreen extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(
               isMobile ? 14 : 24, 18, isMobile ? 14 : 24, 32),
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Artist Head Dashboard 👋',
-                          style: TextStyle(
-                              fontSize: isMobile ? 22 : 28,
-                              fontWeight: FontWeight.w800,
-                              color: crm.textPrimary)),
-                      4.gap,
-                      Text('Welcome back, $name!',
-                          style: TextStyle(color: crm.textSecondary)),
-                    ],
-                  ),
-                ),
-                8.wgap,
-                FilledButton.tonalIcon(
-                  onPressed: () => context.push('/calendar'),
-                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: Text(isMobile ? 'Calendar' : 'Works Calendar'),
-                ),
-                8.wgap,
-                FilledButton.tonalIcon(
-                  onPressed: () => context.push('/artist-head/artists'),
-                  icon: const Icon(Icons.groups_2_outlined, size: 18),
-                  label: Text(isMobile ? 'Artists' : 'Manage Artists'),
-                ),
-                8.wgap,
-                // Assign and follow staff training (2026-12-14).
-                if (isMobile)
-                  IconButton.filledTonal(
-                    key: const Key('artist_head_training'),
-                    tooltip: 'Assign Training',
-                    onPressed: () => context.push('/hr/lms?tab=training'),
-                    icon: const Icon(Icons.school_outlined, size: 18),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    key: const Key('artist_head_training'),
-                    onPressed: () => context.push('/hr/lms?tab=training'),
-                    icon: const Icon(Icons.school_outlined, size: 18),
-                    label: const Text('Assign Training'),
-                  ),
-                8.wgap,
-                // the head's reviews of the artists' work (the artists' portfolio) — an icon on a phone, where the row is full
-                if (isMobile)
-                  IconButton.filledTonal(
-                    key: const Key('artist_head_reviews_button'),
-                    tooltip: 'Review artists\' work',
-                    onPressed: () => context.push('/artist-head/reviews'),
-                    icon: const Icon(Icons.rate_review_outlined, size: 18),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    key: const Key('artist_head_reviews_button'),
-                    onPressed: () => context.push('/artist-head/reviews'),
-                    icon: const Icon(Icons.rate_review_outlined, size: 18),
-                    label: const Text('Review Work'),
-                  ),
-              ],
-            ),
+            // phones: the title gets the full width and the buttons wrap under it (in one row they squeezed the title to a
+            // letter a line); desktop: one row, as before
+            if (isMobile) ...[
+              headerTitle,
+              12.gap,
+              Wrap(spacing: 8, runSpacing: 8, children: headerButtons),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: headerTitle),
+                  for (final b in headerButtons) ...[8.wgap, b],
+                ],
+              ),
             18.gap,
             const CoverBanner(bottom: 18),
             if (loadError != null) ...[

@@ -37,6 +37,10 @@ import 'package:nizan_crm/services/package_service.dart';
 import 'package:nizan_crm/services/region_service.dart';
 import 'package:nizan_crm/services/state_service.dart';
 import 'package:nizan_crm/services/zone_service.dart';
+import 'package:nizan_crm/core/models/salary.dart';
+import 'package:nizan_crm/features/accounts/controllers/salary_controller.dart';
+import 'package:nizan_crm/features/accounts/services/salary_service.dart';
+import 'package:nizan_crm/features/reviews/services/review_service.dart';
 
 import 'common_fakes.dart';
 
@@ -45,9 +49,27 @@ import 'common_fakes.dart';
 List<Override> hrHomeOverrides() => [
   myBalancesProvider.overrideWith(
     (ref) async => [
-      LeaveBalance.fromJson({'leaveTypeId': 'l1', 'name': 'Casual leave', 'paid': true, 'allocated': 12, 'used': 3, 'available': 9}),
-      LeaveBalance.fromJson({'leaveTypeId': 'l2', 'name': 'Sick leave', 'paid': true, 'allocated': 6, 'used': 0.5, 'available': 5.5}),
-      LeaveBalance.fromJson({'leaveTypeId': 'l3', 'name': 'Unpaid', 'paid': false}),
+      LeaveBalance.fromJson({
+        'leaveTypeId': 'l1',
+        'name': 'Casual leave',
+        'paid': true,
+        'allocated': 12,
+        'used': 3,
+        'available': 9,
+      }),
+      LeaveBalance.fromJson({
+        'leaveTypeId': 'l2',
+        'name': 'Sick leave',
+        'paid': true,
+        'allocated': 6,
+        'used': 0.5,
+        'available': 5.5,
+      }),
+      LeaveBalance.fromJson({
+        'leaveTypeId': 'l3',
+        'name': 'Unpaid',
+        'paid': false,
+      }),
     ],
   ),
 ];
@@ -94,21 +116,90 @@ InventoryProduct _product(
   'price': price,
   'category': category,
   'productType': 'studio',
-  'expiry': expiry, // expiries are long past (they always read "Expired") or absent
+  'expiry':
+      expiry, // expiries are long past (they always read "Expired") or absent
   'lowStockThreshold': low,
   'createdAt': added,
   'updatedAt': added,
 });
 
 final _products = [
-  _product('1', 'Pro Filt\'r Foundation', 'Fenty Beauty', 'Foundation', 14, 3200, shade: '240', added: '2025-11-02T10:00:00'),
-  _product('2', 'Studio Fix Fluid', 'MAC', 'Foundation', 2, 2900, shade: 'NC42', added: '2025-10-28T10:00:00'),
-  _product('3', 'Ultra HD Setting Powder', 'Make Up For Ever', 'Powder', 0, 3500, added: '2025-10-20T10:00:00'),
-  _product('4', 'Velvet Matte Lipstick', 'Huda Beauty', 'Lips', 22, 1800, shade: 'Bombshell', added: '2025-10-11T10:00:00'),
-  _product('5', 'Lash Glue', 'DUO', 'Lashes', 6, 650, expiry: '2025-06-30', added: '2025-09-30T10:00:00'),
-  _product('6', 'Airbrush Foundation', 'Temptu', 'Airbrush', 4, 5400, added: '2025-09-15T10:00:00'),
-  _product('7', 'Setting Spray', 'Urban Decay', 'Fixers', 9, 2600, added: '2025-09-01T10:00:00'),
-  _product('8', 'Contour Palette', 'Anastasia Beverly Hills', 'Contour', 3, 4200, added: '2025-08-20T10:00:00'),
+  _product(
+    '1',
+    'Pro Filt\'r Foundation',
+    'Fenty Beauty',
+    'Foundation',
+    14,
+    3200,
+    shade: '240',
+    added: '2025-11-02T10:00:00',
+  ),
+  _product(
+    '2',
+    'Studio Fix Fluid',
+    'MAC',
+    'Foundation',
+    2,
+    2900,
+    shade: 'NC42',
+    added: '2025-10-28T10:00:00',
+  ),
+  _product(
+    '3',
+    'Ultra HD Setting Powder',
+    'Make Up For Ever',
+    'Powder',
+    0,
+    3500,
+    added: '2025-10-20T10:00:00',
+  ),
+  _product(
+    '4',
+    'Velvet Matte Lipstick',
+    'Huda Beauty',
+    'Lips',
+    22,
+    1800,
+    shade: 'Bombshell',
+    added: '2025-10-11T10:00:00',
+  ),
+  _product(
+    '5',
+    'Lash Glue',
+    'DUO',
+    'Lashes',
+    6,
+    650,
+    expiry: '2025-06-30',
+    added: '2025-09-30T10:00:00',
+  ),
+  _product(
+    '6',
+    'Airbrush Foundation',
+    'Temptu',
+    'Airbrush',
+    4,
+    5400,
+    added: '2025-09-15T10:00:00',
+  ),
+  _product(
+    '7',
+    'Setting Spray',
+    'Urban Decay',
+    'Fixers',
+    9,
+    2600,
+    added: '2025-09-01T10:00:00',
+  ),
+  _product(
+    '8',
+    'Contour Palette',
+    'Anastasia Beverly Hills',
+    'Contour',
+    3,
+    4200,
+    added: '2025-08-20T10:00:00',
+  ),
 ];
 
 List<Override> inventoryOverrides() => [
@@ -126,7 +217,13 @@ List<Override> inventoryOverrides() => [
 
 // ── Accounts: Combined Dashboard (November 2025, as in accounts_dashboard_test) ─────────────────────────────
 
-Map<String, dynamic> _line(String key, String label, num amount, [int count = 0, bool estimated = false]) => {
+Map<String, dynamic> _line(
+  String key,
+  String label,
+  num amount, [
+  int count = 0,
+  bool estimated = false,
+]) => {
   'key': key,
   'label': label,
   'amount': amount,
@@ -184,7 +281,12 @@ final _accountsSummary = AccountsDashboardSummary.fromJson({
     'totalOutstanding': 23634500,
     'totalOverdue': 9575500,
     'totalNotYetDue': 14059000,
-    'buckets': {'current': 896000, 'days30': 359000, 'days60': 1285500, 'days90': 7035000},
+    'buckets': {
+      'current': 896000,
+      'days30': 359000,
+      'days60': 1285500,
+      'days90': 7035000,
+    },
     'partyCount': 40,
     'top': [
       _party('Ashna', 129000, 208),
@@ -228,16 +330,22 @@ final _accountsSummary = AccountsDashboardSummary.fromJson({
 
 List<Override> accountsDashboardOverrides() => [
   // whatever period is asked for, the same November
-  accountsDashboardSummaryProvider.overrideWith((ref, key) async => _accountsSummary),
+  accountsDashboardSummaryProvider.overrideWith(
+    (ref, key) async => _accountsSummary,
+  ),
 ];
 
 // ── Fleet Assignments (the screen opens on this month; the test steps it back to November 2025) ────────────────
 
 List<Override> fleetOverrides() => [
   bookingProvider.overrideWith(() => GoldenBookings()),
-  employeesProvider.overrideWith((ref) async => [...goldenDrivers, ...goldenArtists]),
+  employeesProvider.overrideWith(
+    (ref) async => [...goldenDrivers, ...goldenArtists],
+  ),
   vehiclesProvider.overrideWith((ref) async => goldenVehicles),
-  bookingAvailabilityProvider.overrideWith((ref, id) async => BookingAvailability(bookingId: id)),
+  bookingAvailabilityProvider.overrideWith(
+    (ref, id) async => BookingAvailability(bookingId: id),
+  ),
   fleetBoardProvider.overrideWith((ref, day) async => FleetBoard(day: day)),
 ];
 
@@ -276,12 +384,40 @@ RankingBoard _board() => RankingBoard(
       score: 22,
       previousScore: 15,
       movement: 7,
-      signals: [ScoreSignal(key: 'viralContent', label: 'Viral Content', points: 5, evidence: 'x', link: '')],
+      signals: [
+        ScoreSignal(
+          key: 'viralContent',
+          label: 'Viral Content',
+          points: 5,
+          evidence: 'x',
+          link: '',
+        ),
+      ],
     ),
-    CompetitorRanking(rank: 2, competitorId: 'c2', name: 'Glow Studio', score: 3, movement: -2),
-    CompetitorRanking(rank: 3, competitorId: 'c3', name: 'New Entrant', score: 12),
+    CompetitorRanking(
+      rank: 2,
+      competitorId: 'c2',
+      name: 'Glow Studio',
+      score: 3,
+      movement: -2,
+    ),
+    CompetitorRanking(
+      rank: 3,
+      competitorId: 'c3',
+      name: 'New Entrant',
+      score: 12,
+    ),
   ],
-  reels: const [LeaderboardEntry(rank: 1, competitorId: 'c1', name: 'Glamour Studio Kochi', city: 'Kochi', metric: 12.5, score: 22)],
+  reels: const [
+    LeaderboardEntry(
+      rank: 1,
+      competitorId: 'c1',
+      name: 'Glamour Studio Kochi',
+      city: 'Kochi',
+      metric: 12.5,
+      score: 22,
+    ),
+  ],
 );
 
 const _insights = MarketingInsights(
@@ -336,16 +472,37 @@ const _insights = MarketingInsights(
 const _calendar = CalendarComparison(
   year: 2025,
   prevYear: 2024,
-  current: {'2025-11-05': DayStat(bookings: 18, revenue: 1234567), '2025-11-09': DayStat(bookings: 3, revenue: 50000)},
+  current: {
+    '2025-11-05': DayStat(bookings: 18, revenue: 1234567),
+    '2025-11-09': DayStat(bookings: 3, revenue: 50000),
+  },
   previous: {'2024-01-01': DayStat(bookings: 7, revenue: 400000)},
   curTotalBookings: 1234,
   prevTotalBookings: 900,
   curTotalRevenue: 12345678,
   prevTotalRevenue: 9000000,
   byMonth: [
-    MonthYoY(month: 1, curBookings: 10, prevBookings: 8, curRevenue: 100000, prevRevenue: 80000),
-    MonthYoY(month: 6, curBookings: 60, prevBookings: 48, curRevenue: 600000, prevRevenue: 480000),
-    MonthYoY(month: 11, curBookings: 110, prevBookings: 88, curRevenue: 1100000, prevRevenue: 880000),
+    MonthYoY(
+      month: 1,
+      curBookings: 10,
+      prevBookings: 8,
+      curRevenue: 100000,
+      prevRevenue: 80000,
+    ),
+    MonthYoY(
+      month: 6,
+      curBookings: 60,
+      prevBookings: 48,
+      curRevenue: 600000,
+      prevRevenue: 480000,
+    ),
+    MonthYoY(
+      month: 11,
+      curBookings: 110,
+      prevBookings: 88,
+      curRevenue: 1100000,
+      prevRevenue: 880000,
+    ),
   ],
 );
 
@@ -353,10 +510,17 @@ List<Override> marketingDashboardOverrides() => [
   // leads are all from 2025: "Leads this month" (counted against the real month) is always 0
   leadsProvider.overrideWith((ref) async => <Lead>[]),
   bookingCalendarProvider.overrideWith((ref) async => _calendar),
-  campaignsProvider.overrideWith((ref) async => const CampaignBoard(blendedRoiPct: 240, totalAdSpend: 1234567)),
+  campaignsProvider.overrideWith(
+    (ref) async =>
+        const CampaignBoard(blendedRoiPct: 240, totalAdSpend: 1234567),
+  ),
   marketingInsightsProvider.overrideWith((ref) async => _insights),
-  contentStatsProvider.overrideWith((ref) async => const ContentStats(total: 9, dueThisWeek: 4, overdue: 3)),
-  reEngagementProvider.overrideWith((ref) async => const ReEngagementResult(count: 42)),
+  contentStatsProvider.overrideWith(
+    (ref) async => const ContentStats(total: 9, dueThisWeek: 4, overdue: 3),
+  ),
+  reEngagementProvider.overrideWith(
+    (ref) async => const ReEngagementResult(count: 42),
+  ),
   competitorsProvider.overrideWith((ref) async => _competitors()),
   rankingsProvider(null).overrideWith((ref) async => _board()),
 ];
@@ -365,20 +529,28 @@ List<Override> marketingDashboardOverrides() => [
 
 List<Override> calendarOverrides() => [
   bookingProvider.overrideWith(() => GoldenBookings()),
-  employeesProvider.overrideWith((ref) async => [...goldenArtists, ...goldenDrivers]),
+  employeesProvider.overrideWith(
+    (ref) async => [...goldenArtists, ...goldenDrivers],
+  ),
   zonesProvider.overrideWith((ref) async => const []),
   statesProvider.overrideWith((ref) async => const []),
   regionsProvider.overrideWith((ref) async => const []),
   districtsProvider.overrideWith((ref) async => const []),
   allTrialsProvider.overrideWith((ref) async => const <Trial>[]),
   artistTrialsProvider.overrideWith((ref) async => const <Trial>[]),
-  calendarMarksProvider.overrideWith((ref, range) async => CalendarMarks.fromJson(const <String, dynamic>{})),
+  calendarMarksProvider.overrideWith(
+    (ref, range) async => CalendarMarks.fromJson(const <String, dynamic>{}),
+  ),
 ];
 
 List<Override> manageBookingOverrides() => [
   bookingProvider.overrideWith(() => GoldenBookings()),
-  singleBookingProvider.overrideWith((ref, id) async => goldenBookings.firstWhere((b) => b.id == id)),
-  employeesProvider.overrideWith((ref) async => [...goldenArtists, ...goldenDrivers]),
+  singleBookingProvider.overrideWith(
+    (ref, id) async => goldenBookings.firstWhere((b) => b.id == id),
+  ),
+  employeesProvider.overrideWith(
+    (ref) async => [...goldenArtists, ...goldenDrivers],
+  ),
   packagesProvider.overrideWith((ref) async => const []),
   districtsProvider.overrideWith((ref) async => const []),
   vehiclesProvider.overrideWith((ref) async => goldenVehicles),
@@ -429,6 +601,26 @@ List<Override> bookingRequestsOverrides() => [
       ),
     ]),
   ),
-  crmBookingOwnersProvider.overrideWith((ref) async => <String, CrmQueueItem>{}),
-  employeesProvider.overrideWith((ref) async => [...goldenArtists, ...goldenDrivers]),
+  crmBookingOwnersProvider.overrideWith(
+    (ref) async => <String, CrmQueueItem>{},
+  ),
+  employeesProvider.overrideWith(
+    (ref) async => [...goldenArtists, ...goldenDrivers],
+  ),
+];
+
+// ── Artist Head dashboard (Phase 2, row 1): the month's works and artists; no leads, salaries or reviews ───────────
+
+List<Override> artistHeadOverrides() => [
+  bookingProvider.overrideWith(() => GoldenBookings()),
+  leadsProvider.overrideWith((ref) async => <Lead>[]),
+  employeesProvider.overrideWith(
+    (ref) async => [...goldenArtists, ...goldenDrivers],
+  ),
+  salariesProvider.overrideWith(
+    (ref) async => const SalaryQueryResult(salaries: [], stats: SalaryStats()),
+  ),
+  reviewAnalyticsProvider.overrideWith(
+    (ref) async => ReviewAnalytics.fromJson(const <String, dynamic>{}),
+  ),
 ];

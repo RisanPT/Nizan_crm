@@ -23,6 +23,7 @@ import 'package:nizan_crm/features/inventory/presentation/screens/inventory_stoc
 import 'package:nizan_crm/features/marketing/presentation/screens/marketing_dashboard_screen.dart';
 import 'package:nizan_crm/features/portfolio/presentation/portfolio_screen.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/sales_workspace_screen.dart';
+import 'package:nizan_crm/presentation/screens/artist_head_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/artist_works_screen.dart';
 
 import 'fakes/common_fakes.dart';
@@ -36,7 +37,9 @@ import 'golden_harness.dart';
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
 
 void main() {
-  testWidgets('artist portfolio', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets('artist portfolio', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/portfolio',
@@ -47,7 +50,9 @@ void main() {
     await expectDesktopGolden(tester, 'artist_portfolio');
   });
 
-  testWidgets('HR home', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets('HR home', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/hr/home',
@@ -59,7 +64,9 @@ void main() {
     await expectDesktopGolden(tester, 'hr_home');
   });
 
-  testWidgets('inventory stock', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets('inventory stock', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/inventory/stock',
@@ -70,50 +77,67 @@ void main() {
     await expectDesktopGolden(tester, 'inventory_stock');
   });
 
-  testWidgets('accounts dashboard (November 2025, picked as a custom range)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/accounts/dashboard',
-      screen: (_) => const CombinedAccountsDashboardScreen(),
-      session: adminSession,
-      overrides: accountsDashboardOverrides(),
-    );
-    // The screen opens on the real month; pick November 2025 in its range calendar so the page never shows the real month.
-    await tester.tap(find.byKey(const Key('period_custom')));
-    await settle(tester);
-    for (var i = 0; i < 240 && find.byKey(const Key('rangeCalDay_2025-11-01')).evaluate().isEmpty; i++) {
-      await tester.tap(find.byKey(const Key('rangeCalPrev')));
+  testWidgets(
+    'accounts dashboard (November 2025, picked as a custom range)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/accounts/dashboard',
+        screen: (_) => const CombinedAccountsDashboardScreen(),
+        session: adminSession,
+        overrides: accountsDashboardOverrides(),
+      );
+      // The screen opens on the real month; pick November 2025 in its range calendar so the page never shows the real month.
+      await tester.tap(find.byKey(const Key('period_custom')));
+      await settle(tester);
+      for (
+        var i = 0;
+        i < 240 &&
+            find.byKey(const Key('rangeCalDay_2025-11-01')).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.tap(find.byKey(const Key('rangeCalPrev')));
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const Key('rangeCalDay_2025-11-01')));
       await tester.pump();
-    }
-    await tester.tap(find.byKey(const Key('rangeCalDay_2025-11-01')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('rangeCalDay_2025-11-30')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('rangeCalApply')));
-    await settle(tester);
-    await expectDesktopGolden(tester, 'accounts_dashboard');
-  });
-
-  testWidgets('fleet assignments (November 2025)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/fleet/assignments',
-      screen: (_) => const FleetAssignmentsScreen(),
-      session: adminSession,
-      overrides: fleetOverrides(),
-    );
-    // The screen opens on the real month; step back to the works' month.
-    final now = DateTime.now();
-    final steps = (now.year * 12 + now.month) - (2025 * 12 + 11);
-    for (var i = 0; i < steps; i++) {
-      await tester.tap(find.byTooltip('Previous Month').first);
+      await tester.tap(find.byKey(const Key('rangeCalDay_2025-11-30')));
       await tester.pump();
-    }
-    await settle(tester);
-    await expectDesktopGolden(tester, 'fleet_assignments');
-  });
+      await tester.tap(find.byKey(const Key('rangeCalApply')));
+      await settle(tester);
+      await expectDesktopGolden(tester, 'accounts_dashboard');
+    },
+  );
 
-  testWidgets('marketing dashboard', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets(
+    'fleet assignments (November 2025)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/fleet/assignments',
+        screen: (_) => const FleetAssignmentsScreen(),
+        session: adminSession,
+        overrides: fleetOverrides(),
+      );
+      // The screen opens on the real month; step back to the works' month.
+      final now = DateTime.now();
+      final steps = (now.year * 12 + now.month) - (2025 * 12 + 11);
+      for (var i = 0; i < steps; i++) {
+        await tester.tap(find.byTooltip('Previous Month').first);
+        await tester.pump();
+      }
+      await settle(tester);
+      await expectDesktopGolden(tester, 'fleet_assignments');
+    },
+  );
+
+  testWidgets('marketing dashboard', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/marketing/dashboard',
@@ -124,41 +148,61 @@ void main() {
     await expectDesktopGolden(tester, 'marketing_dashboard');
   });
 
-  testWidgets('calendar (week of 17 November 2025)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/calendar',
-      screen: (_) => CalendarScreen(initialFocusDate: DateTime(2025, 11, 17)),
-      session: adminSession,
-      overrides: calendarOverrides(),
-    );
-    await expectDesktopGolden(tester, 'calendar');
-  });
+  testWidgets(
+    'calendar (week of 17 November 2025)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/calendar',
+        screen: (_) => CalendarScreen(initialFocusDate: DateTime(2025, 11, 17)),
+        session: adminSession,
+        overrides: calendarOverrides(),
+      );
+      await expectDesktopGolden(tester, 'calendar');
+    },
+  );
 
-  testWidgets('manage booking (BK-1001)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/booking/manage/b1',
-      pattern: '/booking/manage/:id',
-      screen: (s) => ManageBookingScreen(bookingId: s.pathParameters['id']!),
-      session: adminSession,
-      overrides: manageBookingOverrides(),
-    );
-    await expectDesktopGolden(tester, 'manage_booking');
-  });
+  testWidgets(
+    'manage booking (BK-1001)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/booking/manage/b1',
+        pattern: '/booking/manage/:id',
+        screen: (s) => ManageBookingScreen(bookingId: s.pathParameters['id']!),
+        session: adminSession,
+        overrides: manageBookingOverrides(),
+      );
+      await expectDesktopGolden(tester, 'manage_booking');
+    },
+  );
 
-  testWidgets('sales leads', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets('sales leads', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/sales/leads',
-      screen: (s) => SalesWorkspaceScreen(initialTab: s.uri.queryParameters['tab']),
+      screen: (s) =>
+          SalesWorkspaceScreen(initialTab: s.uri.queryParameters['tab']),
       session: adminSession,
       overrides: salesLeadsOverrides(),
     );
     // The add-lead form's "Date Enquired For" starts at today: set it to a fixed day through its own date picker.
-    await typeDateInPicker(tester, find.widgetWithText(InputDecorator, 'Date Enquired For'), DateTime(2025, 11, 14));
+    await typeDateInPicker(
+      tester,
+      find.widgetWithText(InputDecorator, 'Date Enquired For'),
+      DateTime(2025, 11, 14),
+    );
     expect(
-      find.descendant(of: find.widgetWithText(InputDecorator, 'Date Enquired For'), matching: find.text('14-Nov-2025')),
+      find.descendant(
+        of: find.widgetWithText(InputDecorator, 'Date Enquired For'),
+        matching: find.text('14-Nov-2025'),
+      ),
       findsOneWidget,
     );
     await scrollPageToTop(tester, find.text('Date Enquired For'));
@@ -169,7 +213,9 @@ void main() {
     await expectDesktopGolden(tester, 'sales_leads_list');
   });
 
-  testWidgets('booking requests', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets('booking requests', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
       location: '/booking/requests',
@@ -180,53 +226,86 @@ void main() {
     await expectDesktopGolden(tester, 'booking_requests');
   });
 
-  testWidgets('add booking (booked on 12 November 2025)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+  testWidgets(
+    'add booking (booked on 12 November 2025)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/booking/add',
+        screen: (_) => const AddBookingScreen(),
+        session: adminSession,
+        overrides: addBookingOverrides(),
+      );
+      // "Booked on" starts at today: set it to a fixed day through the screen's own date picker.
+      await typeDateInPicker(
+        tester,
+        find.textContaining('Booked on'),
+        DateTime(2025, 11, 12),
+      );
+      expect(find.text('Booked on Wed, 12 Nov 2025'), findsOneWidget);
+      await scrollPageToTop(tester, find.text('Booked on Wed, 12 Nov 2025'));
+      await expectDesktopGolden(tester, 'add_booking');
+      // Further down: the programme (with the booked-on day), the price and the save bar.
+      await tester.ensureVisible(find.text('Booked on Wed, 12 Nov 2025'));
+      await settle(tester);
+      await expectDesktopGolden(tester, 'add_booking_programme');
+    },
+  );
+
+  testWidgets(
+    'accounts collections (November 2025)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/accounts/artist-collections',
+        screen: (_) => const AccountsCollectionsScreen(),
+        session: accountsSession,
+        overrides: accountsCollectionsOverrides(),
+      );
+      // The screen opens on the real month; step back to November 2025.
+      final now = DateTime.now();
+      final steps = (now.year * 12 + now.month) - (2025 * 12 + 11);
+      for (var i = 0; i < steps; i++) {
+        await tester.tap(find.byKey(const Key('periodPrev')));
+        await tester.pump();
+      }
+      await settle(tester);
+      expect(find.text('November 2025'), findsOneWidget);
+      await expectDesktopGolden(tester, 'accounts_collections');
+    },
+  );
+
+  testWidgets(
+    'artist works (server day 17 November 2025)',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/works',
+        screen: (_) => const ArtistWorksScreen(),
+        session: artistSession,
+        overrides: [...portfolioOverrides(), ...artistWorksOverrides()],
+      );
+      await expectDesktopGolden(tester, 'artist_works');
+    },
+  );
+
+  // Phase 2 (row 1): locked from the code before the phone header fix.
+  testWidgets('artist head dashboard', skip: kGoldensSkipped, variant: _macOS, (
+    tester,
+  ) async {
     await pumpInShell(
       tester,
-      location: '/booking/add',
-      screen: (_) => const AddBookingScreen(),
+      location: '/artist-head',
+      screen: (_) => const ArtistHeadDashboardScreen(),
       session: adminSession,
-      overrides: addBookingOverrides(),
+      overrides: artistHeadOverrides(),
     );
-    // "Booked on" starts at today: set it to a fixed day through the screen's own date picker.
-    await typeDateInPicker(tester, find.textContaining('Booked on'), DateTime(2025, 11, 12));
-    expect(find.text('Booked on Wed, 12 Nov 2025'), findsOneWidget);
-    await scrollPageToTop(tester, find.text('Booked on Wed, 12 Nov 2025'));
-    await expectDesktopGolden(tester, 'add_booking');
-    // Further down: the programme (with the booked-on day), the price and the save bar.
-    await tester.ensureVisible(find.text('Booked on Wed, 12 Nov 2025'));
-    await settle(tester);
-    await expectDesktopGolden(tester, 'add_booking_programme');
-  });
-
-  testWidgets('accounts collections (November 2025)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/accounts/artist-collections',
-      screen: (_) => const AccountsCollectionsScreen(),
-      session: accountsSession,
-      overrides: accountsCollectionsOverrides(),
-    );
-    // The screen opens on the real month; step back to November 2025.
-    final now = DateTime.now();
-    final steps = (now.year * 12 + now.month) - (2025 * 12 + 11);
-    for (var i = 0; i < steps; i++) {
-      await tester.tap(find.byKey(const Key('periodPrev')));
-      await tester.pump();
-    }
-    await settle(tester);
-    expect(find.text('November 2025'), findsOneWidget);
-    await expectDesktopGolden(tester, 'accounts_collections');
-  });
-
-  testWidgets('artist works (server day 17 November 2025)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
-    await pumpInShell(
-      tester,
-      location: '/works',
-      screen: (_) => const ArtistWorksScreen(),
-      session: artistSession,
-      overrides: [...portfolioOverrides(), ...artistWorksOverrides()],
-    );
-    await expectDesktopGolden(tester, 'artist_works');
+    await expectDesktopGolden(tester, 'artist_head');
   });
 }
