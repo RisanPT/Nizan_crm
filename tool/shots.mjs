@@ -179,6 +179,12 @@ async function shootSet(browser, { label, routes, outDir, authFile }) {
       serviceWorkers: 'block',
       storageState: authFile && fs.existsSync(authFile) ? authFile : undefined,
     });
+    // On a Mac host Chrome keeps navigator.platform = "MacIntel" whatever the user agent says, and Flutter web picks its
+    // platform from it: phone shots would draw the macOS look (scrollbars, small tap areas). Report Android, as a phone does.
+    if (phone) {
+      await context.addInitScript(() =>
+        Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Linux armv8l' }));
+    }
     const page = await context.newPage();
     trackRequests(page);
     const errors = [];
