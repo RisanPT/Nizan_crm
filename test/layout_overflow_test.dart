@@ -1,6 +1,10 @@
 // Layout checks at phone (390px) and desktop (1440px) widths with long,
 // realistic text. A RenderFlex overflow shows up as an exception, so each
 // test asserts `tester.takeException()` is null.
+//
+// "main phone screens" (at the end): every main phone screen at 360x800, and
+// again with the system text at 1.3x, must lay out without an overflow or
+// layout exception. Screens that overflow today are in _knownPhoneOverflows.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +25,9 @@ import 'package:nizan_crm/services/state_service.dart';
 import 'package:nizan_crm/services/user_service.dart';
 import 'package:nizan_crm/services/zone_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'layout_overflow/phone_harness.dart';
+import 'layout_overflow/phone_screens.dart';
 
 const _desktop = Size(1440, 1400);
 const _phone = Size(390, 1400);
@@ -200,6 +207,118 @@ Future<void> _openEditUser(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+// ── Main phone screens at 360x800 (mobile fix-up, Phase 0) ──────────────────
+//
+// Each screen in layout_overflow/phone_screens.dart is pumped in the phone shell
+// with long fake data (no network), scrolled to its end, and every Flutter error
+// is collected. Screens that overflow TODAY are listed here and skipped, so any
+// NEW overflow on the others fails. When one is fixed, delete its entry. To run
+// the listed ones anyway (to see which are fixed):
+//   flutter test test/layout_overflow_test.dart --dart-define=LAYOUT_RUN_KNOWN=true
+
+/// 'screen @ size' → what overflows today (first line — the widget's file:line).
+const _knownPhoneOverflows = <String, List<String>>{
+  'sales home @ 360x800': [
+    'A RenderFlex overflowed by 62 pixels on the right. — lib/features/sales/presentation/screens/sales_person_dashboard_screen.dart:827',
+  ],
+  'bookings list @ 360x800': [
+    'A RenderFlex overflowed by 106 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
+    'A RenderFlex overflowed by 17 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
+    'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
+  ],
+  'manage booking @ 360x800': [
+    'A RenderFlex overflowed by 14 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
+  ],
+  'calendar @ 360x800': [
+    'A RenderFlex overflowed by 60 pixels on the right. — lib/features/bookings/presentation/screens/calendar_screen.dart:1564',
+  ],
+  'admin dashboard @ 360x800': [
+    'A RenderFlex overflowed by 22 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
+  ],
+  'driver works @ 360x800': [
+    'A RenderFlex overflowed by 18 pixels on the right. — lib/features/fleet/presentation/screens/driver/driver_works_screen.dart:427 (x2)',
+  ],
+  'profile @ 360x800': [
+    'A RenderFlex overflowed by 33 pixels on the right. — lib/presentation/screens/profile_screen.dart:255',
+  ],
+  'sales home @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 130 pixels on the right. — lib/features/sales/presentation/screens/sales_person_dashboard_screen.dart:827',
+  ],
+  'bookings list @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 195 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
+    'A RenderFlex overflowed by 90 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
+    'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
+  ],
+  'manage booking @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 12 pixels on the bottom. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:4631',
+    'A RenderFlex overflowed by 12 pixels on the bottom. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:4052 (x7)',
+    'A RenderFlex overflowed by 71 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
+    'A RenderFlex overflowed by 92 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
+  ],
+  'calendar @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 115 pixels on the right. — lib/features/bookings/presentation/screens/calendar_screen.dart:1564',
+    'A RenderFlex overflowed by 29 pixels on the right. — lib/features/bookings/presentation/screens/calendar_screen.dart:2673',
+    'A RenderFlex overflowed by 28 pixels on the right. — lib/features/bookings/presentation/widgets/calendar_extras.dart:506',
+    'A RenderFlex overflowed by 33 pixels on the right. — lib/features/bookings/presentation/widgets/calendar_extras.dart:506',
+    'A RenderFlex overflowed by 25 pixels on the right. — lib/features/bookings/presentation/widgets/calendar_extras.dart:506',
+  ],
+  'admin dashboard @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 81 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
+  ],
+  'clients list @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 8.0 pixels on the bottom. — lib/presentation/screens/clients_directory_screen.dart:908',
+    'A RenderFlex overflowed by 7.0 pixels on the bottom. — lib/presentation/screens/clients_directory_screen.dart:908 (x5)',
+  ],
+  'accounts dashboard @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart:677 (x3)',
+  ],
+  'driver works @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 84 pixels on the right. — lib/features/fleet/presentation/screens/driver/driver_works_screen.dart:427 (x2)',
+  ],
+  'HR home @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 16 pixels on the bottom. — lib/features/hr/home/presentation/screens/hr_home_screen.dart:149',
+  ],
+  'inventory stock @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 18 pixels on the bottom. — lib/features/inventory/presentation/screens/inventory_stock_screen.dart:1339 (x6)',
+  ],
+  'marketing dashboard @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/marketing/presentation/screens/marketing_dashboard_screen.dart:297 (x16)',
+  ],
+  'profile @ 360x800 @1.3x': [
+    'A RenderFlex overflowed by 118 pixels on the right. — lib/presentation/screens/profile_screen.dart:255',
+  ],
+};
+
+const _runKnown = bool.fromEnvironment('LAYOUT_RUN_KNOWN');
+
+void _phoneScreens() {
+  // Real glyph widths for these tests only: declared last, so the tests above
+  // keep the default test font.
+  setUpAll(() async => expect(await loadRealFonts(), isTrue, reason: 'Roboto from the Flutter SDK'));
+
+  test('every known-overflow entry names a screen and size', () {
+    final keys = {for (final c in [phone360, phone360Large]) for (final s in phoneScreens()) '${s.name} @ ${c.label}'};
+    expect(_knownPhoneOverflows.keys.where((k) => !keys.contains(k)), isEmpty);
+  });
+
+  for (final config in [phone360, phone360Large]) {
+    for (final screen in phoneScreens()) {
+      final key = '${screen.name} @ ${config.label}';
+      final known = _knownPhoneOverflows.containsKey(key) && !_runKnown;
+      group(key, skip: known ? 'known overflow at 360 — see docs/MOBILE_BROKEN_UI_AUDIT.md' : null, () {
+        testWidgets('lays out without overflow (${screen.file})', (tester) async {
+          final run = await pumpPhoneScreen(tester, screen, config);
+          final seen = <String, int>{};
+          for (final s in run.summaries) {
+            seen[s] = (seen[s] ?? 0) + 1;
+          }
+          expect(seen.keys, isEmpty, reason: [for (final e in seen.entries) '${e.key}${e.value > 1 ? ' (x${e.value})' : ''}'].join('\n'));
+        });
+      });
+    }
+  }
+}
+
 void main() {
   for (final (label, size) in [('desktop 1440', _desktop), ('phone 390', _phone)]) {
     group(label, () {
@@ -256,4 +375,6 @@ void main() {
       expect(r.right, lessThanOrEqualTo(1280), reason: stage);
     }
   });
+
+  group('main phone screens', _phoneScreens);
 }
