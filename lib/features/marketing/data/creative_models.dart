@@ -181,9 +181,13 @@ class CreativeTask {
     required this.priority,
     required this.dueDate,
     required this.overdue,
+    this.isJob = false,
   });
   final String id, title, assignee, assigneeId, status, priority, dueDate;
   final bool overdue;
+
+  /// Made for an edit job or a work's footage (backend services/taskJobs.js): it moves with that work, so no status menu here.
+  final bool isJob;
   factory CreativeTask.fromJson(Map<String, dynamic> j) => CreativeTask(
     id: _s(j['id']),
     title: _s(j['title']),
@@ -193,6 +197,7 @@ class CreativeTask {
     priority: _s(j['priority']),
     dueDate: _s(j['dueDate']),
     overdue: _b(j['overdue']),
+    isJob: j['job'] is Map,
   );
 }
 

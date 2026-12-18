@@ -396,6 +396,7 @@ class _TaskCalendar extends ConsumerWidget {
 /// request is not changed here: it says so and opens Coordinations, where it lives.
 Future<void> showTaskEditor(BuildContext context, WidgetRef ref, {TeamTask? task}) {
   if (task != null && task.isRequest) return showRequestTask(context, task);
+  if (task != null && task.isJob) return showJobTask(context, task);
   final form = _TaskForm(task: task);
   if (MediaQuery.sizeOf(context).width >= 700) {
     return showDialog<void>(context: context, builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: form)));
@@ -426,6 +427,37 @@ Future<void> showRequestTask(BuildContext context, TeamTask t) => showDialog<voi
             },
             child: const Text('Open in Coordinations'),
           ),
+        ],
+      ),
+    );
+
+/// A task made for an edit job or a work's footage: what it is, and the way to Portfolio Management, where it moves (backend
+/// services/taskJobs.js). It is not changed or deleted from the task list — that left the edit open while its task said done.
+Future<void> showJobTask(BuildContext context, TeamTask t) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('team_job_dialog'),
+        title: Text(t.title),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('This task belongs to ${t.job!.label.isEmpty ? 'a piece of work' : t.job!.label}${t.assignee.isEmpty ? '' : ', given to ${t.assignee}'}.', style: mktText(13)),
+          const SizedBox(height: 6),
+          Text([t.status.label, if (t.dueDate != null) 'due ${shortDay(t.dueDate!)}', '${t.progress}%'].join(' · '), style: mktText(12, color: Mkt.inkSoft)),
+          if (t.job!.how.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(t.job!.how, style: mktText(12, color: Mkt.inkSoft)),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
+          if (t.job!.link.isNotEmpty)
+            FilledButton(
+              key: const Key('team_job_open'),
+              onPressed: () {
+                Navigator.pop(c);
+                GoRouter.maybeOf(context)?.go(t.job!.link);
+              },
+              child: const Text('Open in Portfolio'),
+            ),
         ],
       ),
     );
@@ -492,6 +524,9 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
   String? _group;
   bool _saving = false;
   String? _error;
+
+  /// May change what the giver planned — title, brief, due date, priority (backend utils/marketingTaskRules.js mayPlanTask).
+  bool get _plan => widget.task == null || widget.task!.canPlan;
 
   @override
   void initState() {
@@ -588,11 +623,17 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(widget.task == null ? 'New task' : 'Task', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: crm.textPrimary)),
         const SizedBox(height: 12),
-        TextField(key: const Key('team_task_title'), controller: _title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder(), isDense: true)),
+        if (!_plan)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text('Given to you — its title, details, due date and priority are set by whoever gave it. Move its status and progress, and add a comment to ask for a change.',
+                key: const Key('team_task_plan_note'), style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+          ),
+        TextField(key: const Key('team_task_title'), controller: _title, enabled: _plan, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder(), isDense: true)),
         const SizedBox(height: 10),
-        TextField(key: const Key('team_task_desc'), controller: _desc, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Details', border: OutlineInputBorder(), isDense: true)),
+        TextField(key: const Key('team_task_desc'), controller: _desc, enabled: _plan, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Details', border: OutlineInputBorder(), isDense: true)),
         const SizedBox(height: 10),
-        TextField(key: const Key('team_task_project'), controller: _project, decoration: const InputDecoration(labelText: 'Project or client', border: OutlineInputBorder(), isDense: true)),
+        TextField(key: const Key('team_task_project'), controller: _project, enabled: _plan, decoration: const InputDecoration(labelText: 'Project or client', border: OutlineInputBorder(), isDense: true)),
         if (setup.maybeWhen(data: (s) => s.categories.isNotEmpty, orElse: () => false)) ...[
           const SizedBox(height: 10),
           DropdownButtonFormField<String?>(
@@ -622,7 +663,7 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Strategic initiative (its progress counts this task)', border: OutlineInputBorder(), isDense: true),
             items: [const DropdownMenuItem<String?>(value: null, child: Text('None')), for (final x in setup.maybeWhen(data: (s) => s.initiatives, orElse: () => const <({String id, String title})>[])) DropdownMenuItem<String?>(value: x.id, child: Text(x.title, overflow: TextOverflow.ellipsis))],
-            onChanged: (v) => setState(() => _initiative = v),
+            onChanged: _plan ? (v) => setState(() => _initiative = v) : null,
           ),
         ],
         if (setup.maybeWhen(data: (s) => s.devProjects.isNotEmpty || _devProject != null, orElse: () => false)) ...[
@@ -633,28 +674,37 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Development project (its progress counts this task)', border: OutlineInputBorder(), isDense: true),
             items: [const DropdownMenuItem<String?>(value: null, child: Text('None')), for (final x in setup.maybeWhen(data: (s) => s.devProjects, orElse: () => const <({String id, String title})>[])) DropdownMenuItem<String?>(value: x.id, child: Text(x.title, overflow: TextOverflow.ellipsis))],
-            onChanged: (v) => setState(() => _devProject = v),
+            onChanged: _plan ? (v) => setState(() => _devProject = v) : null,
           ),
         ],
         const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          DashSegmented<TeamBrand>(keyPrefix: 'team_task_brand', dense: true, options: const [(TeamBrand.main, 'Main'), (TeamBrand.kerala, 'Kerala')], value: _brand, onChanged: (b) => setState(() => _brand = b)),
-          DashSegmented<String>(keyPrefix: 'team_task_prio', dense: true, options: const [('high', 'High'), ('medium', 'Medium'), ('low', 'Low')], value: _priority, onChanged: (p) => setState(() => _priority = p)),
-          OutlinedButton.icon(key: const Key('team_task_due'), onPressed: _pickDue, icon: const Icon(Icons.event_outlined, size: 16), label: Text(_due == null ? 'Due date' : 'Due ${shortDay(_due!)}')),
-          if (_due != null) TextButton(onPressed: () => setState(() => _due = null), child: const Text('Clear')),
-        ]),
+        IgnorePointer(
+          ignoring: !_plan,
+          child: Opacity(
+            opacity: _plan ? 1 : 0.55,
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              DashSegmented<TeamBrand>(keyPrefix: 'team_task_brand', dense: true, options: const [(TeamBrand.main, 'Main'), (TeamBrand.kerala, 'Kerala')], value: _brand, onChanged: (b) => setState(() => _brand = b)),
+              DashSegmented<String>(keyPrefix: 'team_task_prio', dense: true, options: const [('high', 'High'), ('medium', 'Medium'), ('low', 'Low')], value: _priority, onChanged: (p) => setState(() => _priority = p)),
+              OutlinedButton.icon(key: const Key('team_task_due'), onPressed: _pickDue, icon: const Icon(Icons.event_outlined, size: 16), label: Text(_due == null ? 'Due date' : 'Due ${shortDay(_due!)}')),
+              if (_due != null) TextButton(onPressed: () => setState(() => _due = null), child: const Text('Clear')),
+            ]),
+          ),
+        ),
         const SizedBox(height: 10),
         Wrap(spacing: 6, children: [
           for (final s in WorkStatus.values) ChoiceChip(key: Key('team_task_set_${s.wire}'), label: Text(s.label), selected: _status == s, onSelected: (_) => setState(() {
                 _status = s;
                 if (s == WorkStatus.completed) _progress = 100;
+                // reopening a done task: it is no longer 100% (the server reads 100% as done); not started is 0%
+                if (s != WorkStatus.completed && _progress >= 100) _progress = 90;
+                if (s == WorkStatus.notStarted) _progress = 0;
               })),
         ]),
         Row(children: [Text('Progress ${_progress.round()}%', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)), Expanded(child: Slider(key: const Key('team_task_progress'), value: _progress, min: 0, max: 100, divisions: 20, onChanged: (v) => setState(() {
                   _progress = v;
                   if (v >= 100) _status = WorkStatus.completed;
                 })))]),
-        SwitchListTile(key: const Key('team_task_deliverable'), contentPadding: EdgeInsets.zero, title: const Text('This is a deliverable'), value: _deliverable, onChanged: (v) => setState(() => _deliverable = v)),
+        SwitchListTile(key: const Key('team_task_deliverable'), contentPadding: EdgeInsets.zero, title: const Text('This is a deliverable'), value: _deliverable, onChanged: _plan ? (v) => setState(() => _deliverable = v) : null),
         if (widget.task != null) ...[
           for (final c in widget.task!.comments) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${c.by}: ${c.text}', style: TextStyle(fontSize: 12, color: crm.textSecondary))),
           Row(children: [
@@ -685,7 +735,7 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, key: const Key('team_task_error'), style: const TextStyle(color: kTeamBad, fontWeight: FontWeight.w600))),
         Row(children: [
-          if (widget.task != null) TextButton(key: const Key('team_task_delete'), onPressed: _saving ? null : _delete, child: const Text('Delete', style: TextStyle(color: kTeamBad))),
+          if (widget.task != null && widget.task!.canDelete) TextButton(key: const Key('team_task_delete'), onPressed: _saving ? null : _delete, child: const Text('Delete', style: TextStyle(color: kTeamBad))),
           const Spacer(),
           OutlinedButton(key: const Key('team_task_cancel'), onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
           const SizedBox(width: 10),

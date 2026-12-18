@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
+import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/auth/app_role.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
 import 'package:nizan_crm/core/theme/app_theme.dart';
@@ -224,12 +225,29 @@ class _FakeLms extends LmsService {
   String status;
   final List<String> photos;
   final calls = <String>[];
+  final froms = <String>[];
   Object? failWith;
 
   @override
-  Future<void> advanceTraining(String id) async {
+  Future<void> advanceTraining(String id, {String from = ''}) async {
     calls.add('advance $id');
+    froms.add(from);
     if (failWith != null) throw failWith!;
+    // as the server (2026-12-17): the card's step is not where the training is now → 409, nothing moves
+    if (from.isNotEmpty && from != status) {
+      throw AppException(
+        DioException(
+          requestOptions: RequestOptions(path: '/lms/training/$id/advance'),
+          type: DioExceptionType.badResponse,
+          response: Response(
+            requestOptions: RequestOptions(path: '/lms/training/$id/advance'),
+            statusCode: 409,
+            data: {'message': 'This training changed — look again.'},
+          ),
+        ),
+        action: 'update the training',
+      );
+    }
     status = const {
       'assigned': 'in_training',
       'in_training': 'submitted',
@@ -610,6 +628,7 @@ void main() {
           expect(find.byKey(const Key('mt_submit_g1')), findsNothing);
           await _tap(t, find.byKey(const Key('mt_start_g1')));
           expect(lms.calls, ['advance g1']);
+          expect(lms.froms, ['assigned'], reason: 'the step the card shows (2026-12-17)');
           expect(
             find.text(
               'Training started — add the result photos when the practical is done',
@@ -636,6 +655,7 @@ void main() {
           expect(_enabled(t, 'mt_submit_g1'), isTrue);
           await _tap(t, find.byKey(const Key('mt_submit_g1')));
           expect(lms.calls.last, 'advance g1');
+          expect(lms.froms.last, 'in_training');
           expect(
             find.text('Sent for approval — HR has been told'),
             findsOneWidget,
@@ -688,6 +708,28 @@ void main() {
         expect(lms.calls, ['remove g1 $url']);
         expect(find.byKey(const Key('mt_photo_g1_0')), findsNothing);
         expect(_enabled(t, 'mt_submit_g1'), isFalse);
+      },
+    );
+
+    testWidgets(
+      'a stale card (it was submitted meanwhile): "This training changed — look again.", and it shows where it is now',
+      (t) async {
+        final lms = _FakeLms(status: 'in_training', photos: ['https://x/p.jpg']);
+        await _pumpTrainer(t, lms);
+        expect(find.byKey(const Key('mt_submit_g1')), findsOneWidget);
+        lms.status = 'submitted'; // from another screen / a double tap
+        await _tap(t, find.byKey(const Key('mt_submit_g1')));
+        expect(lms.froms, ['in_training']);
+        expect(lms.status, 'submitted', reason: 'nothing moved');
+        expect(find.text('This training changed — look again.'), findsOneWidget);
+        expect(
+          find.byKey(const Key('mt_waiting_g1')),
+          findsOneWidget,
+          reason: 'reloaded: it waits for approval',
+        );
+        expect(find.byKey(const Key('mt_submit_g1')), findsNothing);
+        expect(find.byKey(const Key('mt_photo_remove_g1_0')), findsNothing);
+        expect(t.takeException(), isNull);
       },
     );
 

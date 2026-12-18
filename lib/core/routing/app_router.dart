@@ -492,7 +492,9 @@ bool isRouteAllowed(String path, Access access,
     return access.canSeeBookings || access.canSeeCalendar || role == AppRole.fleetManager;
   }
   if (path.startsWith('/booking/add')) {
-    return access.canSeeBookings || access.canSeeSales;
+    // Marketing's shoot planners book the makeup for a shoot ("Book the work" on a shoot plan) — the form then makes only a
+    // marketing-shoot work (AddBookingScreen)
+    return access.canSeeBookings || access.canSeeSales || access.canSeeCreativeWork;
   }
   if (path.startsWith('/booking')) return access.canSeeBookings;
   if (path.startsWith('/services')) return access.canSeeServices;
@@ -669,6 +671,7 @@ bool isRouteAllowed(String path, Access access,
   // well as Marketing; everything else under /marketing keeps the Marketing rules below
   if (path.startsWith('/marketing/creative')) return access.canSeeCreativeDirector;
   if (path.startsWith('/marketing/portfolio') || path.startsWith('/marketing/socials') || path.startsWith('/marketing/content')) return access.canSeeCreativeWork;
+  if (path.startsWith('/marketing/team') || path.startsWith('/marketing/eod')) return access.canSeeMarketingTeam;
   if (path.startsWith('/marketing')) {
     final sub = subKeyForPath(path);
     return sub != null ? access.canSeeSub(sub) : access.canManageMarketing;
@@ -1538,7 +1541,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/sales/monthly',
-            builder: (context, state) => const MonthlyBookingsScreen(),
+            // ?basis=booked&from=YYYY-MM-DD&to=YYYY-MM-DD — opened from the Sales Dashboard's "Bookings made" on the same days
+            builder: (context, state) => MonthlyBookingsScreen(
+              initialBasis: state.uri.queryParameters['basis'],
+              initialFrom: DateTime.tryParse(state.uri.queryParameters['from'] ?? ''),
+              initialTo: DateTime.tryParse(state.uri.queryParameters['to'] ?? ''),
+            ),
           ),
           GoRoute(
             path: '/sales/quarterly',

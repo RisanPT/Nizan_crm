@@ -376,6 +376,14 @@ String? trainingNextAction(String s) => switch (s) {
       _ => null,
     };
 
+/// May the viewer approve [t] or send it back? HR / a head ([canManage] — the Artist Head too, 2026-12-17) — never its trainer
+/// (2026-12-08), never its trainee (2026-12-17): the server refuses both, so the buttons are not shown.
+bool trainingMayApprove(TrainingRow t, {required bool canManage, required String me}) =>
+    canManage && !(me.isNotEmpty && (t.trainerId == me || t.traineeId == me));
+
+/// Result photos change only while the training runs (2026-12-17) — not before it starts, not once it is sent for approval.
+bool trainingPhotosEditable(String status) => status == 'in_training';
+
 class TrainingPhoto {
   final String url;
   final DateTime? uploadedAt;

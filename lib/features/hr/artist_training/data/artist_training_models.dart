@@ -89,6 +89,7 @@ class AtPerson {
     this.photo = '',
     this.joined = '',
     this.active = true,
+    this.limited = false,
     this.training,
     this.trainingState = 'none',
   });
@@ -102,6 +103,10 @@ class AtPerson {
       photo,
       joined;
   final bool active;
+
+  /// Not one of the viewer's people (a department head; someone of another department on the same work): the server sends her name
+  /// and part only — no code, phone or details page, and no training to assign (2026-12-17).
+  final bool limited;
 
   /// none = no training since the rejection; open = one assigned / running; done = finished one.
   final String trainingState;
@@ -118,6 +123,7 @@ class AtPerson {
     photo: _s(j['photo']),
     joined: _s(j['joined']),
     active: j['active'] != false,
+    limited: j['limited'] == true,
     training: AtTraining.maybe(j['training']),
     trainingState: _s(j['trainingState']).isEmpty
         ? 'none'

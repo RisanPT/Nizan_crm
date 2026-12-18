@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:nizan_crm/core/models/trial.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/bookings/data/assignment_rules.dart';
+import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/trials/presentation/screens/trials_calendar_screen.dart';
 
 // ── Influencer works and studio trials on the Calendar Scheduler ────────────────────────────────────────────────────────────────────
@@ -19,6 +20,60 @@ const kTrialColor = Color(0xFF13878F);
 
 const kInfluencerIcon = Icons.star_rounded;
 const kTrialIcon = Icons.brush_outlined;
+
+// The other free works (Work type on the booking, core/config/work_type.dart) get their own colour too (2026-12-17), so they are
+// found at a glance: a marketing shoot booked as a work is orange with a camera, a complimentary work is blue with a gift. (A planned
+// Marketing shoot without a booking stays the amber "SHOOT" mark — widgets/calendar_marks.dart.)
+
+/// A marketing shoot booked as a work (Work type "Marketing shoot").
+const kMarketingShootWorkColor = Color(0xFFEA580C);
+
+/// A complimentary work (Work type "Complimentary").
+const kComplimentaryColor = Color(0xFF2563EB);
+
+const kMarketingShootWorkIcon = Icons.videocam_rounded;
+const kComplimentaryIcon = Icons.card_giftcard_rounded;
+
+/// A work with its own colour on the calendar; an ordinary work has none (its service colour).
+enum SpecialWork { influencer, marketingShoot, complimentary }
+
+extension SpecialWorkLook on SpecialWork {
+  Color get color => switch (this) {
+        SpecialWork.influencer => kInfluencerColor,
+        SpecialWork.marketingShoot => kMarketingShootWorkColor,
+        SpecialWork.complimentary => kComplimentaryColor,
+      };
+
+  IconData get icon => switch (this) {
+        SpecialWork.influencer => kInfluencerIcon,
+        SpecialWork.marketingShoot => kMarketingShootWorkIcon,
+        SpecialWork.complimentary => kComplimentaryIcon,
+      };
+
+  String get label => switch (this) {
+        SpecialWork.influencer => 'Influencer work',
+        SpecialWork.marketingShoot => 'Marketing shoot',
+        SpecialWork.complimentary => 'Complimentary',
+      };
+
+  /// Keeps such a work its own pill, apart from the same artist's ordinary works that day.
+  String get groupKey => switch (this) {
+        SpecialWork.influencer => 'inf',
+        SpecialWork.marketingShoot => 'mshoot',
+        SpecialWork.complimentary => 'comp',
+      };
+
+  /// Its mark's key (tests): cal_influencer_mark, cal_mshoot_mark, cal_comp_mark.
+  String get markKey => 'cal_${groupKey == 'inf' ? 'influencer' : groupKey}_mark';
+}
+
+/// The special kind of [b]: its work type first (a marketing shoot or complimentary work), else an influencer work (the type, the
+/// tick, or "influencer" in its text — Booking.isInfluencerWork), else null.
+SpecialWork? specialWorkOf(Booking b) => switch (b.workType) {
+      'marketing_shoot' => SpecialWork.marketingShoot,
+      'complimentary' => SpecialWork.complimentary,
+      _ => b.isInfluencerWork ? SpecialWork.influencer : null,
+    };
 
 /// What the Calendar shows. Works only is how it always was.
 enum CalendarShow { works, both, trials }
@@ -343,6 +398,24 @@ class TrialCalendarCard extends ConsumerWidget {
 
 // ── The star on an influencer work ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+/// The small icon on a special work's pill / card: ★ influencer, camera for a marketing shoot, gift for a complimentary work.
+class SpecialWorkMark extends StatelessWidget {
+  const SpecialWorkMark({super.key, required this.kind, this.color = Colors.white, this.size = 12});
+
+  final SpecialWork kind;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: kind.label,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 3),
+          child: Icon(kind.icon, key: Key(kind.markKey), size: size, color: color),
+        ),
+      );
+}
+
 class InfluencerMark extends StatelessWidget {
   const InfluencerMark({super.key, this.color = Colors.white, this.size = 12});
 
@@ -451,6 +524,8 @@ class CalendarColorKey extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         item(kInfluencerIcon, kInfluencerColor, 'Influencer work'),
+        item(kMarketingShootWorkIcon, kMarketingShootWorkColor, 'Marketing shoot'),
+        item(kComplimentaryIcon, kComplimentaryColor, 'Complimentary'),
         if (showsTrials) item(kTrialIcon, kTrialColor, trialsHidden ? 'Trial (hidden by the place filter)' : 'Trial'),
       ],
     );

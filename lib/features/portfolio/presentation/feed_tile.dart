@@ -30,12 +30,17 @@ class FeedTile extends StatefulWidget {
     this.previewId = '',
     this.showName = false,
     this.locked = false,
+    this.pending = false,
   });
   final String picture, byline, caption, previewId;
   final bool video;
 
   /// Sent back to her by the Creative Director: the picture blurred under a lock (no preview plays).
   final bool locked;
+
+  /// Hers, waiting for the Creative Director: dimmed under a ring at 90% ([WaitingOverlay]) — no preview, no play mark; it plays once
+  /// approved.
+  final bool pending;
 
   /// Write [byline] / [caption] on the tile (off in the grids, as on Instagram).
   final bool showName;
@@ -97,6 +102,7 @@ class _FeedTileState extends State<FeedTile> {
         if (w.views > 0) '${FeedTile._n.format(w.views)} views',
         if (w.badge != null) w.badge!,
         if (w.locked) 'locked',
+        if (w.pending) 'waiting for the Creative Director',
       ].join(', '),
       child: MouseRegion(
         cursor: w.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -145,6 +151,8 @@ class _FeedTileState extends State<FeedTile> {
                               child: Center(child: Icon(Icons.lock_rounded, key: Key('feed_locked'), color: Colors.white, size: 28)),
                             ),
                           )
+                        else if (w.pending)
+                          const IgnorePointer(child: WaitingOverlay())
                         else if (w.previewId.isNotEmpty)
                           Positioned.fill(
                             child: TilePreview(key: ValueKey('preview_${w.previewId}'), itemId: w.previewId),
@@ -203,7 +211,7 @@ class _FeedTileState extends State<FeedTile> {
                       bottom: 7,
                       child: Row(
                         children: [
-                          if (w.video) ...[
+                          if (w.video && !w.pending) ...[
                             const ReelPlayMark(key: Key('feed_play')),
                             const SizedBox(width: 4),
                           ],
@@ -347,4 +355,65 @@ class FeedGrid extends StatelessWidget {
       );
     },
   );
+}
+
+/// A video of hers waiting for the Creative Director, as she sees it: the picture dimmed under a ring at 90% and the words — the upload
+/// is done, the approval is the last bit; it plays once the Creative Director approves it (the user, 2026-12-16: "show the 90% like
+/// uploading … only play when the creative director approved"). The server will not play it for her meanwhile (backend
+/// utils/portfolioSubmission.js artistMayPlay).
+class WaitingOverlay extends StatelessWidget {
+  const WaitingOverlay({super.key, this.label = 'Waiting for CD'});
+  final String label;
+
+  /// Where the ring stands.
+  static const progress = 0.9;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, c) {
+          final ring = math.min(56.0, math.max(30.0, c.maxWidth * 0.38));
+          final big = ring > 40;
+          return ColoredBox(
+            key: const Key('feed_waiting'),
+            color: const Color(0x99000000),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox.square(
+                    dimension: ring,
+                    child: Stack(fit: StackFit.expand, children: [
+                      CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: big ? 4 : 3,
+                        strokeCap: StrokeCap.round,
+                        color: Colors.white,
+                        backgroundColor: Colors.white24,
+                      ),
+                      Center(
+                        child: Text(
+                          '${(progress * 100).round()}%',
+                          key: const Key('feed_waiting_percent'),
+                          style: TextStyle(color: Colors.white, fontSize: big ? 14 : 11, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  // the words where the tile has room for them
+                  if (c.maxHeight > ring + 36) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700, height: 1.2),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
+          );
+        },
+      );
 }

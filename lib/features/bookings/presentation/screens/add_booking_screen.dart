@@ -32,6 +32,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:nizan_crm/services/upload_service.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/collection_image_view.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
+import 'package:nizan_crm/features/bookings/data/shoot_link.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/shoot_plan_picker.dart';
+import 'package:nizan_crm/core/config/work_type.dart';
 
 // New Booking — redesigned (Oct 2026).
 //
@@ -77,10 +80,24 @@ class AddBookingScreen extends HookConsumerWidget {
     );
     final allowMissingEmail = useState(false);
     final influencerWork = useState(false);
+    // client = a sale; influencer / marketing shoot / complimentary are charged nothing (core/config/work_type.dart)
+    // Opened from an "Influencer collab" shoot plan ("Book the collaboration" in Marketing's Shoot Planner:
+    // ?shoot=&plan=&name=&address=&date=&start=&end=&type=): an influencer collaboration for that plan, its day and time filled in
+    // (data/shoot_link.dart). Marketing — who cannot add other bookings — books only those here. A Marketing shoot is never made here:
+    // its Makeup part in the Shoot Planner makes its booking.
+    final fromShoot = (qParams['shoot'] ?? '').isNotEmpty;
+    final formAccess = Access.of(ref.watch(authSessionProvider));
+    final marketingOnly = formAccess.canSeeCreativeWork && !(formAccess.canSeeBookings || formAccess.canSeeSales);
+    final shootTypesOnly = fromShoot || marketingOnly;
+    final workType = useState<String>(shootTypesOnly ? 'influencer' : 'client');
+    // the shoot plan of a marketing shoot / influencer collaboration: picked, 'new' (the server drafts one) or 'none' (an influencer
+    // collaboration's default)
+    final shootPlan = useState<String>(fromShoot ? qParams['shoot']! : shootPlanFor(workType.value, kNewShootPlan));
+    final influencerHandleCtrl = useTextEditingController();
     final isSubmitting = useState(false);
     // When the booking was MADE (defaults to today; past-date a late entry).
     final bookedDate = useState<DateTime>(DateTime.now());
-    final days = useState<List<_Day>>([]);
+    final days = useState<List<_Day>>(_daysFromShoot(qParams));
     final discountType = useState<String>('inr');
     final discountCtrl = useTextEditingController();
     final discountNoteCtrl = useTextEditingController();
@@ -142,16 +159,19 @@ class AddBookingScreen extends HookConsumerWidget {
       0,
       (s, l) => s + linePrice(l) + addonsOf(l),
     );
-    final advance = allLines.fold<double>(0, (s, l) => s + lineAdvance(l));
-    final discount =
-        (discountType.value == 'percent'
-                ? total * discountValue.value / 100
-                : discountValue.value)
-            .clamp(0.0, total)
-            .toDouble();
-    final balance = (total - discount - advance)
-        .clamp(0.0, double.infinity)
-        .toDouble();
+    // a no-income work: the packages' price is the value given — no advance, discount or balance
+    final nonPaying = isNonPayingWorkType(workType.value);
+    final advance = nonPaying ? 0.0 : allLines.fold<double>(0, (s, l) => s + lineAdvance(l));
+    final discount = nonPaying
+        ? 0.0
+        : (discountType.value == 'percent'
+                  ? total * discountValue.value / 100
+                  : discountValue.value)
+              .clamp(0.0, total)
+              .toDouble();
+    final balance = nonPaying
+        ? 0.0
+        : (total - discount - advance).clamp(0.0, double.infinity).toDouble();
 
     // ── Programme edits ────────────────────────────────────────────────────
     void setDays(List<_Day> next) {
@@ -333,8 +353,8 @@ class AddBookingScreen extends HookConsumerWidget {
 
     /// Step 1 complete? (the client, the programme, the payment screenshot of a lead conversion) — says what is missing.
     bool validateStep1() {
-      // Payment screenshot is required for lead conversions.
-      if (isLeadConversion && advanceScreenshotUrl.value.isEmpty) {
+      // Payment screenshot is required for lead conversions (a no-income work takes no payment).
+      if (isLeadConversion && !nonPaying && advanceScreenshotUrl.value.isEmpty) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -383,7 +403,7 @@ class AddBookingScreen extends HookConsumerWidget {
                 eventSlot: l.slot.trim(),
                 selectedDates: [d.date],
                 totalPrice: linePrice(l),
-                advanceAmount: lineAdvance(l),
+                advanceAmount: nonPaying ? 0 : lineAdvance(l),
                 districtId: l.districtId,
                 regionId: districtById(l.districtId)?.regionId ?? '',
                 addons: l.addons
@@ -431,7 +451,10 @@ class AddBookingScreen extends HookConsumerWidget {
         pincode: pincodeCtrl.text.trim(),
         email: emailCtrl.text.trim(),
         legacyBooking: allowMissingEmail.value,
-        influencerWork: influencerWork.value,
+        influencerWork: workType.value == 'influencer' || influencerWork.value,
+        workType: workType.value,
+        influencerHandle: workType.value == 'influencer' ? influencerHandleCtrl.text.trim() : '',
+        shootId: isShootWorkType(workType.value) ? shootPlan.value : null,
         service: services.join(' + '),
         eventSlot: slots.join(' | '),
         region: bookingDistrict?.regionName ?? '',
@@ -586,7 +609,14 @@ class AddBookingScreen extends HookConsumerWidget {
             if (!context.mounted) return;
           }
         }
-        if (isConversion && context.canPop()) {
+        if (fromShoot) {
+          // back to the shoot plan it was booked from
+          if (context.canPop()) {
+            context.pop(true);
+          } else {
+            context.go(shootPlanLink(qParams['shoot']!));
+          }
+        } else if (isConversion && context.canPop()) {
           context.pop();
         } else if (access.canSeeCalendar) {
           context.go('/calendar?date=${_routeDate(firstDay.date)}');
@@ -807,17 +837,71 @@ class AddBookingScreen extends HookConsumerWidget {
               'Saves without a real email; the confirmation email is skipped.',
             ),
           ),
-          CheckboxListTile(
-            key: const Key('ab_influencer_work'),
-            value: influencerWork.value,
-            onChanged: (v) => influencerWork.value = v ?? false,
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            activeColor: kInfluencerColor,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Influencer work'),
-            subtitle: const Text('Shows in its own colour on the calendar.'),
+          8.h,
+          DropdownButtonFormField<String>(
+            key: const Key('ab_work_type'),
+            initialValue: workType.value,
+            isExpanded: true,
+            decoration: _deco('Work type', crm).copyWith(helperText: 'A Marketing shoot is made in Marketing → Shoot Planner (its Makeup books the artists).'),
+            items: [
+              for (final t in kBookableWorkTypes)
+                if (!shootTypesOnly || t == 'influencer')
+                  DropdownMenuItem(value: t, child: Text(workTypeLabel(t), overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: isSubmitting.value
+                ? null
+                : (v) {
+                    workType.value = v ?? (shootTypesOnly ? 'influencer' : 'client');
+                    shootPlan.value = shootPlanFor(workType.value, shootPlan.value);
+                  },
           ),
+          if (nonPaying)
+            Padding(
+              key: const Key('ab_work_type_note'),
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                'Charged nothing — not a sale. The package price is kept as the value given; '
+                'its costs (artists, travel, vehicle) count as marketing cost.',
+                style: TextStyle(fontSize: 12, color: crm.textSecondary),
+              ),
+            ),
+          if (isShootWorkType(workType.value)) ...[
+            10.h,
+            ShootPlanPicker(
+              keyPrefix: 'ab',
+              dates: [for (final d in days.value) _dateKey(d.date)],
+              value: shootPlan.value,
+              allowNone: workType.value == 'influencer',
+              locked: fromShoot,
+              lockedLabel: qParams['plan'] ?? qParams['name'] ?? '',
+              enabled: !isSubmitting.value,
+              onChanged: (v) => shootPlan.value = v,
+            ),
+          ],
+          if (workType.value == 'influencer') ...[
+            8.h,
+            TextField(
+              key: const Key('ab_influencer_handle'),
+              controller: influencerHandleCtrl,
+              decoration: _deco("Influencer's Instagram (optional)", crm).copyWith(
+                hintText: '@name',
+                helperText: 'Ties the work to them in Marketing → Talent, to see what their posts bring in.',
+              ),
+            ),
+          ],
+          // a paid work can still be an influencer's (a reduced price): the calendar colour only
+          if (workType.value == 'client')
+            CheckboxListTile(
+              key: const Key('ab_influencer_work'),
+              value: influencerWork.value,
+              onChanged: (v) => influencerWork.value = v ?? false,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              activeColor: kInfluencerColor,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Influencer work (paid)'),
+              subtitle: const Text('Shows in its own colour on the calendar.'),
+            ),
         ],
       ),
     );
@@ -969,8 +1053,8 @@ class AddBookingScreen extends HookConsumerWidget {
       ),
     );
 
-    // Payment screenshot section — only shown when converting a lead.
-    final paymentScreenshotSection = isLeadConversion
+    // Payment screenshot section — only shown when converting a lead (a no-income work takes no payment).
+    final paymentScreenshotSection = isLeadConversion && !nonPaying
         ? _Section(
             number: 4,
             title: 'Payment Screenshot',
@@ -1004,12 +1088,17 @@ class AddBookingScreen extends HookConsumerWidget {
                 spacing: 24,
                 runSpacing: 8,
                 children: [
-                  _Figure('Total', _inr(total), crm.textPrimary),
-                  if (discount > 0)
-                    _Figure('Discount', '− ${_inr(discount)}', crm.accent),
-                  _Figure('Advance', _inr(advance), crm.accent),
-                  _Figure('Balance', _inr(balance), crm.textPrimary),
-                  if (percentOver)
+                  if (nonPaying) ...[
+                    _Figure('Value given', _inr(total), crm.textPrimary),
+                    _Figure('Charged', _inr(0), crm.accent),
+                  ] else ...[
+                    _Figure('Total', _inr(total), crm.textPrimary),
+                    if (discount > 0)
+                      _Figure('Discount', '− ${_inr(discount)}', crm.accent),
+                    _Figure('Advance', _inr(advance), crm.accent),
+                    _Figure('Balance', _inr(balance), crm.textPrimary),
+                  ],
+                  if (percentOver && !nonPaying)
                     Text(
                       'Discount capped at 100%',
                       style: TextStyle(
@@ -1100,7 +1189,7 @@ class AddBookingScreen extends HookConsumerWidget {
                             16.h,
                             programmeSection,
                             16.h,
-                            discountSection,
+                            if (!nonPaying) discountSection,
                             if (paymentScreenshotSection != null) ...[
                               16.h,
                               paymentScreenshotSection,
@@ -1259,6 +1348,22 @@ class _Line {
     timeSet: timeSet ?? this.timeSet,
     timeNotFixed: timeNotFixed ?? this.timeNotFixed,
   );
+}
+
+/// Opened from a shoot plan (?shoot=&date=YYYY-MM-DD&start=HH:mm&end=HH:mm): its day with one package line at its time.
+List<_Day> _daysFromShoot(Map<String, String> q) {
+  if ((q['shoot'] ?? '').isEmpty) return [];
+  final day = DateTime.tryParse(q['date'] ?? '');
+  if (day == null) return [];
+  TimeOfDay? at(String? v) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v ?? '');
+    return m == null ? null : TimeOfDay(hour: int.parse(m[1]!), minute: int.parse(m[2]!));
+  }
+  final start = at(q['start']);
+  final end = at(q['end']);
+  var line = _Line.blank();
+  if (start != null && end != null && _minutes(end) > _minutes(start)) line = line.copyWith(start: start, end: end, timeSet: true);
+  return [_Day(date: DateTime(day.year, day.month, day.day), lines: [line])];
 }
 
 class _Day {

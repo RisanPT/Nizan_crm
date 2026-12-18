@@ -36,6 +36,10 @@ class Access {
   /// Mirrors [AuthSession.reelReviewer] — on the reel review panel (any department): "Reels to review".
   final bool reelReviewer;
 
+  /// Mirrors [AuthSession.marketingManager] — the Marketing Manager through the team, whatever the login's own role (the server already
+  /// lets them run Marketing — audit TM-18).
+  final bool marketingManager;
+
   /// The raw role key (e.g. 'finance_head'), for the few screens that belong
   /// to one specific role rather than to an [AppRole] group.
   final String roleKey;
@@ -46,6 +50,7 @@ class Access {
       this.artistHead = false,
       this.creativeDirector = false,
       this.reelReviewer = false,
+      this.marketingManager = false,
       this.roleKey = ''});
 
   factory Access.of(AuthSession? session) {
@@ -61,6 +66,7 @@ class Access {
       artistHead: session?.artistHead ?? false,
       creativeDirector: session?.creativeDirector ?? false,
       reelReviewer: session?.reelReviewer ?? false,
+      marketingManager: session?.marketingManager ?? false,
       roleKey: session?.role.trim().toLowerCase() ?? '',
     );
   }
@@ -94,6 +100,8 @@ class Access {
     final dot = subKey.indexOf('.');
     final parent = dot == -1 ? subKey : subKey.substring(0, dot);
     final child = dot == -1 ? '' : subKey.substring(dot + 1);
+    // the Marketing Manager through the team runs the whole module, as the server lets them (audit TM-18)
+    if (parent == 'marketing' && marketingManager) return true;
     if (_usesFallback) return _parentFallback(parent);
     if (parent == 'consultations' || parent == 'stylist') {
       if (role == AppRole.stylist || granted.contains('consultations') || granted.contains('stylist')) {
@@ -257,7 +265,11 @@ class Access {
       isFullAccess || canSeeSub('payables.admin_expenses') || isDepartmentHead;
   bool get canSeeFleet => has('fleet', role.canSeeFleet);
   bool get canManageInventory => has('inventory', role.canManageInventory);
-  bool get canManageMarketing => has('marketing', role.canManageMarketing);
+  bool get canManageMarketing => has('marketing', role.canManageMarketing) || marketingManager;
+
+  /// The Team Dashboard and the EOD screen — the menu and the route use this same rule (audit TM-11: the menu showed them to roles the
+  /// route then sent home). The `marketing.eod` key (or the whole module), or the Marketing Manager through the team.
+  bool get canSeeMarketingTeam => canSeeSub('marketing.eod') || marketingManager;
 
   /// Team N Website (public site CMS). Matches the backend rule exactly
   /// (middleware/websiteAccess.js): the admin role, or the `website` key, or a

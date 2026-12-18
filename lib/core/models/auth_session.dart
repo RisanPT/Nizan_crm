@@ -37,6 +37,9 @@ class AuthSession {
   /// True when this user is ALSO the Creative Director: the Creative Director dashboard and the right to approve and run creative
   /// work in Marketing (shoots, posts, gallery assets, creative tasks) on top of their own role. Set by management only.
   final bool creativeDirector;
+  /// True when this login is the Marketing Manager through the team — its member holds that role this month, or it heads Marketing
+  /// (backend marketingEodController marketingManagerFlag) — whatever its own role: the Marketing screens open for it.
+  final bool marketingManager;
   /// True when the Creative Director has put this login on the reel review panel, or it has reviews of its own there (backend
   /// services/reelReview.js isReelReviewer): the menu shows "Reels to review". Any department.
   final bool reelReviewer;
@@ -62,6 +65,7 @@ class AuthSession {
     this.isDepartmentHead = false,
     this.artistHead = false,
     this.creativeDirector = false,
+    this.marketingManager = false,
     this.reelReviewer = false,
   });
 
@@ -87,6 +91,7 @@ class AuthSession {
       'isDepartmentHead': isDepartmentHead,
       'artistHead': artistHead,
       'creativeDirector': creativeDirector,
+      'marketingManager': marketingManager,
       'reelReviewer': reelReviewer,
     },
   };
@@ -119,6 +124,7 @@ class AuthSession {
       isDepartmentHead: user['isDepartmentHead'] as bool? ?? false,
       artistHead: user['artistHead'] as bool? ?? false,
       creativeDirector: user['creativeDirector'] as bool? ?? false,
+      marketingManager: user['marketingManager'] as bool? ?? false,
       reelReviewer: user['reelReviewer'] as bool? ?? false,
     );
   }

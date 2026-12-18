@@ -322,7 +322,8 @@ class _GalleryTile extends ConsumerWidget {
         (label: 'Details', icon: Icons.info_outline_rounded, onTap: details),
         if (canManage && (post.isDropbox || post.bookingId.isNotEmpty)) (label: 'Edit credits', icon: Icons.groups_2_outlined, onTap: () => editGalleryCredits(context, ref, post)),
         // the review panel: to reviewers at random or chosen (the Creative Director, management, the Artist Head)
-        if (post.isDropbox && post.isVideo && !post.rejected && ref.read(effectiveAccessProvider).canSendReelReviews)
+        // …never her own video: someone else asks for reviews of it (2026-12-17)
+        if (post.isDropbox && post.isVideo && !post.rejected && ref.read(effectiveAccessProvider).canSendReelReviews && !isOwnWork(ref, post))
           (label: 'Send for review…', icon: Icons.reviews_outlined, onTap: () => sendForReviewDialog(context, ref, itemIds: [post.id])),
         if (maySendBack(ref, post)) (label: 'Send back to artist…', icon: Icons.lock_outline_rounded, onTap: () => sendGalleryVideoBack(context, ref, post)),
         if (post.permalink.isNotEmpty)

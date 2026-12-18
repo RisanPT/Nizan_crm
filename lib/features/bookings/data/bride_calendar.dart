@@ -136,6 +136,33 @@ class BrideRecord {
 
 // ── 5. the calendar's shoots and leave ───────────────────────────────────────────────────────────────────────────────────────────────
 
+/// A Marketing shoot's makeup booking, as its shoot carries it on the calendar (it is not a work of its own there): the makeup time, the
+/// packages, and whether the Artist Head has given it artists yet (they are on the shoot's crew).
+class CalendarShootMakeup {
+  const CalendarShootMakeup({required this.bookingId, this.bookingNumber = '', this.time = '', this.service = '', this.needsArtists = false});
+
+  final String bookingId;
+  final String bookingNumber;
+  final String time;
+  final String service;
+  final bool needsArtists;
+
+  static CalendarShootMakeup? fromJson(Object? raw) {
+    if (raw is! Map || _s(raw['bookingId']).isEmpty) return null;
+    final j = raw.cast<String, dynamic>();
+    return CalendarShootMakeup(
+      bookingId: _s(j['bookingId']),
+      bookingNumber: _s(j['bookingNumber']),
+      time: _s(j['time']),
+      service: _s(j['service']),
+      needsArtists: j['needsArtists'] == true,
+    );
+  }
+
+  /// "Makeup 09:00 – 11:00 · Airbrush"
+  String get line => ['Makeup', if (time.isNotEmpty) time].join(' ') + (service.isNotEmpty ? ' · $service' : '');
+}
+
 class CalendarShoot {
   const CalendarShoot({
     required this.id,
@@ -146,6 +173,7 @@ class CalendarShoot {
     this.time = '',
     this.place = '',
     this.crew = const [],
+    this.makeup,
   });
 
   final String id;
@@ -157,6 +185,9 @@ class CalendarShoot {
   final String place;
   final List<({String employeeId, String name, String role})> crew;
 
+  /// A Marketing shoot's makeup booking (null: no makeup booked).
+  final CalendarShootMakeup? makeup;
+
   factory CalendarShoot.fromJson(Map<String, dynamic> j) => CalendarShoot(
     id: _s(j['id']),
     date: dayOf(j['date']) ?? DateTime(1970),
@@ -166,6 +197,7 @@ class CalendarShoot {
     time: _s(j['time']),
     place: _s(j['place']),
     crew: [for (final c in _list(j['crew'])) (employeeId: _s(c['employeeId']), name: _s(c['name']), role: _s(c['role']))],
+    makeup: CalendarShootMakeup.fromJson(j['makeup']),
   );
 
   String get crewNames => crew.map((c) => c.name).where((n) => n.isNotEmpty).join(', ');

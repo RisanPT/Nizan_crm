@@ -55,6 +55,7 @@ Booking _b(String id, String customer, String day,
         List<Map<String, dynamic>> staff = const [],
         String status = 'confirmed',
         bool influencer = false,
+        String workType = 'client',
         String remarks = '',
         List<Map<String, dynamic>> items = const []}) =>
     Booking.fromJson({
@@ -72,6 +73,7 @@ Booking _b(String id, String customer, String day,
       'serviceEnd': '${day}T08:00:00.000Z',
       'assignedStaff': staff,
       'influencerWork': influencer,
+      'workType': workType,
       'internalRemarks': remarks,
       'bookingItems': items,
     });
@@ -186,6 +188,7 @@ void main() {
       List<ZoneModel> zones = const [],
       Access? access,
       CalendarShow? remembered,
+      List<Booking>? bookings,
     }) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
@@ -197,7 +200,7 @@ void main() {
       addTearDown(() => FlutterError.onError = original);
       await t.pumpWidget(ProviderScope(
         overrides: <Override>[
-          bookingProvider.overrideWith(() => _Bookings(_bookings)),
+          bookingProvider.overrideWith(() => _Bookings(bookings ?? _bookings)),
           employeesProvider.overrideWith((ref) async => [_e('a1', 'Anu'), _e('a2', 'Chitra')]),
           zonesProvider.overrideWith((ref) async => zones),
           statesProvider.overrideWith((ref) async => const []),
@@ -274,6 +277,36 @@ void main() {
       expect(boxColour(t, cancelled), const Color(0xFFEF4444));
       expect(find.descendant(of: find.ancestor(of: cancelled, matching: find.byType(InkWell)).first, matching: mark), findsOneWidget);
       expect(mark, findsNWidgets(3));
+    });
+
+    testWidgets('a marketing shoot is its own orange pill (camera), a complimentary work blue (gift); the key names both', (t) async {
+      final shoot = _b('m1', 'Studio shoot', '2026-11-18', service: 'Airbrush', staff: [_anu], workType: 'marketing_shoot');
+      final gift = _b('m2', 'Gift bride', '2026-11-20', service: 'Party', staff: [_chitra], workType: 'complimentary');
+      final collab = _b('m3', 'Riya', '2026-11-20', service: 'Bridal', staff: [_chitra], workType: 'influencer');
+      final offShoot = _b('m4', 'Rained off', '2026-11-22', service: 'Airbrush', staff: [_anu], status: 'cancelled', workType: 'marketing_shoot');
+      await open(t, bookings: [shoot, _meera, gift, collab, offShoot]);
+      expect(find.text('ANU • AIRBRUSH'), findsOneWidget, reason: 'not merged into "ANU (2)" with her client work');
+      expect(boxColour(t, find.text('ANU • AIRBRUSH')), kMarketingShootWorkColor);
+      expect(boxColour(t, find.text('ANU • BRIDAL')), isNot(kMarketingShootWorkColor));
+      expect(find.descendant(of: find.ancestor(of: find.text('ANU • AIRBRUSH'), matching: find.byType(InkWell)).first, matching: find.byKey(const Key('cal_mshoot_mark'))), findsOneWidget);
+      expect(boxColour(t, find.text('CHITRA • PARTY')), kComplimentaryColor);
+      expect(find.byKey(const Key('cal_comp_mark')), findsOneWidget);
+      expect(boxColour(t, find.text('CHITRA • BRIDAL')), kInfluencerColor, reason: 'an influencer collaboration (the work type) is violet like the tick');
+      expect(boxColour(t, find.text('RAINED OFF • AIRBRUSH')), const Color(0xFFEF4444), reason: 'cancelled stays red, keeps its camera');
+      expect(find.byKey(const Key('cal_mshoot_mark')), findsNWidgets(2));
+      final key = find.byKey(const Key('cal_color_key'));
+      for (final label in ['Influencer work', 'Marketing shoot', 'Complimentary']) {
+        expect(find.descendant(of: key, matching: find.text(label)), findsOneWidget, reason: label);
+      }
+    });
+
+    testWidgets('a marketing shoot\'s details say what it is', (t) async {
+      final shoot = _b('m1', 'Studio shoot', '2026-11-18', service: 'Airbrush', staff: [_anu], workType: 'marketing_shoot');
+      await open(t, role: 'ceo', access: const Access(AppRole.ceo, {'ceo', 'calendar'}, roleKey: 'ceo'), bookings: [shoot]);
+      await t.tap(find.text('ANU • AIRBRUSH'));
+      await t.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.descendant(of: find.byType(Dialog), matching: find.textContaining('Marketing shoot')), findsWidgets);
     });
 
     testWidgets('Works + trials: teal trial pills next to the works; the key adds Trial; a tap opens the trial', (t) async {
@@ -411,7 +444,7 @@ void main() {
   });
 
   group('the Add Booking form', () {
-    testWidgets('has an "Influencer work" tick, off to begin with', (t) async {
+    testWidgets('has an "Influencer work (paid)" tick, off to begin with', (t) async {
       t.view.physicalSize = const Size(1200, 2600);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -428,7 +461,7 @@ void main() {
       final tick = find.byKey(const Key('ab_influencer_work'));
       await t.ensureVisible(tick);
       expect(t.widget<CheckboxListTile>(tick).value, isFalse);
-      expect(find.text('Influencer work'), findsOneWidget);
+      expect(find.text('Influencer work (paid)'), findsOneWidget, reason: 'a paid influencer work: the calendar colour only');
       await t.tap(tick);
       await t.pump();
       expect(t.widget<CheckboxListTile>(tick).value, isTrue);

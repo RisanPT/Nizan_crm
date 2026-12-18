@@ -16,6 +16,7 @@ import 'package:nizan_crm/core/providers/trial_provider.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/presentation/common_widgets/reference_images.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
+import 'package:nizan_crm/features/bookings/data/shoot_link.dart';
 import 'package:nizan_crm/features/bookings/data/assignment_rules.dart';
 import 'package:nizan_crm/core/models/employee.dart';
 import 'package:nizan_crm/core/models/zone.dart';
@@ -222,10 +223,11 @@ class CalendarScreen extends HookConsumerWidget {
           label = fallbackAssignment?.artistName.trim() ?? 'Not Assigned';
         }
 
-        // An influencer work gets its own pill (its own colour), even when
-        // the same artist has other works that day.
+        // An influencer work, a marketing shoot or a complimentary work gets its
+        // own pill (its own colour), even when the same artist has other works that day.
+        final special = specialWorkOf(entry.booking);
         final key =
-            (entry.booking.isInfluencerWork ? 'inf|' : '') +
+            (special != null ? '${special.groupKey}|' : '') +
             (assignedArtist != null
                 ? 'artist:${assignedArtist.employeeId.isNotEmpty ? assignedArtist.employeeId : assignedArtist.artistName.trim().toLowerCase()}'
                 : 'entry:${entry.id}');
@@ -471,11 +473,12 @@ class CalendarScreen extends HookConsumerWidget {
     final groups = <_DayChipGroup>[];
     final byArtist = <String, _DayChipGroup>{};
     for (final e in entries) {
-      // An influencer work stays its own chip (its own colour).
+      // An influencer work / marketing shoot / complimentary work stays its own chip (its own colour).
       final artistKey = _artistKeyForEntry(e);
+      final special = specialWorkOf(e.booking);
       final key = artistKey == null
           ? null
-          : (e.booking.isInfluencerWork ? 'inf|$artistKey' : artistKey);
+          : (special != null ? '${special.groupKey}|$artistKey' : artistKey);
       if (key == null) {
         groups.add(_DayChipGroup(label: _artistLabelForEntry(e), entries: [e]));
       } else {
@@ -495,19 +498,22 @@ class CalendarScreen extends HookConsumerWidget {
   // Representative colour for a chip: the shared status if all works agree,
   // else slate (mixed). Completed shows green via _statusColor.
   static Color _groupColor(List<BookingDisplayEntry> entries) {
-    if (entries.isNotEmpty && entries.every(_isLiveInfluencer)) {
-      return kInfluencerColor;
+    final kind = entries.isEmpty ? null : _liveSpecial(entries.first);
+    if (kind != null && entries.every((e) => _liveSpecial(e) == kind)) {
+      return kind.color;
     }
     final statuses = entries.map((e) => e.status.toLowerCase()).toSet();
     if (statuses.length == 1) return _statusColor(statuses.first);
     return const Color(0xFF7C8E9A); // soft slate (mixed)
   }
 
-  // An influencer work that is still on (not cancelled / postponed) shows in
-  // the influencer colour; a cancelled or postponed one keeps its status colour.
-  static bool _isLiveInfluencer(BookingDisplayEntry e) {
+  // An influencer work / marketing shoot / complimentary work that is still on
+  // (not cancelled / postponed) shows in its own colour; a cancelled or postponed
+  // one keeps its status colour.
+  static SpecialWork? _liveSpecial(BookingDisplayEntry e) {
     final s = e.status.toLowerCase();
-    return e.booking.isInfluencerWork && s != 'cancelled' && s != 'postponed';
+    if (s == 'cancelled' || s == 'postponed') return null;
+    return specialWorkOf(e.booking);
   }
 
   // Works and trials of one day in time order: [works] keep their own order,
@@ -605,8 +611,8 @@ class CalendarScreen extends HookConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        if (entries.any((e) => e.booking.isInfluencerWork))
-                          const InfluencerMark(size: 13),
+                        if (entries.map((e) => specialWorkOf(e.booking)).nonNulls.firstOrNull case final kind?)
+                          SpecialWorkMark(kind: kind, size: 13),
                         Expanded(
                           child: Text(
                             label,
@@ -1105,8 +1111,12 @@ class CalendarScreen extends HookConsumerWidget {
               )
               .toList()
         : const <Trial>[];
+    // a Marketing shoot's makeup booking is on the calendar as its SHOOT (the Shoot layer, widgets/calendar_marks.dart) — not also as a
+    // work; a place filter hides shoots, so there it stays a work (it has a place)
     final shownBookings = show.showsWorks
-        ? filteredCalendarBookings
+        ? (activeGeoCount > 0
+              ? filteredCalendarBookings
+              : filteredCalendarBookings.where((b) => !isShootMakeupBooking(b.workType, b.shootId)).toList())
         : const <Booking>[];
 
     // ── Shoots, approved leave and each work's team (widgets/calendar_marks.dart)
@@ -2020,10 +2030,9 @@ class CalendarScreen extends HookConsumerWidget {
           (assignment) =>
               assignment != null && assignment.artistName.trim().isNotEmpty,
         );
-        final influencer = b.isInfluencerWork;
-        final serviceColor = influencer
-            ? kInfluencerColor
-            : _colorForService(entry.service);
+        final special = specialWorkOf(b);
+        final influencer = special != null;
+        final serviceColor = special?.color ?? _colorForService(entry.service);
         final borderColor = isAssigned
             ? serviceColor
             : Color.lerp(serviceColor, Colors.white, 0.55)!;
@@ -2140,12 +2149,12 @@ class CalendarScreen extends HookConsumerWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (influencer)
-                            InfluencerMark(color: borderColor, size: 12),
+                          if (special != null)
+                            SpecialWorkMark(kind: special, color: borderColor, size: 12),
                           Flexible(
                             child: Text(
-                              influencer
-                                  ? 'INFLUENCER · ${entry.service.toUpperCase()}'
+                              special != null
+                                  ? '${special == SpecialWork.influencer ? 'INFLUENCER' : special.label.toUpperCase()} · ${entry.service.toUpperCase()}'
                                   : entry.service.toUpperCase(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -2307,9 +2316,7 @@ class CalendarScreen extends HookConsumerWidget {
                     // work) and one teal dot when the day has a trial.
                     final dots = <Color>[
                       for (final e in dayBookings.take(3))
-                        e.booking.isInfluencerWork
-                            ? kInfluencerColor
-                            : _colorForService(e.service),
+                        specialWorkOf(e.booking)?.color ?? _colorForService(e.service),
                       if (dayTrials.isNotEmpty) kTrialColor,
                       if (isCurrentMonth) ...calendarMarkDots(marks, day),
                     ];
@@ -3181,20 +3188,22 @@ class CalendarScreen extends HookConsumerWidget {
     final isCancelled = booking.status.toLowerCase() == 'cancelled';
     final isPostponed = booking.status.toLowerCase() == 'postponed';
     final isCompleted = booking.status.toLowerCase() == 'completed';
-    final isInfluencer = group.bookings.any((e) => e.booking.isInfluencerWork);
+    // an influencer work, a marketing shoot or a complimentary work (the pill groups one kind only)
+    final special = group.bookings.map((e) => specialWorkOf(e.booking)).nonNulls.firstOrNull;
+    final isInfluencer = special != null;
 
     Color pillBg;
     Color pillTextColor;
 
-    if (isInfluencer && !isCancelled && !isPostponed) {
-      // Influencer works: their own colour (pale when no artist is on yet).
+    if (special != null && !isCancelled && !isPostponed) {
+      // Influencer works, marketing shoots, complimentary works: their own colour (pale when no artist is on yet).
       final isAssigned = bookingEntry.assignedStaff.any(
         (a) => a.artistName.trim().isNotEmpty,
       );
       pillBg = isAssigned
-          ? kInfluencerColor
-          : Color.lerp(kInfluencerColor, Colors.white, 0.8)!;
-      pillTextColor = isAssigned ? Colors.white : kInfluencerColor;
+          ? special.color
+          : Color.lerp(special.color, Colors.white, 0.8)!;
+      pillTextColor = isAssigned ? Colors.white : special.color;
     } else if (isCancelled) {
       pillBg = const Color(0xFFEF4444); // Red
       pillTextColor = Colors.white;
@@ -3248,8 +3257,8 @@ class CalendarScreen extends HookConsumerWidget {
         ),
         child: Row(
           children: [
-            if (isInfluencer)
-              InfluencerMark(color: pillTextColor, size: compact ? 11 : 12),
+            if (special != null)
+              SpecialWorkMark(kind: special, color: pillTextColor, size: compact ? 11 : 12),
             Flexible(
               child: Text(
                 label,
@@ -3743,14 +3752,14 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
   @override
   Widget build(BuildContext context) {
     final crm = widget.crm;
-    // (an influencer work that is still on shows in the influencer colour)
+    // (an influencer work / marketing shoot / complimentary work that is still on shows in its own colour)
     final head = single
         ? CalendarScreen._groupColor([forms.first.entry])
         : crm.primary;
     final headerTitle = single ? forms.first.entry.summaryLabel : widget.title;
     final headerSub = single
         ? [
-            if (forms.first.entry.booking.isInfluencerWork) '★ Influencer work',
+            if (specialWorkOf(forms.first.entry.booking) case final kind?) kind == SpecialWork.influencer ? '★ Influencer work' : kind.label,
             CalendarScreen._fmtFullDate(forms.first.entry.serviceStart),
           ].join(' · ')
         : '${forms.length} works · ${CalendarScreen._fmtFullDate(forms.first.entry.serviceStart)}';
@@ -3869,7 +3878,7 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
       '${CalendarScreen._fmtTime(e.serviceStart)} – ${CalendarScreen._fmtTime(e.serviceEnd)}',
       if (slot.isNotEmpty) slot,
       if (e.service.trim().isNotEmpty) e.service.trim(),
-      if (e.booking.isInfluencerWork) '★ Influencer work',
+      if (specialWorkOf(e.booking) case final kind?) kind == SpecialWork.influencer ? '★ Influencer work' : kind.label,
     ].join('  ·  ');
 
     return Container(
@@ -4271,6 +4280,20 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
             title: 'Reference Looks',
           ),
         ],
+        // a marketing shoot / influencer collaboration with a shoot plan: the plan in Marketing's Shoot Planner (brief, outputs, edits)
+        if (isShootWorkType(b.workType) && (b.shootId ?? '').isNotEmpty && ref.watch(effectiveAccessProvider).canSeeCreativeWork)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('cal_open_shoot_plan'),
+              onPressed: () {
+                Navigator.pop(context);
+                context.push(shootPlanLink(b.shootId!));
+              },
+              icon: const Icon(kMarketingShootWorkIcon, size: 18, color: kMarketingShootWorkColor),
+              label: const Text('Open shoot plan', style: TextStyle(color: kMarketingShootWorkColor, fontWeight: FontWeight.w700)),
+            ),
+          ),
         6.h,
         Row(
           children: [

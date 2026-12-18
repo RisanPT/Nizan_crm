@@ -867,7 +867,7 @@ class _TasksCard extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        if (d.canManage)
+                        if (d.canManage && !t.isJob)
                           PopupMenuButton<String>(
                             key: Key('cd_task_menu_${t.id}'),
                             tooltip: 'Change the task',

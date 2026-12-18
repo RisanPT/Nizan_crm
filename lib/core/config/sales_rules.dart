@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
+import 'package:nizan_crm/core/config/work_type.dart';
 
 /// Which bookings count toward SALES TOTALS (revenue figures).
 ///
@@ -36,3 +37,34 @@ final salesExcludedCreatorsProvider = FutureProvider<Set<String>>((ref) async {
     return const <String>{};
   }
 });
+
+/// Why a booking is, or is not, in the sales count — the Sales Dashboard's rule (backend utils/salesBookingCheck.js), applied
+/// here by Monthly Bookings so the two screens show the same Bookings figure for the same days.
+enum SaleBucket {
+  /// a sale: any live status, entered by someone whose bookings count toward sales
+  counted,
+
+  /// not confirmed yet: a booking request still pending, or a draft
+  waiting,
+
+  /// cancelled, rejected or lost
+  cancelled,
+
+  /// a live no-income work — influencer collaboration, marketing shoot or complimentary (core/config/work_type.dart): charged
+  /// nothing, so never a sale
+  nonPaying,
+
+  /// a live booking entered by a user switched out of sales totals
+  notCounted,
+}
+
+const _cancelledStatuses = {'cancelled', 'canceled', 'rejected', 'lost'};
+const _waitingStatuses = {'pending', 'draft'};
+
+SaleBucket saleBucketOf(String status, {required bool counts, String? workType}) {
+  final s = status.trim().toLowerCase();
+  if (_cancelledStatuses.contains(s)) return SaleBucket.cancelled;
+  if (_waitingStatuses.contains(s)) return SaleBucket.waiting;
+  if (isNonPayingWorkType(workType)) return SaleBucket.nonPaying;
+  return counts ? SaleBucket.counted : SaleBucket.notCounted;
+}

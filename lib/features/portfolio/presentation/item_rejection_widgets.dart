@@ -175,15 +175,18 @@ class ItemRejectionNote extends StatelessWidget {
 }
 
 /// The heads keep a gallery photo / video out as Rejected (for training), with why → the item as it is now, or null when cancelled.
-Future<OthersPost?> showRejectItemDialog(BuildContext context, {required String id, String what = 'this', ItemRejection? current}) => showDialog<OthersPost>(
-  context: context,
-  builder: (_) => _RejectItemDialog(id: id, what: what, current: current),
-);
+/// [version]: the file she looked at (an artist's video on the Creative Director's list).
+Future<OthersPost?> showRejectItemDialog(BuildContext context, {required String id, String what = 'this', ItemRejection? current, int? version}) =>
+    showDialog<OthersPost>(
+      context: context,
+      builder: (_) => _RejectItemDialog(id: id, what: what, current: current, version: version),
+    );
 
 class _RejectItemDialog extends ConsumerStatefulWidget {
-  const _RejectItemDialog({required this.id, required this.what, this.current});
+  const _RejectItemDialog({required this.id, required this.what, this.current, this.version});
   final String id, what;
   final ItemRejection? current;
+  final int? version;
   @override
   ConsumerState<_RejectItemDialog> createState() => _RejectItemDialogState();
 }
@@ -205,7 +208,7 @@ class _RejectItemDialogState extends ConsumerState<_RejectItemDialog> {
       _error = null;
     });
     try {
-      final it = await ref.read(portfolioServiceProvider).setItemOutcome(widget.id, _v);
+      final it = await ref.read(portfolioServiceProvider).setItemOutcome(widget.id, ItemOutcome(rejected: _v.rejected, reasons: _v.reasons, note: _v.note, version: widget.version));
       if (mounted) Navigator.pop(context, it);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyErrorMessage(e));

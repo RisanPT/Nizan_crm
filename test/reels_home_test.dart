@@ -16,6 +16,7 @@ import 'package:nizan_crm/core/models/auth_session.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed, landingRouteFor;
 import 'package:nizan_crm/core/theme/app_theme.dart';
+import 'package:nizan_crm/core/widgets/app_pull_to_refresh.dart' show pullRefreshObserver;
 import 'package:nizan_crm/features/ceo/services/decision_service.dart' show leadershipOpenCountProvider;
 import 'package:nizan_crm/features/client_chat/controllers/live_client_chat.dart' show clientChatUnreadProvider;
 import 'package:nizan_crm/features/crm/services/crm_service.dart' show crmOverdueCasesProvider;
@@ -130,6 +131,10 @@ const _artist = Access(AppRole.artist, {'calendar'}, roleKey: 'artist');
 /// An artist whose role opens Home (the dashboard) too.
 const _artistHome = Access(AppRole.artist, {'calendar', 'dashboard'}, roleKey: 'artist');
 
+/// A list page in the shell: how many times its data was loaded (pull-to-refresh, 2026-12-16).
+var _listLoads = 0;
+final _listData = FutureProvider.autoDispose<int>((ref) async => ++_listLoads);
+
 /// The real shell around Reels, Home and Works; [start] = where the app opens.
 Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 844), String start = '/reels', Access access = _artist}) async {
   t.view.physicalSize = size;
@@ -160,12 +165,22 @@ Future<GoRouter> _pump(WidgetTester t, _Reels svc, {Size size = const Size(390, 
             path: '/hr/home',
             builder: (_, _) => const Center(child: Text('MY HR PAGE')),
           ),
+          GoRoute(
+            path: '/list',
+            builder: (_, _) => Consumer(
+              builder: (_, ref, _) => ListView(children: [
+                Text('LIST ${ref.watch(_listData).value}'),
+                for (var i = 0; i < 20; i++) SizedBox(height: 60, child: Text('row $i')),
+              ]),
+            ),
+          ),
         ],
       ),
     ],
   );
   await t.pumpWidget(
     ProviderScope(
+      observers: [pullRefreshObserver],
       overrides: <Override>[
         authSessionProvider.overrideWithValue(
           AuthSession(token: 't', userId: 'u1', name: 'Nihala', email: 'n@x', role: 'artist', employeeId: 'e1'),
@@ -230,6 +245,25 @@ void main() {
       expect(landingRouteFor(sales), isNot('/reels'));
       const ceo = Access(AppRole.ceo, {'ceo'}, roleKey: 'ceo');
       expect(landingRouteFor(ceo), '/ceo');
+    });
+  });
+
+  group('pull to refresh (2026-12-16)', () {
+    testWidgets('on the phone, pulling a page in the shell down reloads it; Reels has no pull', (t) async {
+      _listLoads = 0;
+      await _pump(t, _three(), start: '/list');
+      expect(find.text('LIST 1'), findsOneWidget);
+      await t.fling(find.text('LIST 1'), const Offset(0, 300), 1000);
+      await t.pump();
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(_listLoads, 2);
+      expect(find.text('LIST 2'), findsOneWidget);
+
+      await _pump(t, _three());
+      expect(find.byKey(const Key('reels_home')), findsOneWidget);
+      expect(find.byType(RefreshIndicator), findsNothing, reason: 'the video page is left as it is');
     });
   });
 

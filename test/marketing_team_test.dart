@@ -1131,4 +1131,57 @@ void main() {
       expect(f.savedLogs.single.draft.projectLabel, 'Bridal Campaign 2');
     });
   });
+  group('task rules from the server (job tasks, the giver\'s plan, delete)', () {
+    test('a task reads its job, whether its plan is mine to change, and whether I may delete it', () {
+      final plain = TeamTask.fromJson(_task('t1'));
+      expect([plain.isJob, plain.canPlan, plain.canDelete], [false, true, true], reason: 'an older server sends none of these');
+      final job = TeamTask.fromJson({..._task('e1'), 'job': {'kind': 'edit', 'label': 'an edit job', 'link': '/marketing/portfolio', 'how': 'It moves with the edit.'}, 'canPlan': true, 'canDelete': false});
+      expect([job.isJob, job.job!.kind, job.job!.link, job.canDelete], [true, 'edit', '/marketing/portfolio', false]);
+    });
+
+    testWidgets('a job task opens as its work (with the way to Portfolio), not as the task form', (tester) async {
+      final fake = _FakeTeam()..tasksJson = [_task('t1'), {..._task('e1', title: 'Edit Reel 1 — Studio reel'), 'job': {'kind': 'edit', 'label': 'an edit job', 'link': '/marketing/portfolio', 'how': 'It moves with the edit in Portfolio Management.'}, 'canDelete': false}];
+      await _pump(tester, const TeamDashboardScreen(initialTab: 'tasks'), fake: fake);
+      await _tapV(tester, 'team_task_e1');
+      await tester.pumpAndSettle();
+      expect(_k('team_job_dialog'), findsOneWidget);
+      expect(find.textContaining('belongs to an edit job'), findsOneWidget);
+      expect(_k('team_job_open'), findsOneWidget);
+      expect(_k('team_task_title'), findsNothing);
+    });
+
+    testWidgets('a task given to me: what the giver planned is read-only, there is no Delete, and status still moves', (tester) async {
+      final fake = _FakeTeam()..tasksJson = [{..._task('t1'), 'canPlan': false, 'canDelete': false}];
+      final f = await _pump(tester, const TeamDashboardScreen(initialTab: 'tasks'), fake: fake);
+      await _tapV(tester, 'team_task_t1');
+      await tester.pumpAndSettle();
+      expect(_k('team_task_plan_note'), findsOneWidget);
+      expect(tester.widget<TextField>(_k('team_task_title')).enabled, isFalse);
+      expect(_k('team_task_delete'), findsNothing);
+      await _tapV(tester, 'team_task_set_pending');
+      await tester.pump();
+      await _tapV(tester, 'team_task_save');
+      await tester.pumpAndSettle();
+      expect(f.savedTasks.single.body['status'], 'pending');
+    });
+
+    testWidgets('reopening a done task from the form drops its 100% (the server reads 100% as done); Not started is 0%', (tester) async {
+      final f = await _pump(tester, const TeamDashboardScreen(initialTab: 'tasks'));
+      await _tapV(tester, 'team_task_t3');
+      await tester.pumpAndSettle();
+      expect(_k('team_task_delete'), findsOneWidget, reason: 'mine to delete');
+      await _tapV(tester, 'team_task_set_in_progress');
+      await tester.pump();
+      await _tapV(tester, 'team_task_save');
+      await tester.pumpAndSettle();
+      expect([f.savedTasks.last.body['status'], f.savedTasks.last.body['progress']], ['in_progress', 90]);
+      await _tapV(tester, 'team_task_t1');
+      await tester.pumpAndSettle();
+      await _tapV(tester, 'team_task_set_not_started');
+      await tester.pump();
+      await _tapV(tester, 'team_task_save');
+      await tester.pumpAndSettle();
+      expect([f.savedTasks.last.body['status'], f.savedTasks.last.body['progress']], ['not_started', 0]);
+    });
+  });
 }

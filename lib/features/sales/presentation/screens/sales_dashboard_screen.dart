@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
+import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/utils/file_saver.dart';
 import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/sales/data/sales_overview.dart';
 import 'package:nizan_crm/features/sales/presentation/widgets/sales_overview_widgets.dart';
+import 'package:nizan_crm/features/sales/presentation/widgets/sales_bookings_check.dart';
 import 'package:nizan_crm/features/sales/presentation/widgets/sales_eod_dialog.dart';
 import 'package:nizan_crm/features/sales/services/sales_overview_service.dart';
 import 'package:nizan_crm/features/sales/services/sales_target_service.dart';
@@ -136,7 +139,7 @@ class _SalesDashboardScreenState extends ConsumerState<SalesDashboardScreen> {
               canSetTargets: canSetSalesTargets(role),
             ),
             const SizedBox(height: 12),
-            KpiGrid(data: data, isMobile: isMobile),
+            KpiGrid(data: data, isMobile: isMobile, onBookingsTap: () => _openBookingsCheck(q, data)),
             const SizedBox(height: 16),
             _tabs(crm),
             const SizedBox(height: 12),
@@ -152,10 +155,27 @@ class _SalesDashboardScreenState extends ConsumerState<SalesDashboardScreen> {
     );
   }
 
+  /// The bookings behind "Bookings made" — and, for whoever may open it, Monthly Bookings on booking date for the same days.
+  void _openBookingsCheck(SalesOverviewQuery q, SalesOverview d) {
+    final session = ref.read(authSessionProvider);
+    final canOpenMonthly = isRouteAllowed('/sales/monthly', Access.of(session),
+        inventoryAccess: session?.inventoryAccess ?? false, inventoryManage: session?.inventoryManage ?? false);
+    final person = d.salespeople.where((p) => p.id == q.salesPersonId).map((p) => p.name).firstOrNull ?? '';
+    showSalesBookingsCheck(
+      context,
+      q: q,
+      salespersonName: person,
+      onOpenMonthly: canOpenMonthly
+          ? () => context.go(Uri(path: '/sales/monthly', queryParameters: {'basis': 'booked', 'from': q.from, 'to': q.to}).toString())
+          : null,
+    );
+  }
+
   Widget _header(CrmTheme crm, bool isMobile, SalesOverview? d, bool viewOnly) {
     final title = Text('Sales dashboard',
         style: TextStyle(fontSize: isMobile ? 21 : 25, fontWeight: FontWeight.w800, color: crm.textPrimary));
-    final range = d == null ? '' : rangeLabel(d.from, d.to);
+    // say how bookings are dated here: Monthly Bookings opens on the EVENT date, so the same month reads differently there
+    final range = d == null ? '' : '${rangeLabel(d.from, d.to)} · bookings by the day they were made';
     final actions = viewOnly
         ? const <Widget>[]
         : [

@@ -1,5 +1,6 @@
 ﻿import 'package:nizan_crm/core/config/sales_rules.dart' as rules;
 import 'package:nizan_crm/features/bookings/data/driver_day.dart';
+import 'package:nizan_crm/core/config/work_type.dart';
 
 class BookingAssignment {
   final String employeeId;
@@ -559,6 +560,18 @@ class Booking {
 
   /// Ticked on the booking: an influencer collaboration (its own colour on the calendar). See [isInfluencerWork].
   final bool influencerWork;
+
+  /// client = a sale; influencer / marketing_shoot / complimentary bring no income (core/config/work_type.dart): charged nothing,
+  /// left out of sales, [valueGiven] = what a client would have paid.
+  final String workType;
+  final double valueGiven;
+
+  /// An influencer collaboration: the influencer's Instagram handle (no @).
+  final String influencerHandle;
+
+  /// A marketing shoot booked as a work: its shoot plan in Marketing's Shoot Planner (data/shoot_link.dart). Sent back as the plan
+  /// picked: '' / 'new' = the server makes one; null on any other work.
+  final String? shootId;
   final DateTime bookingDate; // The "record" / calendar date
   final List<DateTime> selectedDates;
   final DateTime serviceStart; // Start of service period
@@ -660,6 +673,10 @@ class Booking {
     this.internalRemarks = '',
     this.contentCreationRequired = false,
     this.influencerWork = false,
+    this.workType = 'client',
+    this.valueGiven = 0,
+    this.influencerHandle = '',
+    this.shootId,
     required this.bookingDate,
     this.selectedDates = const [],
     required this.serviceStart,
@@ -719,8 +736,11 @@ class Booking {
 
   /// An influencer work: ticked on the booking, or — for works entered before the tick existed — "influencer" written in the client
   /// name, the service or the remarks (the old calendar titled them "INFLUENCER WORK").
+  /// A work that brings no income (influencer collaboration, marketing shoot, complimentary).
+  bool get isNonPaying => isNonPayingWorkType(workType);
+
   bool get isInfluencerWork {
-    if (influencerWork) return true;
+    if (influencerWork || workType == 'influencer') return true;
     bool says(String s) => s.toLowerCase().contains('influencer');
     return says(customerName) || says(service) || says(internalRemarks) || says(staffInstructions) ||
         bookingItems.any((i) => says(i.service) || says(i.internalRemarks));
@@ -1088,6 +1108,10 @@ class Booking {
       contentCreationRequired:
           json['contentCreationRequired'] as bool? ?? false,
       influencerWork: json['influencerWork'] == true,
+      workType: workTypeOf(json['workType'] as String?),
+      valueGiven: (json['valueGiven'] as num?)?.toDouble() ?? 0,
+      influencerHandle: json['influencerHandle'] as String? ?? '',
+      shootId: json['shootId'] == null ? null : (json['shootId'] is Map ? (json['shootId'] as Map)['_id'] : json['shootId']).toString(),
       bookingDate: parsedSelectedDates.isNotEmpty
           ? parsedSelectedDates.first
           : parsedBookingDate,
@@ -1182,6 +1206,9 @@ class Booking {
       'internalRemarks': internalRemarks,
       'contentCreationRequired': contentCreationRequired,
       'influencerWork': influencerWork,
+      'workType': workType,
+      'influencerHandle': influencerHandle,
+      if ((workType == 'marketing_shoot' || workType == 'influencer') && shootId != null) 'shootId': shootId,
       'bookingDate': _formatDateOnly(bookingDate),
       'selectedDates': selectedDates.map(_formatDateOnly).toList(),
       'serviceStart': serviceStart.toUtc().toIso8601String(),
@@ -1254,6 +1281,10 @@ class Booking {
     String? internalRemarks,
     bool? contentCreationRequired,
     bool? influencerWork,
+    String? workType,
+    double? valueGiven,
+    String? influencerHandle,
+    String? shootId,
     DateTime? bookingDate,
     List<DateTime>? selectedDates,
     DateTime? serviceStart,
@@ -1331,6 +1362,10 @@ class Booking {
       contentCreationRequired:
           contentCreationRequired ?? this.contentCreationRequired,
       influencerWork: influencerWork ?? this.influencerWork,
+      workType: workType ?? this.workType,
+      valueGiven: valueGiven ?? this.valueGiven,
+      influencerHandle: influencerHandle ?? this.influencerHandle,
+      shootId: shootId ?? this.shootId,
       bookingDate: bookingDate ?? this.bookingDate,
       selectedDates: selectedDates ?? this.selectedDates,
       serviceStart: serviceStart ?? this.serviceStart,

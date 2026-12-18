@@ -537,7 +537,8 @@ class _CourseDetailState extends ConsumerState<_CourseDetail> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text('Completion: the trainer approves the practical (with result photos).',
+                  // 2026-12-17: HR or the Artist Head approves — never the trainer (the server's rule since 2026-12-08)
+                  Text('Completion: HR or the Artist Head approves the practical (with result photos) — never the trainer.',
                       style: TextStyle(fontSize: 12, color: crm.textSecondary)),
                 ],
               ),
@@ -825,7 +826,10 @@ class _AssignTrainingState extends ConsumerState<_AssignTraining> {
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final course = courses.where((c) => c.id == _courseId).firstOrNull;
     final q = _q.toLowerCase();
-    final pick = staff.where((e) => q.isEmpty || '${e.name} ${e.role ?? ''} ${e.department ?? ''}'.toLowerCase().contains(q)).toList();
+    // the trainer is not one of her own trainees (the server refuses it, 2026-12-17)
+    final pick = staff
+        .where((e) => e.id != _trainerId && (q.isEmpty || '${e.name} ${e.role ?? ''} ${e.department ?? ''}'.toLowerCase().contains(q)))
+        .toList();
 
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
@@ -872,7 +876,10 @@ class _AssignTrainingState extends ConsumerState<_AssignTraining> {
                   for (final e in staff)
                     DropdownMenuItem(value: e.id, child: Text('${e.name}${(e.role ?? '').isNotEmpty ? ' (${e.role})' : ''}', overflow: TextOverflow.ellipsis)),
                 ],
-                onChanged: (v) => setState(() => _trainerId = v),
+                onChanged: (v) => setState(() {
+                  _trainerId = v;
+                  _trainees.remove(v);
+                }),
               ),
               const SizedBox(height: 12),
               Row(children: [
@@ -967,6 +974,8 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
       await action();
       ref.invalidate(trainingsProvider);
     } catch (e) {
+      // also after a refusal: a 409 "This training changed — look again." shows what it is now (2026-12-17)
+      ref.invalidate(trainingsProvider);
       if (mounted) showErrorSnackBar(context, e);
     } finally {
       if (mounted) setState(() => _busy.remove(id));
@@ -1059,8 +1068,11 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
 
   DataRow _row(TrainingRow t, CrmTheme crm, String me) {
     final mayRun = widget.canManage || (me.isNotEmpty && t.trainerId == me);
-    // 2026-12-08: HR / the Artist Head approves or sends back — never the trainer of that session (the backend refuses it too)
-    final mayApprove = widget.canManage && !(me.isNotEmpty && t.trainerId == me);
+    // 2026-12-08: HR / the Artist Head approves or sends back — never the trainer of that session; 2026-12-17: never its trainee
+    // either (the backend refuses both)
+    final mayApprove = trainingMayApprove(t, canManage: widget.canManage, me: me);
+    // 2026-12-17: result photos change only while it runs
+    final photosOpen = mayRun && trainingPhotosEditable(t.status);
     final busy = _busy.contains(t.id);
     final next = trainingNextAction(t.status);
     return DataRow(cells: [
@@ -1085,7 +1097,8 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
           busy
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : FilledButton(
-                  onPressed: () => _run(t.id, () => ref.read(lmsServiceProvider).advanceTraining(t.id)),
+                  // the step it shows: a stale button is refused, not taken (2026-12-17)
+                  onPressed: () => _run(t.id, () => ref.read(lmsServiceProvider).advanceTraining(t.id, from: t.status)),
                   style: FilledButton.styleFrom(
                     backgroundColor: t.status == 'submitted' ? _kGreen : crm.primary,
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1102,22 +1115,21 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
           for (final p in t.photos)
             GestureDetector(
               onTap: () => _photoViewer(context, p.url),
-              onLongPress: (mayRun && t.status != 'approved')
-                  ? () => _run(t.id, () => ref.read(lmsServiceProvider).removeTrainingPhoto(t.id, p.url))
-                  : null,
+              onLongPress: photosOpen ? () => _run(t.id, () => ref.read(lmsServiceProvider).removeTrainingPhoto(t.id, p.url)) : null,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: Image.network(p.url, width: 40, height: 40, fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => Container(width: 40, height: 40, color: crm.border)),
               ),
             ),
-          if (mayRun && t.status != 'approved')
+          if (photosOpen)
             TextButton.icon(
+              key: Key('training_upload_${t.id}'),
               onPressed: busy ? null : () => _addPhotos(t),
               icon: const Icon(Icons.add_a_photo_outlined, size: 15),
               label: const Text('Upload', style: TextStyle(fontSize: 11.5)),
             ),
-          if (t.photos.isEmpty && !(mayRun && t.status != 'approved')) Text('—', style: TextStyle(color: crm.textSecondary)),
+          if (t.photos.isEmpty && !photosOpen) Text('—', style: TextStyle(color: crm.textSecondary)),
         ]),
       )),
       DataCell(widget.canManage
@@ -1125,7 +1137,7 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
               tooltip: 'More',
               icon: Icon(Icons.more_vert, size: 18, color: crm.textSecondary),
               onSelected: (v) async {
-                if (v == 'reopen') await _run(t.id, () => ref.read(lmsServiceProvider).reopenTraining(t.id));
+                if (v == 'reopen') await _run(t.id, () => ref.read(lmsServiceProvider).reopenTraining(t.id, from: t.status));
                 if (v == 'delete' && mounted) {
                   final ok = await showDialog<bool>(
                     context: context,

@@ -209,7 +209,9 @@ class _WorkProfitScreenState extends ConsumerState<WorkProfitScreen> {
             ),
             InvStat(
               '${t.works}',
-              'Works · ${t.loss} loss · ${t.thin} thin',
+              t.marketingWorks > 0
+                  ? 'Works · ${t.loss} loss · ${t.thin} thin · ${t.marketingWorks} free'
+                  : 'Works · ${t.loss} loss · ${t.thin} thin',
               Icons.event_available_outlined,
               crm.accent,
             ),
@@ -223,6 +225,16 @@ class _WorkProfitScreenState extends ConsumerState<WorkProfitScreen> {
           key: const Key('profitNote'),
           style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
         ),
+        if (t.marketingWorks > 0) ...[
+          6.h,
+          Text(
+            '${t.marketingWorks} free ${t.marketingWorks == 1 ? 'work' : 'works'} (influencer / marketing shoot / complimentary) '
+            'cost ${profitRupees(t.marketingCost)} — marketing cost, value given ${profitRupees(t.valueGiven)}. '
+            'Paid works alone: profit ${profitRupees(t.paidWorksProfit)}.',
+            key: const Key('profitMarketingNote'),
+            style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+          ),
+        ],
         if (!filtered && t.unallocated > 0) ...[10.h, _unallocated(crm, t)],
         14.h,
         _toolbar(crm),
@@ -437,6 +449,7 @@ class _WorkProfitScreenState extends ConsumerState<WorkProfitScreen> {
         chip('thin', 'Thin margin', t.thin),
         chip('pending_costs', 'Costs not verified', t.pendingCount),
         chip('no_costs', 'No costs yet', t.noCosts),
+        if (t.marketingWorks > 0 || _query.flag == 'marketing') chip('marketing', 'Free works (marketing)', t.marketingWorks),
       ],
     );
   }
@@ -510,6 +523,7 @@ List<String> workProfitExportRow(WorkProfit w) => [
   _plain(w.profit),
   w.marginPct == null ? '' : _plain(w.marginPct!),
   [
+    if (w.isMarketing) 'Free work (marketing cost)',
     if (w.isLoss) 'Loss',
     if (w.isThin) 'Thin margin',
     if (w.hasPending) 'Costs not verified',

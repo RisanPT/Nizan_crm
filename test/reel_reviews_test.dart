@@ -22,11 +22,17 @@ import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart';
 // ── fakes ───────────────────────────────────────────────────────────────────
 
 class _Reviews extends ReelReviewService {
-  _Reviews({this.open = const [], this.done = const [], this.panelData, this.peopleList = const []})
+  _Reviews({this.open = const [], this.done = const [], this.panelData, this.peopleList = const [], this.short = 0, this.resultPages})
     : super(Dio(BaseOptions(baseUrl: 'https://api.test/api')));
   final List<ReelTask> open, done;
   final ReviewPanel? panelData;
   final List<PanelPerson> peopleList;
+
+  /// Reviewers a send could not find.
+  final int short;
+
+  /// The results by page (else [_resultsJson]).
+  final Map<int, Map<String, dynamic>>? resultPages;
   final calls = <String>[];
   final rated = <(String, Map<String, dynamic>)>[];
   final settings = <Map<String, dynamic>>[];
@@ -49,6 +55,12 @@ class _Reviews extends ReelReviewService {
   Future<ReelTask> rate(String taskId, PanelRating r) async {
     rated.add((taskId, r.toJson()));
     return ReelTask(id: taskId, status: 'done', review: r);
+  }
+
+  @override
+  Future<ReelTaskMedia> taskMedia(String taskId) async {
+    calls.add('media:$taskId');
+    return ReelTaskMedia(stream: '/marketing/media/stream/tok_$taskId');
   }
 
   @override
@@ -83,21 +95,26 @@ class _Reviews extends ReelReviewService {
     List<String> departments = const [],
   }) async {
     sends.add({'itemIds': itemIds, 'next': next, 'again': again, 'reviewers': reviewers});
-    return SendResult(asked: itemIds.isEmpty ? (next ?? 0) : itemIds.length, sent: 1, reviews: reviewers.isEmpty ? 3 : reviewers.length);
+    final reviews = reviewers.isEmpty ? 3 - short : reviewers.length;
+    return SendResult(asked: itemIds.isEmpty ? (next ?? 0) : itemIds.length, sent: 1, reviews: reviews, short: short);
   }
 
   @override
-  Future<PanelResults> results({String artist = '', String part = ''}) async {
-    calls.add('results:$part');
-    return PanelResults.fromJson(_resultsJson);
+  Future<PanelResults> results({String artist = '', String part = '', int page = 1}) async {
+    calls.add(page == 1 ? 'results:$part' : 'results:$part:$page');
+    return PanelResults.fromJson(resultPages?[page] ?? _resultsJson);
   }
 }
 
-/// Plays the reel by its id: a stand-in link (the server's /items/:id/media).
+/// Plays the reel by its id: a stand-in link (the server's /items/:id/media) — a reviewer's reel never asks it (2026-12-17).
 class _Media extends PortfolioService {
   _Media() : super(Dio(BaseOptions(baseUrl: 'https://api.test/api')));
+  final asked = <String>[];
   @override
-  Future<GalleryMedia> itemMedia(String id) async => GalleryMedia(id: id, mediaType: 'video', directUrl: 'https://dl.test/$id.mp4');
+  Future<GalleryMedia> itemMedia(String id) async {
+    asked.add(id);
+    return GalleryMedia(id: id, mediaType: 'video', directUrl: 'https://dl.test/$id.mp4');
+  }
 }
 
 class _Clip extends ClipPlayer {
@@ -152,15 +169,18 @@ ReelTask _task(
   String status = 'open',
   PanelRating? review,
   int dueInDays = 2,
+  bool? editable,
 }) => ReelTask.fromJson({
   'id': id,
   'status': status,
   'dueAt': DateTime.now().add(Duration(days: dueInDays)).toUtc().toIso8601String(),
+  'editable': ?editable,
+  // the server's blind view: known by the task's id, the month at most
   'reel': {
-    'id': 'item_$id',
+    'id': id,
     'mediaType': 'video',
     'picture': '',
-    'day': '2026-12-01',
+    'month': '2026-12',
     'tags': ['bridal'],
     'parts': parts,
   },
@@ -216,7 +236,14 @@ const _resultsJson = <String, dynamic>{
 Access _as(String role, {bool cd = false, bool artistHead = false, bool reviewer = false}) =>
     Access(AppRole.fromString(role), const {}, roleKey: role, creativeDirector: cd, artistHead: artistHead, reelReviewer: reviewer);
 
-Future<void> _pump(WidgetTester t, Widget child, {required _Reviews svc, Access? access, Size size = const Size(1280, 900)}) async {
+Future<void> _pump(
+  WidgetTester t,
+  Widget child, {
+  required _Reviews svc,
+  Access? access,
+  Size size = const Size(1280, 900),
+  _Media? media,
+}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -224,7 +251,7 @@ Future<void> _pump(WidgetTester t, Widget child, {required _Reviews svc, Access?
     ProviderScope(
       overrides: [
         reelReviewServiceProvider.overrideWithValue(svc),
-        portfolioServiceProvider.overrideWithValue(_Media()),
+        portfolioServiceProvider.overrideWithValue(media ?? _Media()),
         clipPlayerFactoryProvider.overrideWithValue((u) => _Clip(u.toString())),
         effectiveAccessProvider.overrideWithValue(access ?? _as('hr', reviewer: true)),
         mediaProtectedProvider.overrideWithValue(false),
@@ -241,19 +268,21 @@ Future<void> _pump(WidgetTester t, Widget child, {required _Reviews svc, Access?
 
 void main() {
   group('the models', () {
-    test('a reel to review is BLIND: the look, the day and the parts — the review it got back', () {
+    test('a reel to review is BLIND: the look, the month and the parts — known by its task — the review it got back', () {
       final t = _task(
         't1',
         status: 'done',
         review: const PanelRating(overall: 4, parts: {'hair': 3}, comment: 'ok'),
       );
       expect(
-        [t.reel!.id, t.reel!.tags, t.reel!.parts, t.open],
+        [t.reel!.id, t.reel!.month, t.reel!.tags, t.reel!.parts, t.open, t.editable],
         [
-          'item_t1',
+          't1',
+          '2026-12',
           ['bridal'],
           ['makeup', 'hair'],
           false,
+          true,
         ],
       );
       expect(
@@ -300,6 +329,59 @@ void main() {
           ['Already sent.'],
         ],
       );
+    });
+
+    test('2026-12-17: the month only (an older server\'s day is cut to it); a done review the server says is no longer hers', () {
+      final old = ReelToReview.fromJson(const {'id': 'x', 'day': '2026-11-03'});
+      expect([old.month, monthLabel(old.month), monthLabel('2026-12'), monthLabel(''), monthLabel('2026-13')], [
+        '2026-11',
+        'Nov 2026',
+        'Dec 2026',
+        '',
+        '',
+      ]);
+      final locked = _task('d', status: 'done', editable: false, review: const PanelRating(overall: 3));
+      expect([locked.editable, locked.rated(const PanelRating(overall: 4)).editable], [false, false]);
+      expect(ReelTaskMedia.fromJson(const {'mediaType': 'video', 'stream': '/marketing/media/stream/t', 'direct': null}).stream, '/marketing/media/stream/t');
+    });
+
+    test('a send says how many reviewers were found when fewer than asked', () {
+      final r = SendResult.fromJson({
+        'asked': 1,
+        'sent': 1,
+        'reviews': 2,
+        'short': 1,
+        'results': [
+          {'ok': true, 'short': 1},
+        ],
+      });
+      expect([r.short, r.summary], [1, 'Sent — 2 of 3 reviewers found.']);
+      expect(const SendResult(sent: 1, reviews: 3).summary, 'Sent — 3 reviews asked for.');
+      expect(const SendResult().summary, 'Not sent.');
+    });
+
+    test('the results: each review\'s round and version, the reel\'s latest round; a page of reels and the real totals', () {
+      final r = PanelResults.fromJson({
+        'total': 120,
+        'reelsTotal': 60,
+        'page': 1,
+        'hasMore': true,
+        'reels': [
+          {
+            'itemId': 'i1',
+            'round': 2,
+            'version': 2,
+            'reviews': [
+              {'id': 'a', 'round': 2, 'version': 2, 'overall': 5},
+              {'id': 'b', 'round': 1, 'version': null, 'overall': 2},
+            ],
+          },
+        ],
+      });
+      expect([r.total, r.reelsTotal, r.hasMore, r.reels.single.round, r.reels.single.version], [120, 60, true, 2, 2]);
+      expect([for (final x in r.reels.single.reviews) (x.round, x.version)], [(2, 2), (1, null)]);
+      expect(PanelResults.fromJson(_resultsJson).reelsTotal, 1, reason: 'an older server: the reels it sent');
+      expect(PanelPerson.fromJson(const {'id': 'u', 'name': 'Ada', 'never': 'Sees who did each reel'}).never, 'Sees who did each reel');
     });
 
     test('the panel and the artist\'s reviews read from the server', () {
@@ -407,7 +489,7 @@ void main() {
   });
 
   group('Reels to review', () {
-    testWidgets('her reels, blind: the look, the day, the parts and when it is due — never who did it', (t) async {
+    testWidgets('her reels, blind: the look, the month, the parts and when it is due — never who did it', (t) async {
       final svc = _Reviews(
         open: [
           _task('a'),
@@ -490,6 +572,53 @@ void main() {
       expect(svc.rated.single.$2['comment'], 'Neat');
     });
 
+    testWidgets('blind: the month, never the day; it plays through HER TASK — never the gallery\'s player, which knows the reel', (t) async {
+      final media = _Media();
+      final svc = _Reviews(open: [_task('a'), _task('b')]);
+      await _pump(t, const ReelReviewsScreen(), svc: svc, media: media);
+      expect(t.widget<Text>(find.byKey(const Key('reel_task_heading_a'))).data, 'Bridal · Dec 2026');
+      expect(find.textContaining('2026-12-'), findsNothing);
+      await t.tap(find.byKey(const Key('reel_task_watch_b')));
+      await t.pumpAndSettle();
+      expect(svc.calls, contains('media:b'));
+      expect(find.byKey(const Key('clip_https://api.test/api/marketing/media/stream/tok_b')), findsOneWidget);
+      expect(media.asked, isEmpty, reason: 'never /artist-portfolio/items/:id/media');
+    });
+
+    testWidgets('a done review the server says is no longer hers: shown, not changeable', (t) async {
+      final svc = _Reviews(
+        done: [
+          _task('old', status: 'done', editable: false, review: const PanelRating(overall: 2)),
+          _task('new', status: 'done', review: const PanelRating(overall: 4)),
+        ],
+      );
+      await _pump(t, const ReelReviewsScreen(), svc: svc);
+      await t.tap(find.byKey(const Key('reel_reviews_tab_done')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('reel_task_locked_old')), findsOneWidget);
+      expect(find.byKey(const Key('reel_task_edit_old')), findsNothing);
+      expect(find.byKey(const Key('reel_task_edit_new')), findsOneWidget);
+      await t.tap(find.byKey(const Key('reel_task_old')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('reel_rating_form')), findsNothing, reason: 'tapping it opens nothing');
+    });
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets('fits ${size.width.toInt()} px: to review and rated', (t) async {
+        final svc = _Reviews(
+          open: [_task('a'), _task('b', parts: const ['makeup', 'hair', 'draping'], dueInDays: 0)],
+          done: [
+            _task('d', status: 'done', editable: false, review: const PanelRating(overall: 3, parts: {'hair': 4}, comment: 'Neat')),
+          ],
+        );
+        await _pump(t, const ReelReviewsScreen(), svc: svc, size: size);
+        expect(t.takeException(), isNull);
+        await t.tap(find.byKey(const Key('reel_reviews_tab_done')));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      });
+    }
+
     testWidgets('nothing to review: said so — on a phone too', (t) async {
       await _pump(t, const ReelReviewsScreen(), svc: _Reviews(), size: const Size(390, 844));
       expect(find.byKey(const Key('reel_reviews_empty_open')), findsOneWidget);
@@ -545,6 +674,122 @@ void main() {
       await t.pumpAndSettle();
       expect(svc.settings.last, {'autoSend': false});
     });
+
+    testWidgets('the Creative Director, admin and management: "Never picked", and never offered as a reviewer', (t) async {
+      final svc = _Reviews(
+        panelData: panel,
+        peopleList: const [
+          PanelPerson(id: 'u9', name: 'Ada Admin', dept: 'management', deptName: 'Management', never: 'Sees who did each reel'),
+          ...people,
+        ],
+      );
+      await _pump(t, const ReviewPanelScreen(), svc: svc, access: _as('artist', cd: true));
+      expect(t.widget<Text>(find.byKey(const Key('panel_person_state_u9'))).data, 'Never picked');
+      expect(t.widget<Text>(find.byKey(const Key('panel_person_line_u9'))).data, 'Management · Sees who did each reel');
+      await t.tap(find.byKey(const Key('panel_person_menu_u9')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('panel_person_add_u9')), findsNothing);
+      expect(find.byKey(const Key('panel_person_exclude_u9')), findsOneWidget);
+    });
+
+    testWidgets('the results: each review\'s round, the average of the latest; more reels a page at a time', (t) async {
+      Map<String, dynamic> page(int n, {required bool more}) => {
+        'total': 3,
+        'reelsTotal': 2,
+        'page': n,
+        'hasMore': more,
+        'reels': [
+          {
+            'itemId': 'p$n',
+            'title': 'Film $n',
+            'status': 'published',
+            'round': n == 1 ? 2 : 1,
+            'version': n == 1 ? 2 : 1,
+            'average': 4.5,
+            'reviews': [
+              if (n == 1) {'id': 'r1', 'round': 2, 'version': 2, 'reviewerName': 'Hema HR', 'overall': 5},
+              {'id': 'r$n-old', 'round': 1, 'version': 1, 'reviewerName': 'Sam Sales', 'overall': 2},
+            ],
+          },
+        ],
+        if (n == 1)
+          'people': [
+            {'id': 'e1', 'name': 'Zara', 'average': 4.5, 'reviews': 1},
+          ],
+      };
+      final svc = _Reviews(resultPages: {1: page(1, more: true), 2: page(2, more: false)});
+      await _pump(t, const ReviewPanelScreen(), svc: svc, access: _as('ceo'));
+      expect(find.byKey(const Key('results_reel_round_p1')), findsOneWidget);
+      expect(find.textContaining('Round 2 · v2'), findsOneWidget);
+      expect(find.textContaining('Round 1 · v1'), findsOneWidget);
+      expect(find.text('2 reels · 3 reviews'), findsOneWidget);
+      expect(find.byKey(const Key('results_reel_p2')), findsNothing);
+      await t.ensureVisible(find.byKey(const Key('results_more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('results_more')));
+      await t.pumpAndSettle();
+      expect(svc.calls, contains('results::2'));
+      expect(find.byKey(const Key('results_reel_p2')), findsOneWidget);
+      expect(find.byKey(const Key('results_more')), findsNothing, reason: 'no more');
+      expect(find.byKey(const Key('results_reel_round_p2')), findsNothing, reason: 'sent once: no rounds shown');
+    });
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets('the results with rounds fit ${size.width.toInt()} px', (t) async {
+        final svc = _Reviews(
+          resultPages: {
+            1: {
+              'total': 2,
+              'reelsTotal': 60,
+              'hasMore': true,
+              'reels': [
+                {
+                  'itemId': 'p1',
+                  'title': 'A rather long film title for a bride\'s reception look',
+                  'day': '2026-12-01',
+                  'status': 'returned',
+                  'round': 3,
+                  'version': 3,
+                  'average': 4.5,
+                  'credits': [
+                    {'id': 'e1', 'name': 'Nihala Parambil Thodika', 'part': 'makeup'},
+                    {'id': 'e2', 'name': 'Anu Krishnan', 'part': 'hair'},
+                  ],
+                  'reviews': [
+                    {
+                      'id': 'r1',
+                      'round': 3,
+                      'version': 3,
+                      'reviewerName': 'Hema Haridas',
+                      'reviewerDept': 'Human Resources',
+                      'overall': 5,
+                      'parts': [
+                        {'part': 'draping', 'name': 'Anu', 'stars': 4},
+                      ],
+                      'comment': 'A long comment about the finish and the base and the hair that goes on',
+                    },
+                  ],
+                },
+              ],
+              'people': [
+                {
+                  'id': 'e1',
+                  'name': 'Nihala Parambil Thodika',
+                  'average': 4.5,
+                  'reviews': 12,
+                  'byPart': {'makeup': 4.5, 'hair': 4.0, 'draping': 3.5},
+                },
+              ],
+            },
+          },
+        );
+        await _pump(t, const ReviewPanelScreen(), svc: svc, access: _as('ceo'), size: size);
+        expect(t.takeException(), isNull);
+        await t.ensureVisible(find.byKey(const Key('results_more')));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      });
+    }
 
     testWidgets('fits a phone', (t) async {
       await _pump(
@@ -615,6 +860,37 @@ void main() {
         'reviewers': ['u2'],
       });
       expect(find.textContaining('Sent — 1 review asked for.'), findsOneWidget);
+    });
+
+    testWidgets('"Send for review…" at random, fewer found than asked: "Sent — 2 of 3 reviewers found."', (t) async {
+      final svc = _Reviews(peopleList: people, short: 1);
+      await _pump(
+        t,
+        Consumer(
+          builder: (c, ref, _) => TextButton(
+            onPressed: () => sendForReviewDialog(c, ref, itemIds: const ['i9']),
+            child: const Text('send'),
+          ),
+        ),
+        svc: svc,
+        access: _as('artist', cd: true),
+      );
+      await t.tap(find.text('send'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('send_confirm')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Sent — 2 of 3 reviewers found.'), findsOneWidget);
+    });
+
+    testWidgets('"Send next": says how many fewer reviewers were found', (t) async {
+      final svc = _Reviews(panelData: panel, peopleList: people, short: 2);
+      await _pump(t, const ReviewPanelScreen(), svc: svc, access: _as('artist', artistHead: true));
+      await t.tap(find.byKey(const Key('send_next')));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<Text>(find.byKey(const Key('send_result'))).data,
+        '1 of 10 videos sent — 1 review asked for (2 fewer reviewers found than asked).',
+      );
     });
   });
 

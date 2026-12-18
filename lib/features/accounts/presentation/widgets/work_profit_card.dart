@@ -32,9 +32,10 @@ const _categoryLabels = <String, String>{
   'payout': 'Payout',
 };
 
-/// Red for a loss, amber for a thin margin, green otherwise.
-Color profitColor(CrmTheme crm, WorkProfit w) =>
-    w.isLoss ? crm.destructive : (w.isThin ? crm.warning : crm.success);
+/// Red for a loss, amber for a thin margin, purple for a free (marketing) work, green otherwise.
+Color profitColor(CrmTheme crm, WorkProfit w) => w.isMarketing
+    ? const Color(0xFF7C3AED)
+    : (w.isLoss ? crm.destructive : (w.isThin ? crm.warning : crm.success));
 
 /// ONE WORK'S PROFIT: what it earned (GST taken out), what it cost (artists, fleet, freelancers), and
 /// what is left — with the part of the cost that is not verified yet called out, never hidden.
@@ -101,7 +102,7 @@ class _WorkProfitCardState extends State<WorkProfitCard> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  marginText(w.marginPct),
+                  w.isMarketing ? 'Marketing work' : marginText(w.marginPct),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -271,6 +272,12 @@ class _WorkProfitCardState extends State<WorkProfitCard> {
 
   Widget _flag(CrmTheme crm, String f, WorkProfit w) {
     final (text, color, icon) = switch (f) {
+      'marketing' => (
+        'Free work — its cost is marketing cost'
+            '${w.valueGiven > 0 ? ' · value given ${profitRupees(w.valueGiven)}' : ''}',
+        const Color(0xFF7C3AED),
+        Icons.campaign_outlined,
+      ),
       'loss' => (
         'Loss — it cost more than it earned',
         crm.destructive,

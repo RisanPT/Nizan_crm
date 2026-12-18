@@ -275,9 +275,10 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
                   picture: p.picture,
                   video: true,
                   locked: p.sentBack,
+                  pending: !p.sentBack,
                   caption: p.title.isNotEmpty ? p.title : 'Video',
                   showName: true,
-                  badge: p.sentBack ? 'Sent back' : 'Waiting for CD',
+                  badge: p.sentBack ? 'Sent back' : null,
                   badgeColor: p.sentBack ? Reel.red : null,
                   onTap: () async {
                     await showMySubmission(context, post: p, client: w.client);
@@ -298,7 +299,7 @@ class _WorkDetailState extends ConsumerState<WorkDetail> {
         child: FilledButton.icon(
           key: const Key('work_submit'),
           onPressed: () async {
-            if (await showSubmitWorkSheet(context, SubmitTarget.work(bookingId: w.bookingId, client: w.client, days: [for (final d in w.days) d.day]))) _reload();
+            if (await showSubmitWorkSheet(context, SubmitTarget.work(bookingId: w.bookingId, client: w.client, days: [for (final d in w.days) d.day], myParts: w.myParts, existing: w.posts))) _reload();
           },
           icon: const Icon(Icons.send_rounded, size: 18),
           label: const Text('Submit to Creative Director'),

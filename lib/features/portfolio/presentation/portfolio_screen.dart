@@ -118,6 +118,9 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
 
   void _go(PortfolioView v) => setState(() => _view = v);
 
+  /// Room beside the search for a worded "Add raw + edited".
+  static bool _wide(BuildContext context) => MediaQuery.sizeOf(context).width >= 600;
+
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(portfolioMeProvider).value;
@@ -138,8 +141,23 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
               child: Row(children: [
                 Expanded(child: _searchBar()),
                 const SizedBox(width: 2),
-                // Instagram's ＋: her edited video (and its raw clips) to the Creative Director — once Dropbox is connected
-                if (me != null && me.dropbox)
+                // Instagram's ＋: her edited video (and its raw clips) to the Creative Director — once Dropbox is connected. With words on
+                // it where there is room (the user, 2026-12-16: artists add the raw and edited files from this screen); a phone has the
+                // worded pill first in the row below.
+                if (me != null && me.dropbox && _wide(context))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ReelPill(
+                      key: const Key('portfolio_submit'),
+                      icon: Icons.upload_rounded,
+                      label: 'Add raw + edited',
+                      tone: Reel.green,
+                      fill: Reel.greenWash,
+                      tooltip: 'Send your edited video and its raw clips to the Creative Director',
+                      onTap: () => pickWorkAndSubmit(context, me),
+                    ),
+                  )
+                else if (me != null && me.dropbox)
                   IconButton(
                     key: const Key('portfolio_submit'),
                     tooltip: 'Submit a video to the Creative Director',
@@ -245,6 +263,18 @@ class _PortfolioState extends ConsumerState<_Portfolio> {
           child: ReelPill(key: Key(key), label: label, selected: _view == v, onTap: () => _go(v)),
         );
     final pills = [
+      // a phone: the ＋ at the top with words on it — first, so it shows without scrolling the row (on a wide screen the button at the
+      // top has the words, and the row keeps its room for the filters: a mouse cannot drag it sideways)
+      if (me != null && me.dropbox && !_wide(context))
+        ReelPill(
+          key: const Key('portfolio_add_raw_edited'),
+          icon: Icons.upload_rounded,
+          label: 'Add raw + edited',
+          tone: Reel.green,
+          fill: Reel.greenWash,
+          tooltip: 'Send your edited video and its raw clips to the Creative Director',
+          onTap: () => pickWorkAndSubmit(context, me),
+        ),
       view(PortfolioView.all, 'portfolio_tab_all', all == null ? 'All' : 'All ($all)'),
       view(PortfolioView.mine, 'portfolio_tab_works', 'My Works'),
       view(PortfolioView.others, 'portfolio_tab_others', 'Other Artists'),
@@ -719,8 +749,10 @@ class _Feed extends ConsumerWidget {
             views: p.isDropbox ? 0 : p.views,
             byline: w.client, // her own work: whose bride it was
             locked: p.sentBack,
+            // waiting for the Creative Director: at 90% till she approves it — it plays then (the overlay says so: no badge)
+            pending: p.review != null && !p.sentBack,
             badge: p.review != null
-                ? (p.sentBack ? 'Sent back' : 'Waiting for CD')
+                ? (p.sentBack ? 'Sent back' : null)
                 : p.rejected
                 ? 'Rejected'
                 // the work's own state on its first tile, else the part she did on it (her hair, her draping)

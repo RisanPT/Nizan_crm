@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/bookings/data/assignment_rules.dart';
 import 'package:nizan_crm/features/bookings/data/bride_calendar.dart';
+import 'package:nizan_crm/features/bookings/data/shoot_link.dart';
 
 // ── Shoots, approved leave and each work's team on the Calendar Scheduler (the CRM report's "Other points" 2 and 5) ──────────────
 // Works and trials keep their own colours; a marketing shoot is amber (a camera), approved leave is slate (a crossed-out day). Each can
 // be switched off from the colour key. The screen loads them for the dates on show ([calendarMarksProvider]) and hands them to each
 // view, which asks for its day's ([CalendarMarksOnDay]).
+// A Marketing shoot is on the calendar once, as its SHOOT (user 2026-12-18): its makeup booking is not a work of its own here — the
+// shoot carries its makeup time, packages and artists, says when it still needs artists (the "Not assigned" filter finds it) and opens
+// the booking for the Artist Head / CRM team (and the shoot for Marketing).
 
 /// Marketing shoots.
 const kShootColor = Color(0xFFB0741C);
@@ -42,7 +48,14 @@ CalendarMarks filterCalendarMarks(
   required Set<String> associateIds,
 }) => CalendarMarks(
   shoots: layers.contains(CalendarLayer.shoots)
-      ? marks.shoots.where((s) => _passes(s.crew.map((c) => c.employeeId), staffFilter, associateIds)).toList()
+      ? marks.shoots
+            .where(
+              (s) =>
+                  // a Marketing shoot whose makeup still needs artists is "not assigned"
+                  (staffFilter == 'unassigned' && (s.makeup?.needsArtists ?? false)) ||
+                  _passes(s.crew.map((c) => c.employeeId), staffFilter, associateIds),
+            )
+            .toList()
       : const [],
   leave: layers.contains(CalendarLayer.leave)
       ? marks.leave.where((l) => _passes([l.employeeId], staffFilter, associateIds)).toList()
@@ -197,6 +210,7 @@ class CalendarDayMarks extends StatelessWidget {
               title: s.title,
               lines: [
                 [s.time, s.shootType].where((x) => x.isNotEmpty).join(' · '),
+                if (s.makeup != null) s.makeup!.needsArtists ? '${s.makeup!.line} · needs artists' : s.makeup!.line,
                 if (s.crewNames.isNotEmpty) s.crewNames,
               ],
               dense: dense,
@@ -353,6 +367,7 @@ List<String> _shootLines(CalendarShoot s) => [
   'Shoot · ${s.title}',
   [shortDay(s.date), if (s.time.isNotEmpty) s.time].join(' · '),
   if (s.shootType.isNotEmpty || s.place.isNotEmpty) [s.shootType, s.place].where((x) => x.isNotEmpty).join(' · '),
+  if (s.makeup != null) s.makeup!.needsArtists ? '${s.makeup!.line} — needs artists' : s.makeup!.line,
   if (s.crewNames.isNotEmpty) 'Crew: ${s.crewNames}',
 ];
 
@@ -368,6 +383,7 @@ Future<void> _details(
   required IconData icon,
   required String title,
   required List<(String, String)> rows,
+  List<({String key, String label, String route})> links = const [],
 }) => showDialog<void>(
   context: context,
   builder: (ctx) {
@@ -421,25 +437,48 @@ Future<void> _details(
           ],
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close'))],
+      actions: [
+        for (final l in links)
+          TextButton(
+            key: Key(l.key),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.push(l.route);
+            },
+            child: Text(l.label),
+          ),
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
+      ],
     );
   },
 );
 
-Future<void> showShootDetails(BuildContext context, CalendarShoot s) => _details(
-  context,
-  color: kShootColor,
-  icon: kShootIcon,
-  title: s.title.isEmpty ? 'Shoot' : s.title,
-  rows: [
-    ('Day', longDay(s.date)),
-    ('Time', s.time),
-    ('Type', s.shootType),
-    ('Place', s.place),
-    ('Status', _statusWord(s.status)),
-    ('Crew', s.crew.map((c) => c.role.isEmpty ? c.name : '${c.name} (${c.role})').join(', ')),
-  ],
-);
+Future<void> showShootDetails(BuildContext context, CalendarShoot s) {
+  final access = ProviderScope.containerOf(context, listen: false).read(effectiveAccessProvider);
+  final m = s.makeup;
+  return _details(
+    context,
+    color: kShootColor,
+    icon: kShootIcon,
+    title: s.title.isEmpty ? 'Shoot' : s.title,
+    rows: [
+      ('Day', longDay(s.date)),
+      ('Time', s.time),
+      ('Type', s.shootType),
+      ('Place', s.place),
+      ('Status', _statusWord(s.status)),
+      if (m != null) ('Makeup', [m.line.replaceFirst('Makeup', '').trim(), if (m.needsArtists) 'needs artists'].where((x) => x.isNotEmpty).join(' — ')),
+      if (m != null && m.bookingNumber.isNotEmpty) ('Booking', m.bookingNumber),
+      ('Crew', s.crew.map((c) => c.role.isEmpty ? c.name : '${c.name} (${c.role})').join(', ')),
+    ],
+    links: [
+      // the Artist Head / CRM team give its makeup artists on the booking; Marketing runs the shoot
+      if (m != null && (access.canAllocateArtists || access.canSeeBookings))
+        (key: 'cal_shoot_open_makeup', label: m.needsArtists ? 'Assign artists' : 'Open makeup booking', route: '/booking/manage/${m.bookingId}'),
+      if (access.canSeeCreativeWork) (key: 'cal_shoot_open_plan', label: 'Open shoot', route: shootPlanLink(s.id)),
+    ],
+  );
+}
 
 Future<void> showLeaveDetails(BuildContext context, CalendarLeave l) => _details(
   context,

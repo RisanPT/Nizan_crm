@@ -141,12 +141,23 @@ class _CostCard extends StatelessWidget {
           _line('rv_cost_ads', 'Ad spend', c.adSpend),
           _line('rv_cost_offline', 'Offline & events', c.offlineEvents),
           _line('rv_cost_shoots', 'Shoots (approved)', c.shoots),
+          _line('rv_cost_free', c.freeWorksCount > 0 ? 'Free works (${c.freeWorksCount})' : 'Free works', c.freeWorks),
           const Divider(height: 12),
           _line('rv_cost_total', 'Total', c.total, strong: true),
           if (c.shootsAwaiting > 0)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text('${hubInr(c.shootsAwaiting)} of shoot costs are waiting for the Finance Head and are not counted yet.', key: const Key('rv_cost_awaiting'), style: mktText(11.5, color: Mkt.warn, weight: FontWeight.w600)),
+            ),
+          if (c.freeWorksCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Free works = influencer collaborations, marketing shoots and complimentary works: their artists, travel, vehicles and '
+                'freelancers. They gave ${hubInr(c.valueGiven)} of work at client prices (not counted as cost).',
+                key: const Key('rv_cost_free_note'),
+                style: mktText(11.5, color: Mkt.inkSoft),
+              ),
             ),
         ]),
       );
@@ -255,7 +266,9 @@ List<List<Object?>> revenueCsvRows(RevenueReport r) {
     ['Ad spend', r.costs.adSpend],
     ['Offline & events', r.costs.offlineEvents],
     ['Shoots (approved)', r.costs.shoots],
+    ['Free works (influencer / marketing shoot / complimentary)', r.costs.freeWorks],
     ['Total', r.costs.total],
+    ['Free works: value given at client prices (not counted)', r.costs.valueGiven],
     ['Shoot costs awaiting approval (not counted)', r.costs.shootsAwaiting],
     [],
     ['Campaign', 'Platform', 'Brand', 'Spend', 'Bookings', 'Revenue', 'Return'],

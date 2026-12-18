@@ -13,6 +13,7 @@ import 'core/utils/booking_print_service.dart';
 import 'providers/dio_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/alarm_ring_overlay.dart';
+import 'core/widgets/app_pull_to_refresh.dart';
 import 'core/network/connection_banner.dart';
  
 import 'services/notification_service.dart';
@@ -24,7 +25,8 @@ void main() async {
   await NotificationService().init();
   // Android-only follow-up alarms (no-op on web/iOS).
   await FollowUpAlarmService.instance.init();
-  runApp(const ProviderScope(child: MyApp()));
+  // pullRefreshObserver: pull-to-refresh on every page reloads the data providers alive (app_pull_to_refresh.dart)
+  runApp(ProviderScope(observers: [pullRefreshObserver], child: const MyApp()));
 }
 
 /// Last-resort safety net for errors nothing else caught:

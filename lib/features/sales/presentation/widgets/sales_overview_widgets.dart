@@ -37,6 +37,16 @@ String rangeLabel(String from, String to) {
   return '${DateFormat('d MMM yyyy').format(a)} – ${DateFormat('d MMM yyyy').format(b)}';
 }
 
+/// "1 – 17 Nov", "29 Nov – 5 Dec", "Mon, 16 Dec" — a period named without its year, for "vs …" notes.
+String shortRangeLabel(String from, String to) {
+  final a = DateTime.tryParse(from);
+  final b = DateTime.tryParse(to);
+  if (a == null || b == null) return '';
+  if (from == to) return DateFormat('EEE, d MMM').format(a);
+  if (a.year == b.year && a.month == b.month) return '${a.day} – ${DateFormat('d MMM').format(b)}';
+  return '${DateFormat('d MMM').format(a)} – ${DateFormat('d MMM').format(b)}';
+}
+
 class DashCard extends StatelessWidget {
   const DashCard({super.key, required this.child, this.title, this.subtitle, this.trailing, this.padding});
   final Widget child;
@@ -351,20 +361,26 @@ class _TargetBar extends StatelessWidget {
 // ── Key numbers ─────────────────────────────────────────────────────────────
 
 class KpiGrid extends StatelessWidget {
-  const KpiGrid({super.key, required this.data, required this.isMobile});
+  const KpiGrid({super.key, required this.data, required this.isMobile, this.onBookingsTap});
   final SalesOverview data;
   final bool isMobile;
+
+  /// Opens the bookings behind the Bookings figure (which count, which are left out and why).
+  final VoidCallback? onBookingsTap;
 
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     final k = data.kpis;
+    final prev = shortRangeLabel(data.prevFrom, data.prevTo);
+    final check = data.check;
 
     String delta(num now, num before, {bool isMoney = false}) {
       final d = now - before;
-      if (d == 0) return 'same as previous period';
+      final than = prev.isEmpty ? 'previous period' : prev;
+      if (d == 0) return 'same as $than';
       final s = isMoney ? money(d.abs().toDouble()) : '${d.abs()}';
-      return '${d > 0 ? '+' : '−'}$s vs previous period';
+      return '${d > 0 ? '+' : '−'}$s vs $than';
     }
 
     final tiles = <_KpiTile>[
@@ -382,9 +398,17 @@ class KpiGrid extends StatelessWidget {
       ),
       _KpiTile(
         key: const ValueKey('kpi-bookings'),
-        label: 'Bookings',
+        label: 'Bookings made',
         value: '${k.bookings}',
         note: delta(k.bookings, data.prevBookings),
+        // what Monthly Bookings (booking date) shows besides: the bookings this figure leaves out, and why
+        extra: check == null
+            ? null
+            : check.leftOut == 0
+                ? 'All ${check.total} made are counted'
+                : 'Not counted: ${check.leftOutLabel}',
+        extraColor: check != null && check.leftOut > 0 ? const Color(0xFFB45309) : null,
+        onTap: onBookingsTap,
         icon: Icons.event_available_outlined,
         color: _cSaved,
       ),
@@ -428,15 +452,38 @@ class _KpiTile extends StatelessWidget {
     required this.icon,
     required this.color,
     this.noteColor,
+    this.extra,
+    this.extraColor,
+    this.onTap,
   });
   final String label, value, note;
   final IconData icon;
   final Color color;
   final Color? noteColor;
 
+  /// A second note line (e.g. what the figure leaves out).
+  final String? extra;
+  final Color? extraColor;
+
+  /// Opens what is behind the figure; shows a "See list" hint when set.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
+    final tile = _body(crm);
+    if (onTap == null) return tile;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: tile,
+      ),
+    );
+  }
+
+  Widget _body(CrmTheme crm) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -461,6 +508,7 @@ class _KpiTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
               ),
+              if (onTap != null) Icon(Icons.list_alt_rounded, size: 16, color: crm.textSecondary),
             ],
           ),
           const SizedBox(height: 10),
@@ -475,6 +523,13 @@ class _KpiTile extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11.5, color: noteColor ?? crm.textSecondary)),
+          if (extra != null) ...[
+            const SizedBox(height: 2),
+            Text(extra!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: extraColor ?? crm.textSecondary)),
+          ],
         ],
       ),
     );

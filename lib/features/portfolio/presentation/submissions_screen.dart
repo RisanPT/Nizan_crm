@@ -223,6 +223,34 @@ class _SubmissionCardState extends ConsumerState<SubmissionCard> {
     }
   }
 
+  /// A send-back by mistake (the video was in Reels): back in Reels as it was.
+  Future<void> _putBack() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Put it back in Reels?'),
+        content: const Text('It goes back into Reels as it was, in its old place. Its artists no longer see it locked.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('submission_put_back_confirm'), onPressed: () => Navigator.pop(c, true), child: const Text('Put back')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(portfolioServiceProvider).reviewItem(s.id, ReviewDecision.putBack(version: s.version));
+      refreshPortfolioScreens(ref);
+      if (mounted) showSuccessSnackBar(context, 'Back in Reels.');
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackBar(context, e);
+      refreshPortfolioScreens(ref);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _sendBack() async {
     final sent = await showSendBackDialog(
       context,
@@ -236,7 +264,7 @@ class _SubmissionCardState extends ConsumerState<SubmissionCard> {
   }
 
   Future<void> _reject() async {
-    final it = await showRejectItemDialog(context, id: s.id, what: 'this video');
+    final it = await showRejectItemDialog(context, id: s.id, what: 'this video', version: s.version);
     if (it == null || !mounted) return;
     refreshPortfolioScreens(ref);
     showSuccessSnackBar(context, 'Kept out as Rejected — for training. HR is told to assign a training.');
@@ -294,6 +322,12 @@ class _SubmissionCardState extends ConsumerState<SubmissionCard> {
             style: const TextStyle(fontSize: 12.5, color: Reel.soft, fontWeight: FontWeight.w600),
           ),
         if (s.people.isNotEmpty) Text(creditLine(s.people), style: const TextStyle(fontSize: 12.5, color: Reel.muted)),
+        // the full look (the day's team credited) or one part (only the one who sent it) — the user, 2026-12-16
+        Text(
+          s.look == kLookPart ? '${s.lookLabel.isNotEmpty ? s.lookLabel : 'One part'} only · her own portfolio' : 'Full look · the day\'s team',
+          key: Key('submission_look_${s.id}'),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: s.look == kLookPart ? Reel.amberInk : Reel.soft),
+        ),
         // may we post it — the bride's answer
         if (s.consent != null) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: ConsentChip(consent: s.consent!)),
         Text(
@@ -425,6 +459,14 @@ class _SubmissionCardState extends ConsumerState<SubmissionCard> {
                     label: const Text('Send back…'),
                   ),
                 ],
+                if (s.returned && s.canPutBack)
+                  OutlinedButton.icon(
+                    key: Key('submission_put_back_${s.id}'),
+                    onPressed: _busy ? null : _putBack,
+                    style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+                    icon: const Icon(Icons.undo_rounded, size: 18),
+                    label: const Text('Put back in Reels'),
+                  ),
                 TextButton(key: Key('submission_credits_${s.id}'), onPressed: _busy ? null : _credits, child: const Text('Edit credits')),
                 TextButton(
                   key: Key('submission_reject_${s.id}'),

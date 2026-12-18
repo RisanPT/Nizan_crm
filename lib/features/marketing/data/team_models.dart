@@ -317,6 +317,7 @@ class TeamTask {
     required this.id, required this.title, this.description = '', this.assigneeId = '', this.assignee = '', this.brand = TeamBrand.main, this.group = '', this.groupId,
     this.projectLabel = '', this.isDeliverable = false, this.dueDate, this.priority = 'medium', this.status = WorkStatus.notStarted, this.progress = 0, this.overdue = false,
     this.comments = const [], this.initiativeId, this.devProjectId, this.source = 'task', this.requestStatus, this.link, this.canEdit = true, this.createdByMe = false,
+    this.job, this.canPlan = true, this.canDelete = true,
   });
   final String id;
   final String title;
@@ -328,6 +329,17 @@ class TeamTask {
   final bool canEdit;
   final bool createdByMe;
   bool get isRequest => source == 'request';
+
+  /// Made for an edit job or a work's footage (backend services/taskJobs.js): it moves with that work in Portfolio Management, so it is
+  /// not changed or deleted here. Null for an ordinary task.
+  final TaskJob? job;
+  bool get isJob => job != null;
+
+  /// May change the title, brief, due date and priority — the Marketing Manager, or whoever made the task (backend marketingTaskRules).
+  final bool canPlan;
+
+  /// May delete it: the Marketing Manager, or its maker while it is still their own; never a job task or a request.
+  final bool canDelete;
   final String description;
   final String assigneeId;
   final String assignee;
@@ -368,7 +380,27 @@ class TeamTask {
         link: j['link']?.toString(),
         canEdit: j['canEdit'] != false,
         createdByMe: j['createdByMe'] == true,
+        job: j['job'] is Map ? TaskJob.fromJson(Map<String, dynamic>.from(j['job'] as Map)) : null,
+        canPlan: j['canPlan'] != false,
+        canDelete: j['canDelete'] != false,
       );
+}
+
+/// The work a task was made for (backend services/taskJobs.js jobView): 'edit' (a shoot's edit job) or 'footage' (a work's footage).
+class TaskJob {
+  const TaskJob({required this.kind, this.label = '', this.link = '', this.how = ''});
+  final String kind;
+
+  /// "an edit job" / "a footage edit".
+  final String label;
+
+  /// Where the work is run — Portfolio Management.
+  final String link;
+
+  /// One sentence: how the task moves.
+  final String how;
+
+  factory TaskJob.fromJson(Map<String, dynamic> j) => TaskJob(kind: _s(j['kind']), label: _s(j['label']), link: _s(j['link']), how: _s(j['how']));
 }
 
 /// Which tasks the Tasks tab lists: everyone's (a member only ever gets their own), mine, or the ones I made.

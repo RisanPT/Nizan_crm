@@ -1783,7 +1783,7 @@ class Sidebar extends ConsumerWidget {
                             onTap: () => context.go('/marketing/dashboard'),
                           ),
                         ),
-                      if (access.canSeeSub('marketing.eod') || access.canManageMarketing)
+                      if (access.canSeeMarketingTeam)
                         Padding(
                           padding: const EdgeInsets.only(left: 14),
                           child: _SidebarItem(
@@ -1794,7 +1794,7 @@ class Sidebar extends ConsumerWidget {
                             onTap: () => context.go('/marketing/team'),
                           ),
                         ),
-                      if (access.canSeeSub('marketing.eod') || access.canManageMarketing)
+                      if (access.canSeeMarketingTeam)
                         Padding(
                           padding: const EdgeInsets.only(left: 14),
                           child: _SidebarItem(

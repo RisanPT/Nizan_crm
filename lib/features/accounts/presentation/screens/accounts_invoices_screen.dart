@@ -1316,6 +1316,7 @@ class _AccountsInvoicesScreenState extends ConsumerState<AccountsInvoicesScreen>
                       : 'Send invoices on WhatsApp from the web CRM',
                   buildDocument: () async => WhatsAppDocument(
                     html: html,
+                    fallbackPdf: () => buildGstInvoicePdfBytes(b),
                     filename: gstInvoicePdfFileName(b),
                     kind: 'invoice',
                     bookingId: b.id,

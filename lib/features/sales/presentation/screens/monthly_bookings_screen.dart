@@ -13,6 +13,7 @@ import 'package:nizan_crm/core/config/sales_rules.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/sales/utils/second_look.dart';
+import 'package:nizan_crm/core/config/work_type.dart';
 
 const _months = [
   '', 'January', 'February', 'March', 'April', 'May', 'June',
@@ -34,11 +35,34 @@ double _balanceOf(Booking b) {
   return v > 0 ? v : 0.0;
 }
 
+/// "1 – 17 Dec 2026" — a range of days that is not whole months.
+String _dayRangeLabel(DateTimeRange r) {
+  final a = r.start, b = r.end;
+  if (a.year == b.year && a.month == b.month) {
+    return a.day == b.day ? DateFormat('d MMM yyyy').format(a) : '${a.day} – ${DateFormat('d MMM yyyy').format(b)}';
+  }
+  return '${DateFormat('d MMM').format(a)} – ${DateFormat('d MMM yyyy').format(b)}';
+}
+
+bool _wholeMonths(DateTimeRange r) => r.start.day == 1 && r.end.day == DateTime(r.end.year, r.end.month + 1, 0).day;
+
 /// Sales → Monthly Bookings. Shows every booking that falls in the selected
 /// month, switchable between EVENT-date basis (`bookingDate`) and BOOKING-date
 /// basis (`createdAt`), with month totals and a searchable list.
+///
+/// The totals (Bookings, Revenue, Advance, Balance) follow the Sales Dashboard's
+/// rule (core/config/sales_rules.dart saleBucketOf): confirmed sales only — a
+/// request still waiting, a cancelled booking and one entered by a user out of
+/// sales totals are listed and counted in their own tiles. So by booking date,
+/// for the same days, the Bookings tile equals the dashboard's "Bookings made".
 class MonthlyBookingsScreen extends HookConsumerWidget {
-  const MonthlyBookingsScreen({super.key});
+  const MonthlyBookingsScreen({super.key, this.initialBasis, this.initialFrom, this.initialTo});
+
+  /// 'booked' opens on the booking (created) date; anything else on the event date.
+  final String? initialBasis;
+
+  /// Opens on these days (the Sales Dashboard's period) instead of this month.
+  final DateTime? initialFrom, initialTo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,11 +70,15 @@ class MonthlyBookingsScreen extends HookConsumerWidget {
     final crm = context.crmColors;
     final now = DateTime.now();
 
-    final month = useState<DateTime>(DateTime(now.year, now.month));
-    final eventBasis = useState<bool>(true); // true = event date, false = booking date
+    final from = initialFrom, to = initialTo;
+    final opened = from != null && to != null && !to.isBefore(from)
+        ? DateTimeRange(start: DateTime(from.year, from.month, from.day), end: DateTime(to.year, to.month, to.day))
+        : null;
+    final month = useState<DateTime>(opened == null ? DateTime(now.year, now.month) : DateTime(opened.start.year, opened.start.month));
+    final eventBasis = useState<bool>(initialBasis != 'booked'); // true = event date, false = booking date
     final query = useState<String>('');
-    // When set, the screen shows a MONTH RANGE (e.g. Mar–Aug) instead of one month.
-    final range = useState<DateTimeRange?>(null);
+    // When set, the screen shows a MONTH RANGE (e.g. Mar–Aug) — or the days it was opened on — instead of one month.
+    final range = useState<DateTimeRange?>(opened);
     // Only bookings that include a second-look add-on (Hindu extra look / Christian Manthrakodi look).
     final secondLookOnly = useState<bool>(false);
 
@@ -107,7 +135,7 @@ class MonthlyBookingsScreen extends HookConsumerWidget {
           final rEnd = useRange ? DateTime(r.end.year, r.end.month, r.end.day, 23, 59, 59) : null;
           String mon3(DateTime d) => _months[d.month].substring(0, 3);
           final periodLabel = useRange
-              ? '${mon3(r.start)} ${r.start.year} – ${mon3(r.end)} ${r.end.year}'
+              ? (_wholeMonths(r) ? '${mon3(r.start)} ${r.start.year} – ${mon3(r.end)} ${r.end.year}' : _dayRangeLabel(r))
               : '${_months[m.month]} ${m.year}';
 
           // Bookings whose chosen-basis date lands in the selected month OR range.
@@ -130,14 +158,20 @@ class MonthlyBookingsScreen extends HookConsumerWidget {
                   b.service.toLowerCase().contains(q) ||
                   b.displayBookingNumber.toLowerCase().contains(q)).toList();
 
-          // Totals from the whole month (not the search subset).
-          final active = inMonth.where((b) => !_isCancelled(b.status)).toList();
-          final revenue = active
-              .where((b) => b.countsTowardSales)
-              .fold<double>(0, (s, b) => s + b.totalPrice);
-          final advance = active.fold<double>(0, (s, b) => s + b.advanceAmount);
-          final balance = active.fold<double>(0, (s, b) => s + _balanceOf(b));
-          final cancelled = inMonth.length - active.length;
+          // Totals from the whole month (not the search subset), by the Sales Dashboard's rule: sales only. The rest are listed
+          // and counted in their own tiles, so the figures add up to the list.
+          SaleBucket bucketOf(Booking b) => saleBucketOf(b.status, counts: b.countsTowardSales, workType: b.workType);
+          final sales = inMonth.where((b) => bucketOf(b) == SaleBucket.counted).toList();
+          int howMany(SaleBucket k) => inMonth.where((b) => bucketOf(b) == k).length;
+          final revenue = sales.fold<double>(0, (s, b) => s + b.totalPrice);
+          final advance = sales.fold<double>(0, (s, b) => s + b.advanceAmount);
+          final balance = sales.fold<double>(0, (s, b) => s + _balanceOf(b));
+          final waiting = howMany(SaleBucket.waiting);
+          final cancelled = howMany(SaleBucket.cancelled);
+          final notCounted = howMany(SaleBucket.notCounted);
+          // free works (influencer / marketing shoot / complimentary): charged nothing — counted apart, with their value given
+          final freeWorks = inMonth.where((b) => bucketOf(b) == SaleBucket.nonPaying).toList();
+          final valueGiven = freeWorks.fold<double>(0, (s, b) => s + b.valueGiven);
 
           return Column(
             children: [
@@ -164,13 +198,27 @@ class MonthlyBookingsScreen extends HookConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
                     children: [
                       _Stats(
-                        count: inMonth.length,
+                        count: sales.length,
                         revenue: revenue,
                         advance: advance,
                         balance: balance,
+                        waiting: waiting,
                         cancelled: cancelled,
+                        notCounted: notCounted,
+                        freeWorks: freeWorks.length,
+                        valueGiven: valueGiven,
                         crm: crm,
                       ),
+                      if (sales.length != inMonth.length)
+                        Padding(
+                          key: const Key('monthly_totals_note'),
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Bookings, Revenue, Advance and Balance count sales only — the Sales Dashboard\'s rule. '
+                            'The list shows all ${inMonth.length}.',
+                            style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+                          ),
+                        ),
                       12.h,
                       Row(
                         children: [
@@ -440,12 +488,20 @@ class _Stats extends StatelessWidget {
     required this.balance,
     required this.cancelled,
     required this.crm,
+    this.waiting = 0,
+    this.notCounted = 0,
+    this.freeWorks = 0,
+    this.valueGiven = 0,
   });
   final int count;
   final double revenue;
   final double advance;
   final double balance;
   final int cancelled;
+  final int waiting;
+  final int notCounted;
+  final int freeWorks;
+  final double valueGiven;
   final CrmTheme crm;
 
   @override
@@ -455,7 +511,11 @@ class _Stats extends StatelessWidget {
       _tile('Revenue', _money(revenue), Icons.payments_rounded, crm.success),
       _tile('Advance', _money(advance), Icons.savings_rounded, crm.primary),
       _tile('Balance', _money(balance), Icons.account_balance_wallet_rounded, crm.warning),
+      if (waiting > 0) _tile('Waiting to confirm', '$waiting', Icons.hourglass_top_rounded, crm.warning),
       if (cancelled > 0) _tile('Cancelled', '$cancelled', Icons.cancel_outlined, crm.destructive),
+      if (freeWorks > 0)
+        _tile('Free works · value ${_money(valueGiven)}', '$freeWorks', Icons.volunteer_activism_outlined, const Color(0xFF7C3AED)),
+      if (notCounted > 0) _tile('Not in sales totals', '$notCounted', Icons.person_off_outlined, crm.textSecondary),
     ];
     return LayoutBuilder(builder: (ctx, c) {
       final perRow = c.maxWidth >= 900 ? tiles.length : (c.maxWidth >= 520 ? 3 : 2);
@@ -562,13 +622,23 @@ class _BookingCard extends StatelessWidget {
           10.h,
           _Details(booking: booking, crm: crm),
           const Divider(height: 22),
-          Row(
-            children: [
-              Expanded(child: _kv('Total', _money(booking.totalPrice), crm.textPrimary)),
-              Expanded(child: _kv('Advance', _money(booking.advanceAmount), crm.success)),
-              Expanded(child: _kv('Balance', _money(balance), balance > 0 ? crm.warning : crm.textSecondary)),
-            ],
-          ),
+          // a free work is charged nothing: its value given, not a total / advance / balance
+          if (booking.isNonPaying)
+            Row(
+              key: ValueKey('monthly_free_${booking.id}'),
+              children: [
+                Expanded(child: _kv(workTypeTag(booking.workType), 'Charged ₹0', const Color(0xFF7C3AED))),
+                Expanded(child: _kv('Value given', _money(booking.valueGiven), crm.textPrimary)),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: _kv('Total', _money(booking.totalPrice), crm.textPrimary)),
+                Expanded(child: _kv('Advance', _money(booking.advanceAmount), crm.success)),
+                Expanded(child: _kv('Balance', _money(balance), balance > 0 ? crm.warning : crm.textSecondary)),
+              ],
+            ),
         ],
       ),
     );

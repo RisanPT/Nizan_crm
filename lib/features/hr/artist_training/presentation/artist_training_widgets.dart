@@ -275,6 +275,15 @@ class AtPersonTile extends StatelessWidget {
                           color: crm.textSecondary,
                         ),
                       ),
+                    if (p.limited)
+                      Text(
+                        'Not in your department',
+                        key: Key('at_limited_${itemId}_${p.id}'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: crm.textSecondary,
+                        ),
+                      ),
                     if (p.phone.isNotEmpty)
                       Row(
                         children: [
@@ -307,7 +316,8 @@ class AtPersonTile extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (showDetails)
+              // not one of hers: no details page, no training to assign (the server refuses both — 2026-12-17)
+              if (showDetails && !p.limited)
                 OutlinedButton(
                   key: Key('at_details_${itemId}_${p.id}'),
                   onPressed: p.name.isEmpty ? null : onOpen,
@@ -316,7 +326,7 @@ class AtPersonTile extends StatelessWidget {
                   ),
                   child: const Text('Details'),
                 ),
-              if (canAssign && p.name.isNotEmpty && p.active)
+              if (canAssign && p.name.isNotEmpty && p.active && !p.limited)
                 p.trainingState == 'none'
                     ? FilledButton.icon(
                         key: Key('at_assign_${itemId}_${p.id}'),

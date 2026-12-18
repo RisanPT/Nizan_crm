@@ -410,7 +410,10 @@ class _PersonRow extends ConsumerWidget {
     final crm = context.crmColors;
     final p = person;
     final svc = ref.read(reelReviewServiceProvider);
-    final (String label, Color color) = p.excluded
+    final never = p.never.isNotEmpty;
+    final (String label, Color color) = never
+        ? ('Never picked', crm.textSecondary)
+        : p.excluded
         ? ('Left out', crm.destructive)
         : p.paused
         ? ('Paused to ${dayLabel(p.pausedUntil)}', Colors.orange.shade800)
@@ -423,7 +426,8 @@ class _PersonRow extends ConsumerWidget {
       if (p.expired > 0) '${p.expired} missed',
     ].join(' · ');
     final actions = <(String, String, Future<void> Function())>[
-      if (!p.excluded && !p.added && !(mode == 'everyone')) ('add', 'Add as a reviewer', () => svc.addPeople([p.id])),
+      // the Creative Director, admin and management see who did each reel: never on the panel (2026-12-17)
+      if (!never && !p.excluded && !p.added && !(mode == 'everyone')) ('add', 'Add as a reviewer', () => svc.addPeople([p.id])),
       if (p.added) ('remove', 'Take off the panel', () => svc.removePerson(p.id)),
       if (!p.excluded) ('exclude', 'Leave out (never picked)', () => svc.exclude(p.id)),
       if (p.excluded) ('include', 'Let them review again', () => svc.include(p.id)),
@@ -440,7 +444,11 @@ class _PersonRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text([p.deptName, if (counts.isNotEmpty) counts].join(' · '), style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                Text(
+                  [p.deptName, if (never) p.never, if (counts.isNotEmpty) counts].join(' · '),
+                  key: Key('panel_person_line_${p.id}'),
+                  style: TextStyle(fontSize: 12, color: crm.textSecondary),
+                ),
               ],
             ),
           ),
@@ -514,7 +522,8 @@ class _SendTabState extends ConsumerState<_SendTab> {
           ? 'Every video in the gallery has been sent already.'
           : r.sent == 0
           ? 'None went: ${r.reasons.isEmpty ? 'nobody can review them' : r.reasons.join(' ')}'
-          : '${r.sent} of ${r.asked} videos sent — ${r.reviews} reviews asked for.';
+          : '${r.sent} of ${r.asked} videos sent — ${r.reviews} review${r.reviews == 1 ? '' : 's'} asked for'
+                '${r.short > 0 ? ' (${r.short} fewer reviewers found than asked)' : ''}.';
     } catch (e) {
       _result = friendlyErrorMessage(e);
     }
@@ -597,7 +606,7 @@ Future<void> sendForReviewDialog(BuildContext context, WidgetRef ref, {required 
   );
   if (result == null || !context.mounted) return;
   final parts = [
-    if (result.sent > 0) 'Sent — ${result.reviews} review${result.reviews == 1 ? '' : 's'} asked for.' else 'Not sent.',
+    result.summary,
     ...result.reasons,
     if (result.refused.isNotEmpty) 'Not given to: ${result.refused.join('; ')}.',
   ];
@@ -762,14 +771,60 @@ class _ResultsTab extends ConsumerStatefulWidget {
 class _ResultsTabState extends ConsumerState<_ResultsTab> {
   String _part = '';
 
+  /// Pages of reels shown (50 a page — the server's); "More reels" adds one.
+  int _pages = 1;
+
   String _avg(double? v) => v == null ? '—' : '${v.toStringAsFixed(1)}★';
+
+  void _setPart(String part) => setState(() {
+    _part = part;
+    _pages = 1;
+  });
+
+  /// The reels of pages 2… (page 1's are in [first]), and the "More reels" button while there are more.
+  List<Widget> _laterPages(PanelResults first) {
+    final out = <Widget>[];
+    var more = first.hasMore;
+    for (var page = 2; page <= _pages && more; page++) {
+      final async = ref.watch(panelResultsProvider((artist: '', part: _part, page: page)));
+      final r = async.asData?.value;
+      if (r == null) {
+        out.add(
+          async.hasError
+              ? AppErrorView(error: async.error!, onRetry: () => ref.invalidate(panelResultsProvider((artist: '', part: _part, page: page))))
+              : const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+        );
+        return out;
+      }
+      out.addAll([for (final reel in r.reels) _ResultReel(reel: reel)]);
+      more = r.hasMore;
+    }
+    if (more) {
+      out.add(
+        Center(
+          child: OutlinedButton(
+            key: const Key('results_more'),
+            onPressed: () => setState(() => _pages += 1),
+            child: const Text('More reels'),
+          ),
+        ),
+      );
+    }
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
-    final q = (artist: '', part: _part);
+    final q = (artist: '', part: _part, page: 1);
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(panelResultsProvider(q)),
+      onRefresh: () async {
+        setState(() => _pages = 1);
+        ref.invalidate(panelResultsProvider);
+      },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -781,14 +836,14 @@ class _ResultsTabState extends ConsumerState<_ResultsTab> {
                 key: const Key('results_part_all'),
                 label: const Text('Every part'),
                 selected: _part.isEmpty,
-                onSelected: (_) => setState(() => _part = ''),
+                onSelected: (_) => _setPart(''),
               ),
               for (final (k, label) in kParts)
                 ChoiceChip(
                   key: Key('results_part_$k'),
                   label: Text(label),
                   selected: _part == k,
-                  onSelected: (_) => setState(() => _part = k),
+                  onSelected: (_) => _setPart(k),
                 ),
             ],
           ),
@@ -820,7 +875,9 @@ class _ResultsTabState extends ConsumerState<_ResultsTab> {
                           context,
                           key: const Key('results_people'),
                           title: 'By person',
-                          note: 'Each person\'s own part\'s stars (the overall where the part was not rated).',
+                          note:
+                              'Each person\'s own part\'s stars (the overall where the part was not rated) — of each reel\'s latest round: '
+                              'a video sent again is counted by its newest reviews.',
                           children: [
                             for (final p in r.people)
                               Padding(
@@ -856,8 +913,10 @@ class _ResultsTabState extends ConsumerState<_ResultsTab> {
                         ),
                         _card(
                           context,
+                          key: const Key('results_reels'),
                           title: 'By reel',
-                          children: [for (final reel in r.reels) _ResultReel(reel: reel)],
+                          note: '${r.reelsTotal} reel${r.reelsTotal == 1 ? '' : 's'} · ${r.total} review${r.total == 1 ? '' : 's'}',
+                          children: [for (final reel in r.reels) _ResultReel(reel: reel), ..._laterPages(r)],
                         ),
                       ],
               ),
@@ -922,12 +981,27 @@ class _ResultReel extends StatelessWidget {
                 if (reel.status != 'published' && reel.status.isNotEmpty)
                   Text('Now: ${reel.status}', style: TextStyle(fontSize: 11.5, color: crm.destructive)),
                 const SizedBox(height: 4),
+                if (reel.round > 1)
+                  Text(
+                    'Sent ${reel.round} times — the average is of round ${reel.round} (v${reel.version})',
+                    key: Key('results_reel_round_${reel.itemId}'),
+                    style: TextStyle(fontSize: 11.5, color: crm.textSecondary),
+                  ),
                 for (final rv in reel.reviews)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text.rich(
                       TextSpan(
                         children: [
+                          if (reel.round > 1)
+                            TextSpan(
+                              text: 'Round ${rv.round}${rv.version == null ? '' : ' · v${rv.version}'}  ',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: rv.round == reel.round ? crm.primary : crm.textSecondary,
+                              ),
+                            ),
                           TextSpan(
                             text: '${'★' * rv.overall}${'☆' * (5 - rv.overall)} ',
                             style: TextStyle(color: Colors.amber.shade800),

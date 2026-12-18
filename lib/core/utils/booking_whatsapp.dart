@@ -23,6 +23,10 @@ Future<WhatsAppDocument> bookingConfirmationDocument(Booking booking) async {
   if (html != null) {
     return WhatsAppDocument(
       html: html,
+      fallbackPdf: () => buildBookingPdfBytes(
+        booking,
+        variant: BookingPrintVariant.clientConfirmation,
+      ),
       filename: filename,
       kind: 'confirmation',
       bookingId: booking.id,

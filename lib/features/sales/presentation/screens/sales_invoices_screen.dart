@@ -24,6 +24,7 @@ import 'package:nizan_crm/features/bookings/utils/package_filter.dart';
 import '../../../../core/providers/auth_provider.dart';
 import '../../../../presentation/widgets/export_sales_report_dialog.dart';
 import '../../../../core/utils/booking_print_service.dart';
+import 'package:nizan_crm/core/utils/booking_whatsapp.dart';
 import 'package:nizan_crm/core/widgets/whatsapp_send_buttons.dart';
 import '../../../../services/zone_service.dart';
 import '../../../../services/state_service.dart';

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/widgets/range_calendar.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
 import 'package:nizan_crm/features/portfolio/presentation/locked_reel.dart';
@@ -26,11 +28,16 @@ const kEditedNames = ['Reel', 'Full film', 'Highlights', 'Teaser'];
 /// What a submit sheet sends: a NEW video of one of her works ([bookingId], on one of [days]) — or a NEW VERSION of one she sent
 /// ([itemId]).
 class SubmitTarget {
-  const SubmitTarget.work({required this.bookingId, required this.days, this.client = ''})
-    : itemId = '',
-      version = 0,
-      title = '',
-      sentBack = null;
+  const SubmitTarget.work({
+    required this.bookingId,
+    required this.days,
+    this.client = '',
+    this.myParts = const [],
+    this.existing = const [],
+  }) : itemId = '',
+       version = 0,
+       title = '',
+       sentBack = null;
   SubmitTarget.newVersion({
     required this.itemId,
     required this.bookingId,
@@ -39,8 +46,16 @@ class SubmitTarget {
     this.title = '',
     this.sentBack,
     this.client = '',
-  }) : days = [day];
+  }) : days = [day],
+       myParts = const [],
+       existing = const [];
   final String bookingId, itemId, title, client;
+
+  /// Her part(s) on the work as the booking / her skills say — what "Just my part" starts on (a new video only).
+  final List<String> myParts;
+
+  /// Her videos of the work already (a new video only): one of the same kind still waiting / sent back is pointed out.
+  final List<MyPost> existing;
 
   /// Her days on the work, the newest first (a new version: its own day — '' = her last day on it).
   final List<String> days;
@@ -95,6 +110,9 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
   final _note = TextEditingController();
   _Pick? _edited;
   final _raw = <_Pick>[];
+
+  /// What the video shows (a new video only): [kLookFull] / [kLookPart] — and, one part, which ([kPartLabels] key). Null = not chosen.
+  String? _look, _part;
   bool _busy = false;
   String? _error;
 
@@ -107,6 +125,8 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
 
   /// Why it cannot be sent yet (the server says the same) — null when it can.
   String? get _problem {
+    if (!t.isVersion && _look == null) return 'Choose what the video shows: the full look, or just your part.';
+    if (!t.isVersion && _look == kLookPart && _part == null) return 'Choose the part the video shows.';
     if (_edited == null) return 'Choose the edited video.';
     if (!t.isVersion && _raw.isEmpty) return 'Add at least one raw clip with the edited video.';
     if (_raw.length > kMaxRawClips) return 'Up to $kMaxRawClips raw clips at a time.';
@@ -179,14 +199,15 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
       _error = null;
     });
     try {
-      if (!await _up(edited, () => api.startSubmissionVideo(t.bookingId, _day, name: edited.file.name, size: edited.file.size))) {
+      // a new version goes by the video ([t.itemId]): her credit on it decides, not the booking's team today
+      if (!await _up(edited, () => api.startSubmissionVideo(t.bookingId, _day, name: edited.file.name, size: edited.file.size, itemId: t.itemId))) {
         if (mounted) setState(() => _error = 'The edited video did not go. Choose it again (Change) and send.');
         return;
       }
       var allIn = true;
       for (final r in [..._raw]) {
         if (!mounted) return;
-        if (!await _up(r, () => api.startRawVideo(t.bookingId, _day, name: r.file.name, size: r.file.size))) allIn = false;
+        if (!await _up(r, () => api.startRawVideo(t.bookingId, _day, name: r.file.name, size: r.file.size, itemId: t.itemId))) allIn = false;
       }
       if (!allIn) {
         if (mounted) setState(() => _error = 'Some raw clips did not go. Take them out (✕) or add them again, then send.');
@@ -203,6 +224,8 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
           rawUploadIds: rawIds,
           title: _title.text,
           note: _note.text,
+          look: _look ?? kLookFull,
+          part: _part ?? '',
         );
       }
       refreshPortfolioScreens(ref);
@@ -255,6 +278,76 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ],
+      ),
+    );
+  }
+
+  /// A video of this day of the same kind (the full look / this part) still waiting for the Creative Director or sent back — null when none.
+  MyPost? get _already {
+    if (t.isVersion || _look == null) return null;
+    for (final p in t.existing) {
+      final r = p.review;
+      if (r == null || (p.workDay.isNotEmpty && p.workDay != _day)) continue;
+      final same = _look == kLookFull ? !r.onePart : r.onePart && _part != null && p.myParts.contains(_part);
+      if (same) return p;
+    }
+    return null;
+  }
+
+  /// One of the two kinds of video (the user, 2026-12-16: "the overall look needs the team; a single part — only the hair or saree or
+  /// makeup — is an individual portfolio").
+  Widget _lookOption(String look, IconData icon, String title, String body) {
+    final crm = context.crmColors;
+    final on = _look == look;
+    return Material(
+      color: on ? Reel.greenWash : crm.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: on ? Reel.green : crm.border, width: on ? 1.6 : 1),
+      ),
+      child: InkWell(
+        key: Key('submit_look_$look'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: _busy || _edited?.sent == true
+            ? null
+            : () => setState(() {
+                _look = look;
+                // one part: her own part on the work, when the booking says
+                if (look == kLookPart) _part ??= t.myParts.where(kPartLabels.containsKey).firstOrNull;
+                _error = null;
+              }),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                size: 20,
+                color: on ? Reel.green : crm.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, size: 17, color: crm.textPrimary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(body, style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -366,8 +459,60 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
                   ],
                 ),
               ),
+            if (!t.isVersion)
+              _step(1, 'What does the video show?', 'This decides whose portfolio it goes into.', [
+                _lookOption(
+                  kLookFull,
+                  Icons.groups_rounded,
+                  'Full look · team',
+                  'Makeup, hair and saree together. Everyone who worked this day gets it in their portfolio, each for her part.',
+                ),
+                const SizedBox(height: 8),
+                _lookOption(
+                  kLookPart,
+                  Icons.person_rounded,
+                  'Just my part',
+                  'Only the makeup, the hair or the saree draping. Only you get it — in your own portfolio.',
+                ),
+                if (_look == kLookPart) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    key: const Key('submit_parts'),
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final MapEntry(key: k, value: label) in kPartLabels.entries)
+                        ChoiceChip(
+                          key: Key('submit_part_$k'),
+                          label: Text(t.myParts.contains(k) ? '$label · yours' : label),
+                          selected: _part == k,
+                          onSelected: _busy || _edited?.sent == true ? null : (_) => setState(() => _part = k),
+                        ),
+                    ],
+                  ),
+                ],
+                if (_already case final p?)
+                  Container(
+                    key: const Key('submit_already'),
+                    margin: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Reel.amberWash,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Reel.amber.withValues(alpha: 0.5)),
+                    ),
+                    child: Text(
+                      '${p.review!.onePart ? 'Your ${kPartLabels[_part] ?? 'part'}' : 'A full look'} video of this day '
+                      '${p.review!.waiting ? 'is already waiting for the Creative Director' : 'was sent back'}'
+                      '${p.title.isNotEmpty ? ' ("${p.title}")' : ''}'
+                      '${p.review!.submittedByName.isNotEmpty && !p.review!.byMe ? ', sent by ${p.review!.submittedByName}' : ''}. '
+                      'To change that one, open it on My Works and send a newer version. Send this only if it is a different video.',
+                      style: const TextStyle(fontSize: 12, height: 1.3),
+                    ),
+                  ),
+              ]),
             _step(
-              1,
+              t.isVersion ? 1 : 2,
               'Edited video',
               'The finished video you made of this work. It goes to the Creative Director first — not into Reels yet.',
               [
@@ -416,7 +561,7 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
               ],
             ),
             _step(
-              2,
+              t.isVersion ? 2 : 3,
               t.isVersion ? 'Raw clips (optional)' : 'Raw clips',
               t.isVersion
                   ? 'Only if you used new clips — the ones you sent before stay with it.'
@@ -436,7 +581,7 @@ class _SubmitWorkSheetState extends ConsumerState<SubmitWorkSheet> {
               ],
             ),
             _step(
-              3,
+              t.isVersion ? 3 : 4,
               t.isVersion ? 'What you changed' : 'Note (optional)',
               t.isVersion ? 'Tell the Creative Director what is different now.' : 'Anything the Creative Director should know.',
               [
@@ -612,7 +757,8 @@ class _MySubmissionState extends ConsumerState<_MySubmission> {
                     width: 96,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: FeedTile(picture: p.picture, video: true, locked: back, onTap: _watch),
+                      // waiting: at 90%, not played till the Creative Director approves it (sent back: she watches it to re-edit)
+                      child: FeedTile(picture: p.picture, video: true, locked: back, pending: !back, onTap: back ? _watch : null),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -635,6 +781,14 @@ class _MySubmissionState extends ConsumerState<_MySubmission> {
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                         ),
                         if (widget.client.isNotEmpty) Text(widget.client, style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+                        // whose portfolio it goes into (the user, 2026-12-16)
+                        Text(
+                          r.onePart
+                              ? '${r.label.isNotEmpty ? r.label : 'One part'} · only your portfolio'
+                              : 'Full look · everyone who worked the day',
+                          key: const Key('my_submission_look'),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
                         Text(
                           [
                             if (r.submittedAt != null)
@@ -660,33 +814,42 @@ class _MySubmissionState extends ConsumerState<_MySubmission> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    'Only you and the Creative Director see it till it is approved — then it goes into Reels.',
+                    'It plays once the Creative Director approves it — then it goes into Reels too. Till then only '
+                    '${r.onePart ? 'you' : 'your team on this work'} and the Creative Director know it is here.',
                     style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
                   ),
                 ),
               if (r.note.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Text('Your note: ${r.note}', style: TextStyle(fontSize: 12.5, color: crm.textPrimary)),
+                  child: Text(
+                    '${r.byMe || r.submittedByName.isEmpty ? 'Your note' : 'Note from ${r.submittedByName}'}: ${r.note}',
+                    style: TextStyle(fontSize: 12.5, color: crm.textPrimary),
+                  ),
                 ),
             ],
           ),
         ),
       ),
       actions: [
-        if (!back && r.version == 1)
+        // only the one who sent it takes it back (a team-mate's full look: she sees it, it is not hers to take back)
+        if (!back && r.version == 1 && r.byMe)
           TextButton(
             key: const Key('my_submission_withdraw'),
             onPressed: _busy ? null : _withdraw,
             style: TextButton.styleFrom(foregroundColor: crm.destructive),
             child: const Text('Take it back'),
           ),
-        TextButton(key: const Key('my_submission_watch'), onPressed: _watch, child: const Text('Watch it')),
-        FilledButton(
-          key: const Key('my_submission_new_version'),
-          onPressed: _busy || p.bookingId.isEmpty ? null : _newVersion,
-          child: Text(back ? 'Upload new version' : 'Send a newer one'),
-        ),
+        if (back) TextButton(key: const Key('my_submission_watch'), onPressed: _watch, child: const Text('Watch it')),
+        // while it waits, only the one who sent it sends a newer one (her team-mates cannot watch it yet — backend mayUploadVersion)
+        if (back || r.byMe)
+          FilledButton(
+            key: const Key('my_submission_new_version'),
+            onPressed: _busy || p.bookingId.isEmpty ? null : _newVersion,
+            child: Text(back ? 'Upload new version' : 'Send a newer one'),
+          )
+        else
+          TextButton(key: const Key('my_submission_close'), onPressed: () => Navigator.pop(context), child: const Text('Close')),
       ],
     );
   }
@@ -694,69 +857,274 @@ class _MySubmissionState extends ConsumerState<_MySubmission> {
 
 // ── which work ───────────────────────────────────────────────────────────────
 
-/// Her works of the last [days] days whose day has come — pick one, then send its video ("+ Submit" on her portfolio).
-Future<void> pickWorkAndSubmit(BuildContext context, PortfolioMe me, {int days = 60}) async {
-  final today = DateTime.tryParse(me.today) ?? DateTime.now();
-  final from = today.subtract(Duration(days: days));
-  String key(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-  final since = key(from), now = key(today);
-  final works = [
-    for (final w in me.works)
-      if (w.lastDay.compareTo(since) >= 0 && w.days.any((d) => d.day.compareTo(now) <= 0)) w,
+/// The dates the work picker shows: the last [kPickDays] days (to begin with), this month, last month, every work, or her own.
+enum WorkPickSpan {
+  recent('Last 60 days'),
+  thisMonth('This month'),
+  lastMonth('Last month'),
+  all('All dates'),
+  custom('Custom dates');
+
+  const WorkPickSpan(this.label);
+  final String label;
+}
+
+/// How far back the picker looks to begin with.
+const kPickDays = 60;
+
+String _key(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// [span]'s first and last day ('yyyy-MM-dd', both inclusive; '' = no end) on [today] — [custom] for [WorkPickSpan.custom].
+({String from, String to}) workPickBounds(WorkPickSpan span, DateTime today, {DateTimeRange? custom}) => switch (span) {
+  WorkPickSpan.recent => (from: _key(today.subtract(const Duration(days: kPickDays))), to: _key(today)),
+  WorkPickSpan.thisMonth => (from: _key(DateTime(today.year, today.month)), to: _key(today)),
+  WorkPickSpan.lastMonth => (from: _key(DateTime(today.year, today.month - 1)), to: _key(DateTime(today.year, today.month, 0))),
+  WorkPickSpan.all => (from: '', to: _key(today)),
+  WorkPickSpan.custom => custom == null ? (from: '', to: _key(today)) : (from: _key(custom.start), to: _key(custom.end)),
+};
+
+/// Her works a video can be sent for: a day of hers that has come ([today]) inside [from]..[to] ('' = open), and every word of
+/// [query] in the bride, the look, the place, the team or the day ("14 dec").
+List<PortfolioWork> pickableWorks(List<PortfolioWork> works, {required String today, String from = '', String to = '', String query = ''}) {
+  final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  bool inDates(String day) =>
+      day.compareTo(today) <= 0 && (from.isEmpty || day.compareTo(from) >= 0) && (to.isEmpty || day.compareTo(to) <= 0);
+  return [
+    for (final w in works)
+      if (w.days.any((d) => inDates(d.day)))
+        if (words.isEmpty || _matches(w, words)) w,
   ];
+}
+
+bool _matches(PortfolioWork w, List<String> words) {
+  final text = [
+    w.client,
+    ...w.services,
+    w.place,
+    for (final t in w.team) t.name,
+    for (final d in w.days) dayLabel(d.day),
+  ].join(' ').toLowerCase();
+  return words.every(text.contains);
+}
+
+/// Her works — pick one, then send its video ("Add raw + edited" on her portfolio). Searchable, the last [kPickDays] days to begin
+/// with, any dates on a tap (the user, 2026-12-16: "in this popup needed filter with custom range and search option").
+Future<void> pickWorkAndSubmit(BuildContext context, PortfolioMe me) async {
+  final today = DateTime.tryParse(me.today) ?? DateTime.now();
   final picked = await showModalBottomSheet<PortfolioWork>(
     context: context,
     showDragHandle: true,
     useSafeArea: true,
     isScrollControlled: true,
-    builder: (c) {
-      final crm = c.crmColors;
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.8),
-        child: ListView(
-          key: const Key('submit_pick_work'),
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          children: [
-            const Text('Which work is the video of?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            Text('Your works of the last $days days.', style: TextStyle(fontSize: 12, color: crm.textSecondary)),
-            const SizedBox(height: 8),
-            if (works.isEmpty) Text('No work in the last $days days.', style: TextStyle(color: crm.textSecondary)),
-            for (final w in works)
-              ListTile(
-                key: Key('submit_work_${w.bookingId}'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.event_note_outlined),
-                title: Text(
-                  [if (w.client.isNotEmpty) w.client, w.services.isEmpty ? 'Work' : w.services.first].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  [
-                    if (w.place.isNotEmpty) w.place,
-                    w.days.length == 1 ? dayLabel(w.firstDay) : '${dayLabel(w.firstDay)} – ${dayLabel(w.lastDay)}',
-                  ].join(' · '),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(c, w),
-              ),
-          ],
-        ),
-      );
-    },
+    builder: (c) => SizedBox(
+      height: MediaQuery.sizeOf(c).height * 0.85,
+      child: WorkPicker(works: me.works, today: DateTime(today.year, today.month, today.day)),
+    ),
   );
   if (picked == null || !context.mounted) return;
+  final now = _key(today);
   await showSubmitWorkSheet(
     context,
     SubmitTarget.work(
       bookingId: picked.bookingId,
       client: picked.client,
+      myParts: picked.myParts,
+      existing: picked.posts,
       days: [
         for (final d in picked.days)
           if (d.day.compareTo(now) <= 0) d.day,
       ],
     ),
   );
+}
+
+/// The list [pickWorkAndSubmit] shows: a search, the dates, and her works in them — a tap closes it with that work.
+class WorkPicker extends StatefulWidget {
+  const WorkPicker({super.key, required this.works, required this.today});
+  final List<PortfolioWork> works;
+  final DateTime today;
+  @override
+  State<WorkPicker> createState() => _WorkPickerState();
+}
+
+class _WorkPickerState extends State<WorkPicker> {
+  final _search = TextEditingController();
+  var _span = WorkPickSpan.recent;
+  DateTimeRange? _custom;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String get _today => _key(widget.today);
+
+  List<PortfolioWork> _in(WorkPickSpan span) {
+    final b = workPickBounds(span, widget.today, custom: _custom);
+    return pickableWorks(widget.works, today: _today, from: b.from, to: b.to, query: _search.text);
+  }
+
+  Future<void> _pickDates() async {
+    final r = await showRangeCalendar(
+      context,
+      title: 'Works between',
+      initial:
+          _custom ??
+          DateTimeRange(
+            start: widget.today.subtract(const Duration(days: kPickDays)),
+            end: widget.today,
+          ),
+      lastDate: widget.today,
+      now: widget.today,
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _custom = r;
+      _span = WorkPickSpan.custom;
+    });
+  }
+
+  String get _datesLabel {
+    if (_span != WorkPickSpan.custom || _custom == null) return _span.label.toLowerCase();
+    final f = DateFormat(_custom!.start.year == _custom!.end.year ? 'd MMM' : 'd MMM y');
+    return _custom!.start == _custom!.end
+        ? DateFormat('d MMM y').format(_custom!.start)
+        : '${f.format(_custom!.start)} – ${DateFormat('d MMM y').format(_custom!.end)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    final works = _in(_span);
+    final query = _search.text.trim();
+    // nothing in these dates: are there some in the others?
+    final elsewhere = works.isEmpty && _span != WorkPickSpan.all ? _in(WorkPickSpan.all).length : 0;
+    return Padding(
+      // the keyboard takes the bottom of the sheet: the list gets shorter, the search stays in sight
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Which work is the video of?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('submit_pick_search'),
+                  controller: _search,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Search bride, look, place or date',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            key: const Key('submit_pick_search_clear'),
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: _search.clear,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // every date choice in sight: they wrap onto a second line rather than run off the side
+          Padding(
+            key: const Key('submit_pick_spans'),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in WorkPickSpan.values)
+                  Semantics(
+                    selected: _span == s,
+                    child: ReelPill(
+                      key: Key('submit_pick_span_${s.name}'),
+                      icon: s == WorkPickSpan.custom ? Icons.date_range_rounded : null,
+                      label: s == WorkPickSpan.custom && _custom != null ? _datesLabel : s.label,
+                      selected: _span == s,
+                      onTap: s == WorkPickSpan.custom ? _pickDates : () => setState(() => _span = s),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            child: Text(
+              '${works.length} work${works.length == 1 ? '' : 's'} · $_datesLabel${query.isEmpty ? '' : ' · “$query”'}',
+              key: const Key('submit_pick_count'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: crm.textSecondary),
+            ),
+          ),
+          Expanded(
+            child: works.isEmpty
+                ? ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                    children: [
+                      Text(
+                        query.isEmpty ? 'No work in these dates.' : 'No work matches “$query” in these dates.',
+                        key: const Key('submit_pick_empty'),
+                        style: TextStyle(color: crm.textSecondary),
+                      ),
+                      if (elsewhere > 0)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            key: const Key('submit_pick_all_dates'),
+                            onPressed: () => setState(() => _span = WorkPickSpan.all),
+                            child: Text('Look in all dates ($elsewhere)'),
+                          ),
+                        ),
+                    ],
+                  )
+                : ListView.builder(
+                    key: const Key('submit_pick_work'),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: works.length,
+                    itemBuilder: (c, i) {
+                      final w = works[i];
+                      return ListTile(
+                        key: Key('submit_work_${w.bookingId}'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.event_note_outlined),
+                        title: Text(
+                          [if (w.client.isNotEmpty) w.client, w.services.isEmpty ? 'Work' : w.services.first].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (w.place.isNotEmpty) w.place,
+                            w.days.length == 1 ? dayLabel(w.firstDay) : '${dayLabel(w.firstDay)} – ${dayLabel(w.lastDay)}',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.pop(context, w),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }

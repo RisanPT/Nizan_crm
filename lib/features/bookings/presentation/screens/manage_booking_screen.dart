@@ -43,11 +43,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
 import 'package:nizan_crm/core/widgets/map_link_distance_helper.dart';
-import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
+import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor, kMarketingShootWorkColor;
+import 'package:nizan_crm/features/bookings/data/shoot_link.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/shoot_plan_picker.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart' show PostConsentButton;
 import 'package:nizan_crm/features/client_media/presentation/client_media_widgets.dart' show ClientPhotosButton;
 import 'package:nizan_crm/features/bookings/presentation/widgets/bride_record_card.dart';
+import 'package:nizan_crm/core/config/work_type.dart';
 
 /// 'YYYY-MM-DD' key used for a booking's per-date map overrides (`dateMaps`).
 String _dateKey(DateTime d) =>
@@ -187,6 +190,12 @@ class ManageBookingScreen extends HookConsumerWidget {
     final checklistCompleted = useState(false);
     final contentRequired = useState(false);
     final influencerWork = useState(false);
+    // client = a sale; influencer / marketing shoot / complimentary are charged nothing (core/config/work_type.dart)
+    final workType = useState<String>('client');
+    // a marketing shoot's plan in Marketing's Shoot Planner (data/shoot_link.dart): the linked one, another, or 'new'
+    // ('none' = an influencer collaboration with no plan)
+    final shootPlan = useState<String>(kNewShootPlan);
+    final influencerHandleCtrl = useTextEditingController();
     final assignments = useState<List<BookingAssignment>>([]);
     // what "Suggest team" chose for this package — sent with the save (the allocation records suggestion vs choice)
     final allocationIntent = useState<Map<String, dynamic>?>(null);
@@ -513,6 +522,9 @@ class ManageBookingScreen extends HookConsumerWidget {
           remarksCtrl.text = useItemDetail ? selectedItem.internalRemarks : booking.internalRemarks;
           contentRequired.value = booking.contentCreationRequired;
           influencerWork.value = booking.influencerWork;
+          workType.value = booking.workType;
+          shootPlan.value = (booking.shootId ?? '').isNotEmpty ? booking.shootId! : shootPlanFor(booking.workType, kNewShootPlan);
+          influencerHandleCtrl.text = booking.influencerHandle;
           // Status DOES inherit the booking status when a package hasn't set its
           // own (a package defaults to the booking's status), so keep the fallback.
           statusState.value = (selectedItem != null && selectedItem.status.isNotEmpty)
@@ -559,6 +571,7 @@ class ManageBookingScreen extends HookConsumerWidget {
         booking?.internalRemarks,
         booking?.contentCreationRequired,
         booking?.influencerWork,
+        booking?.workType,
         booking?.totalPrice,
         booking?.advanceAmount,
         booking?.addons.length,
@@ -1258,7 +1271,10 @@ class ManageBookingScreen extends HookConsumerWidget {
         staffInstructions: isMultiItem ? booking.staffInstructions : staffNeedsCtrl.text.trim(),
         internalRemarks: isMultiItem ? booking.internalRemarks : remarksCtrl.text.trim(),
         contentCreationRequired: contentRequired.value,
-        influencerWork: influencerWork.value,
+        influencerWork: workType.value == 'influencer' || influencerWork.value,
+        workType: workType.value,
+        influencerHandle: workType.value == 'influencer' ? influencerHandleCtrl.text.trim() : booking.influencerHandle,
+        shootId: isShootWorkType(workType.value) ? shootPlan.value : null,
         createdAt:
             _parseDateInput(bookedDateCtrl.text.trim()) ?? booking.createdAt,
         bookingDate: parsedBookingDate,
@@ -2036,6 +2052,27 @@ class ManageBookingScreen extends HookConsumerWidget {
                                       ),
                                     ],
                                   ),
+                                ),
+                                8.h,
+                                _WorkTypeBox(
+                                  // a Marketing shoot's makeup booking: run from its shoot (locked here)
+                                  savedWorkType: booking.workType,
+                                  shootId: booking.shootId,
+                                  canOpenShoot: Access.of(ref.watch(authSessionProvider)).canSeeCreativeWork,
+                                  workType: workType.value,
+                                  onChanged: (v) {
+                                    workType.value = v;
+                                    shootPlan.value = shootPlanFor(v, shootPlan.value);
+                                  },
+                                  handleCtrl: influencerHandleCtrl,
+                                  valueGiven: booking.valueGiven,
+                                  savedAsFree: booking.isNonPaying,
+                                  bookingId: booking.id,
+                                  dates: [
+                                    for (final d in {...booking.selectedDates, for (final i in booking.bookingItems) ...i.selectedDates}) _dateKey(d),
+                                  ],
+                                  shootPlan: shootPlan.value,
+                                  onShootPlan: (v) => shootPlan.value = v,
                                 ),
                               ],
                             ),
@@ -5896,6 +5933,148 @@ class _LookCard extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The work type of a booking (core/config/work_type.dart): a client work is a sale; an influencer collaboration, a marketing
+/// shoot or a complimentary work is charged nothing — its package price is kept as the value given. A Marketing shoot's makeup booking
+/// is made and kept by its shoot (Marketing → Shoot Planner): its type, day, time, place, packages and cancelling are locked here.
+class _WorkTypeBox extends StatelessWidget {
+  const _WorkTypeBox({
+    this.savedWorkType = 'client',
+    this.shootId,
+    this.canOpenShoot = false,
+    required this.workType,
+    required this.onChanged,
+    required this.handleCtrl,
+    required this.valueGiven,
+    required this.savedAsFree,
+    this.bookingId = '',
+    this.dates = const [],
+    this.shootPlan = kNewShootPlan,
+    this.onShootPlan,
+  });
+
+  final String workType;
+  final ValueChanged<String> onChanged;
+  final TextEditingController handleCtrl;
+  final double valueGiven;
+  final bool savedAsFree;
+
+  /// The type it was saved as, and its shoot — a Marketing shoot's makeup booking is run from there.
+  final String savedWorkType;
+  final String? shootId;
+  final bool canOpenShoot;
+
+  /// An influencer collaboration: its plan (ShootPlanPicker).
+  final String bookingId;
+  final List<String> dates;
+  final String shootPlan;
+  final ValueChanged<String>? onShootPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    if (workTypeOf(savedWorkType) == 'marketing_shoot') return _marketingShoot(context);
+    final free = isNonPayingWorkType(workType);
+    final note = !free
+        ? (savedAsFree ? 'Made a client work again: enter its price — a free work saved none.' : '')
+        : 'Charged nothing — not a sale. Price, advance and discount are not saved; '
+              '${valueGiven > 0 && savedAsFree ? 'value given ₹${valueGiven.toStringAsFixed(0)}' : 'the package price is kept as the value given'}. '
+              'Its costs count as marketing cost.';
+    return Container(
+      key: const Key('mb_work_type'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: crm.surface,
+        border: Border.all(color: free ? kInfluencerColor : crm.border),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            key: const Key('mb_work_type_field'),
+            initialValue: workTypeOf(workType),
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Work type', isDense: true),
+            // a Marketing shoot is made in Marketing → Shoot Planner — no work becomes one here
+            items: [
+              for (final t in kBookableWorkTypes)
+                DropdownMenuItem(value: t, child: Text(workTypeLabel(t), overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => onChanged(v ?? 'client'),
+          ),
+          if (note.isNotEmpty) ...[
+            6.h,
+            Text(note, key: const Key('mb_work_type_note'), style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+          ],
+          if (isShootWorkType(workType) && onShootPlan != null) ...[
+            10.h,
+            ShootPlanPicker(keyPrefix: 'mb', dates: dates, bookingId: bookingId, value: shootPlan, allowNone: workType == 'influencer', onChanged: onShootPlan!),
+          ],
+          if (workType == 'influencer') ...[
+            8.h,
+            TextField(
+              key: const Key('mb_influencer_handle'),
+              controller: handleCtrl,
+              decoration: const InputDecoration(labelText: "Influencer's Instagram (optional)", hintText: '@name', isDense: true),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// A Marketing shoot's makeup booking: managed in Marketing — here its artists, vehicle and notes.
+  Widget _marketingShoot(BuildContext context) {
+    final crm = context.crmColors;
+    final linked = (shootId ?? '').isNotEmpty;
+    return Container(
+      key: const Key('mb_marketing_shoot'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kMarketingShootWorkColor.withValues(alpha: 0.06),
+        border: Border.all(color: kMarketingShootWorkColor),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            const Icon(Icons.videocam_rounded, size: 18, color: kMarketingShootWorkColor),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                linked ? 'Marketing shoot — managed in Marketing' : 'Marketing shoot',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: kMarketingShootWorkColor),
+              ),
+            ),
+          ]),
+          6.h,
+          Text(
+            linked
+                ? 'Its day, time, place, packages and cancelling are changed in Marketing → Shoot Planner. Here: its artists, vehicle and notes. '
+                    'Charged nothing${valueGiven > 0 ? ' — value given ₹${valueGiven.toStringAsFixed(0)}' : ''}; its costs count as marketing cost.'
+                : 'Charged nothing; its costs count as marketing cost. Saving it gives it a shoot in Marketing → Shoot Planner, which runs it from then on.',
+            key: const Key('mb_marketing_shoot_note'),
+            style: TextStyle(fontSize: 12, color: crm.textSecondary),
+          ),
+          if (linked && canOpenShoot) ...[
+            8.h,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('mb_open_shoot'),
+                onPressed: () => context.push(shootPlanLink(shootId!)),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: const Text('Open shoot'),
+              ),
+            ),
+          ],
         ],
       ),
     );

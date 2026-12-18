@@ -6,6 +6,66 @@ import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'booking_pdf.dart';
 import 'booking_print_html.dart';
 import 'booking_print_service.dart';
+import 'gst_invoice_pdf.dart';
+
+bool _isValidPdfBytes(List<int> bytes) =>
+    bytes.length >= 5 &&
+    bytes[0] == 0x25 && // %
+    bytes[1] == 0x50 && // P
+    bytes[2] == 0x44 && // D
+    bytes[3] == 0x46 && // F
+    bytes[4] == 0x2D;   // -
+
+Future<List<int>> _buildLocalBookingPdfBytes(
+  Booking booking, {
+  required BookingPrintVariant variant,
+  List<Booking> relatedArtistBookings = const [],
+  List<BookingDisplayEntry> relatedArtistEntries = const [],
+  BookingDisplayEntry? selectedArtistEntry,
+  String artistName = '',
+}) {
+  if (variant == BookingPrintVariant.clientInvoice) {
+    return buildGstInvoicePdfBytes(booking);
+  }
+  return buildBookingPdfBytes(
+    booking,
+    variant: variant,
+    relatedArtistBookings: relatedArtistBookings,
+    relatedArtistEntries: relatedArtistEntries,
+    selectedArtistEntry: selectedArtistEntry,
+    artistName: artistName,
+  );
+}
+
+/// Resolves PDF bytes for mobile/desktop share: prefers the server HTML renderer
+/// for client variants so output matches web print, falling back to local pure-Dart
+/// PDF generation when the server renderer is unavailable or fails.
+Future<List<int>> resolveBookingPdfBytes(
+  Booking booking, {
+  required BookingPrintVariant variant,
+  List<Booking> relatedArtistBookings = const [],
+  List<BookingDisplayEntry> relatedArtistEntries = const [],
+  BookingDisplayEntry? selectedArtistEntry,
+  String artistName = '',
+}) async {
+  final renderer = printPdfRenderer;
+  if (variant != BookingPrintVariant.artist && renderer != null) {
+    try {
+      final rendered = await renderer(buildPrintableHtml(booking, variant: variant));
+      if (_isValidPdfBytes(rendered)) return rendered;
+    } catch (_) {
+      // Fall back to the in-app PDF builder below so downloads never block on server Chrome.
+    }
+  }
+  return _buildLocalBookingPdfBytes(
+    booking,
+    variant: variant,
+    relatedArtistBookings: relatedArtistBookings,
+    relatedArtistEntries: relatedArtistEntries,
+    selectedArtistEntry: selectedArtistEntry,
+    artistName: artistName,
+  );
+}
 
 Future<void> printBookingDetails(
   Booking booking, {
@@ -15,27 +75,14 @@ Future<void> printBookingDetails(
   BookingDisplayEntry? selectedArtistEntry,
   String artistName = '',
 }) async {
-  // Client PDFs: the exact page the web app prints ("Client PDF"), rendered
-  // by the server — the same file WhatsApp sends. The artist sheet keeps the
-  // app's own PDF. Save locally, then native share.
-  final List<int> bytes;
-  final renderer = printPdfRenderer;
-  if (variant != BookingPrintVariant.artist && renderer != null) {
-    try {
-      bytes = await renderer(buildPrintableHtml(booking, variant: variant));
-    } catch (_) {
-      throw Exception('Could not create the client PDF: the server could not be reached. Check the connection and try again.');
-    }
-  } else {
-    bytes = await buildBookingPdfBytes(
-      booking,
-      variant: variant,
-      relatedArtistBookings: relatedArtistBookings,
-      relatedArtistEntries: relatedArtistEntries,
-      selectedArtistEntry: selectedArtistEntry,
-      artistName: artistName,
-    );
-  }
+  final bytes = await resolveBookingPdfBytes(
+    booking,
+    variant: variant,
+    relatedArtistBookings: relatedArtistBookings,
+    relatedArtistEntries: relatedArtistEntries,
+    selectedArtistEntry: selectedArtistEntry,
+    artistName: artistName,
+  );
   final tempDir = await getTemporaryDirectory();
   final fileName = bookingPdfFileName(booking, variant);
   final file = File('${tempDir.path}/$fileName');

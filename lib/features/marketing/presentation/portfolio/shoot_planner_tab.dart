@@ -3,8 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:go_router/go_router.dart';
+import 'package:nizan_crm/core/auth/access_control.dart';
+import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/utils/rupees.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor, kMarketingShootWorkColor;
 import 'package:nizan_crm/features/marketing/data/portfolio_models.dart';
 import 'package:nizan_crm/features/marketing/data/shoot_cost_models.dart' show kShootCostStateChips;
 import 'package:nizan_crm/features/marketing/data/socials_models.dart';
@@ -172,6 +176,23 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
   static const _labels = {_Part.brief: 'Brief', _Part.plan: 'Content Plan', _Part.moodboard: 'Moodboard', _Part.storyboard: 'Storyboard', _Part.camera: 'Camera Movement', _Part.crew: 'Crew & Logistics', _Part.cost: 'Cost & Approval', _Part.approvals: 'Approvals'};
 
   Future<void> _setStatus(ShootDetail d, String status) async {
+    // a shoot with its makeup booking (its Makeup part) or following an influencer's work: cancelling it cancels that booking too
+    // (its artists are freed) — said before it is done
+    final ownMakeup = d.booking?.workType == 'marketing_shoot' && d.makeup.needed;
+    if (status == 'cancelled' && (d.booking?.followsWork == true || ownMakeup)) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(ownMakeup ? 'Cancel the shoot and its makeup?' : 'Cancel the shoot and its work?'),
+          content: Text('Work ${d.booking!.label} is this shoot\'s makeup booking. Cancelling the shoot cancels the booking too — its artists are freed and the booking team is told.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
+            FilledButton(key: const Key('pf_cancel_with_work'), style: FilledButton.styleFrom(backgroundColor: Mkt.bad), onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancel both')),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
     try {
       await ref.read(marketingPortfolioServiceProvider).saveShoot({'status': status}, id: d.summary.id);
       refreshPortfolio(ref);
@@ -214,6 +235,14 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
       error: (e, _) => MktCard(title: 'Shoot', icon: Icons.videocam_outlined, child: AppErrorView(error: e, onRetry: () => ref.invalidate(shootDetailProvider(widget.id)))),
       data: (d) {
         final s = d.summary;
+        final access = Access.of(ref.watch(authSessionProvider));
+        final canOpenWork = access.canSeeBookings || access.canSeeCalendar;
+        final canBookWork = access.canSeeBookings || access.canSeeSales || access.canSeeCreativeWork;
+        // its own makeup booking (made by its Makeup part) — the shoot leads it
+        final ownMakeup = d.booking?.workType == 'marketing_shoot';
+        final influencerPlan = s.category.toLowerCase().contains('influencer');
+        // the work's own colour on the calendar: orange for a marketing shoot, violet for an influencer collaboration
+        final workColor = d.booking?.workType == 'influencer' ? kInfluencerColor : kMarketingShootWorkColor;
         return MktCard(
           title: s.title,
           subtitle: [if (s.category.isNotEmpty) s.category, s.shootType].where((x) => x.isNotEmpty).join(' · '),
@@ -233,7 +262,50 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
               if (s.location.isNotEmpty) _fact(Icons.place_outlined, s.location),
               _fact(Icons.groups_2_outlined, '${s.crewCount} crew'),
               if (s.celebrities.isNotEmpty) KeyedSubtree(key: const Key('pf_celebrities'), child: MktChip('★ ${s.celebrities.map((c) => c.name).join(', ')}', color: Mkt.pink)),
-              if (d.booking != null) KeyedSubtree(key: const Key('pf_booking'), child: _fact(Icons.event_note_outlined, 'Work: ${d.booking!.label}${d.booking!.eventDate == null ? '' : ' (${shootDay(d.booking!.eventDate!, pattern: 'd MMM')})'}')),
+              if (d.booking != null)
+                KeyedSubtree(
+                  key: const Key('pf_booking'),
+                  child: d.booking!.followsWork || ownMakeup
+                      // its makeup booking (made by its Makeup part — the day, time and place follow this shoot), or the influencer
+                      // collaboration it follows (its day, time, place and artists are the work's)
+                      ? Tooltip(
+                          message: ownMakeup
+                              ? 'Made by this shoot\'s Makeup — its day, time and place follow the shoot; the Artist Head assigns its artists there.'
+                              : 'The day, time, place and makeup artists come from this work — change them on the booking.',
+                          child: InkWell(
+                            key: const Key('pf_open_work'),
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: canOpenWork ? () => context.push('/booking/manage/${d.booking!.id}') : null,
+                            child: MktChip('${ownMakeup ? 'Makeup booking' : 'Influencer collaboration'} ${d.booking!.bookingNumber.isEmpty ? d.booking!.label : d.booking!.bookingNumber}', color: workColor),
+                          ),
+                        )
+                      : _fact(Icons.event_note_outlined, 'Work: ${d.booking!.label}${d.booking!.eventDate == null ? '' : ' (${shootDay(d.booking!.eventDate!, pattern: 'd MMM')})'}'),
+                ),
+              // what the work cost (artists, travel, vehicle) — counted once, in Shoot Reports too — and the value given (₹0 charged)
+              if (d.work != null)
+                KeyedSubtree(
+                  key: const Key('pf_work_cost'),
+                  child: MktChip('Work cost ${rupees(d.work!.cost)}${d.work!.valueGiven > 0 ? ' · value ${rupees(d.work!.valueGiven)}' : ''}', color: workColor),
+                ),
+              // no makeup booked yet: a Marketing shoot books it from its own Makeup part (the plan's form opens with Makeup on); an
+              // "Influencer collab" plan's makeup is the influencer's booking (the Add Booking form, filled in)
+              if (d.booking == null && s.status != 'cancelled' && s.status != 'completed')
+                if (influencerPlan && canBookWork)
+                  TextButton.icon(
+                    key: const Key('pf_book_work'),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => _bookWork(d),
+                    icon: const Icon(Icons.brush_outlined, size: 16, color: kInfluencerColor),
+                    label: Text('Book the collaboration', style: mktText(11.5, weight: FontWeight.w700, color: kInfluencerColor)),
+                  )
+                else if (!influencerPlan)
+                  TextButton.icon(
+                    key: const Key('pf_add_makeup'),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => showShootEditor(context, ref, shoot: d, makeupOn: true),
+                    icon: const Icon(Icons.brush_outlined, size: 16, color: kMarketingShootWorkColor),
+                    label: Text('Book the makeup', style: mktText(11.5, weight: FontWeight.w700, color: kMarketingShootWorkColor)),
+                  ),
               if (s.rescheduleCount > 0) _fact(Icons.update_rounded, 'Rescheduled ${s.rescheduleCount}×'),
               if (s.delayed) const MktChip('Delayed', color: Mkt.bad),
               // where the cost stands — opens Cost & Approval
@@ -265,6 +337,27 @@ class _ShootDetailCardState extends ConsumerState<ShootDetailCard> {
         );
       },
     );
+  }
+
+  /// "Book the collaboration" on an "Influencer collab" plan: the Add Booking form as an influencer collaboration for this plan, its
+  /// day, time and place filled in. Saved, the work and the plan are one shoot (backend services/shootWork.js); back here, the plan
+  /// shows it. (A Marketing shoot books its makeup from its own Makeup part.)
+  Future<void> _bookWork(ShootDetail d) async {
+    final s = d.summary;
+    final q = <String, String>{
+      'shoot': s.id,
+      'plan': [s.code, s.title].where((x) => x.isNotEmpty).join(' · '),
+      'name': s.title,
+      'date': s.shootDate,
+      if (s.startTime.isNotEmpty) 'start': s.startTime,
+      if (s.endTime.isNotEmpty) 'end': s.endTime,
+      if (s.location.isNotEmpty) 'address': s.location,
+      'type': 'influencer',
+    };
+    await context.push(Uri(path: '/booking/add', queryParameters: q).toString());
+    if (!mounted) return;
+    ref.invalidate(shootDetailProvider(d.summary.id));
+    refreshPortfolio(ref);
   }
 
   Widget _fact(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 14, color: Mkt.inkSoft), const SizedBox(width: 5), Text(text, style: mktText(11.5, color: Mkt.inkSoft))]);

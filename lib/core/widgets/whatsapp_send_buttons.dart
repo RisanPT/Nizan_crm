@@ -6,9 +6,11 @@ import 'package:nizan_crm/core/services/whatsapp_service.dart';
 
 /// The PDF plus the fields TeamN Chat needs, built only when a button is
 /// pressed (so screens don't render a PDF up front). Give either [pdf], or
-/// [html] — a print page the server turns into the PDF with headless Chrome.
+/// [html] — a print page the server turns into the PDF with headless Chrome
+/// (optionally paired with [fallbackPdf] if server HTML rendering fails).
 class WhatsAppDocument {
   final Uint8List? pdf;
+  final Future<Uint8List> Function()? fallbackPdf;
   final String? html;
   final String filename;
   final String kind; // quotation | invoice
@@ -19,6 +21,7 @@ class WhatsAppDocument {
 
   const WhatsAppDocument({
     this.pdf,
+    this.fallbackPdf,
     this.html,
     required this.filename,
     required this.kind,
@@ -169,7 +172,8 @@ Future<void> runWhatsAppSend({
   WhatsAppSendResult result;
   try {
     final doc = await buildDocument();
-    result = await ref.read(whatsAppServiceProvider).sendDocument(
+    final service = ref.read(whatsAppServiceProvider);
+    result = await service.sendDocument(
           mode: mode,
           kind: doc.kind,
           pdf: doc.pdf,
@@ -180,6 +184,21 @@ Future<void> runWhatsAppSend({
           customerName: doc.customerName,
           phone: doc.phone,
         );
+    final serverPdfFailed = !result.ok &&
+        (result.error.contains('PDF on the server') || result.error.contains('HTTP 500'));
+    if (serverPdfFailed && doc.pdf == null && doc.fallbackPdf != null) {
+      final fallbackBytes = await doc.fallbackPdf!();
+      result = await service.sendDocument(
+        mode: mode,
+        kind: doc.kind,
+        pdf: fallbackBytes,
+        filename: doc.filename,
+        bookingId: doc.bookingId,
+        reference: doc.reference,
+        customerName: doc.customerName,
+        phone: doc.phone,
+      );
+    }
   } catch (e) {
     result = WhatsAppSendResult.failure('Could not prepare the PDF: $e');
   }

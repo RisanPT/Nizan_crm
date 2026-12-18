@@ -79,6 +79,13 @@ class SendBack {
   );
 }
 
+/// Labels of the parts a video can show (backend utils/workParts.js PART_LABELS).
+const kPartLabels = {'makeup': 'Makeup', 'hair': 'Hair', 'draping': 'Saree draping'};
+
+/// What a video sent from a work shows (the user, 2026-12-16): 'full' = the whole look — the day's team is credited; 'part' = one part
+/// (makeup / hair / saree) — only the artist who sent it is.
+const kLookFull = 'full', kLookPart = 'part';
+
 /// Where a video she sent stands, for her: waiting for the Creative Director, or sent back (and why).
 class SubmissionReview {
   const SubmissionReview({
@@ -90,8 +97,18 @@ class SubmissionReview {
     this.submittedByName = '',
     this.note = '',
     this.rawClips = 0,
+    this.look = kLookFull,
+    this.label = '',
+    this.byMe = true,
   });
   final String state, title, submittedByName, note;
+
+  /// [kLookFull] (her team's) or [kLookPart] (hers alone); [label] = "Full look" / "Hair".
+  final String look, label;
+  bool get onePart => look == kLookPart;
+
+  /// She sent it (only the one who sent it takes it back) — an older server says nothing: hers.
+  final bool byMe;
   final int version, rawClips;
   final SendBack? sentBack;
   final DateTime? submittedAt;
@@ -107,6 +124,9 @@ class SubmissionReview {
     submittedByName: _s(j['submittedByName']),
     note: _s(j['note']),
     rawClips: _i(j['rawClips']),
+    look: _s(j['look']) == kLookPart ? kLookPart : kLookFull,
+    label: _s(j['label']),
+    byMe: j['byMe'] != false,
   );
 }
 
@@ -138,8 +158,17 @@ class Submission {
     this.credits = const [],
     this.mine = false,
     this.consent,
+    this.look = kLookFull,
+    this.lookLabel = '',
+    this.canPutBack = false,
   });
   final String id, status, title, picture, workDay, bookingId, bookingNumber, client, submittedBy, note;
+
+  /// Sent back from Reels: the Creative Director may put it back as it was.
+  final bool canPutBack;
+
+  /// What it shows: [kLookFull] (the day's team) or [kLookPart] (only the one who sent it); [lookLabel] = "Full look" / "Hair".
+  final String look, lookLabel;
 
   /// May we post it — the bride's answer (backend utils/postConsent.js).
   final PostConsent? consent;
@@ -205,6 +234,9 @@ class Submission {
       ],
       mine: j['mine'] == true,
       consent: PostConsent.maybe(j['consent']),
+      look: _s(j['look']) == kLookPart ? kLookPart : kLookFull,
+      lookLabel: _s(j['label']),
+      canPutBack: j['canPutBack'] == true,
     );
   }
 }
@@ -242,10 +274,14 @@ class SubmissionsPage {
 
 /// What the Creative Director decides: approve it, or send it back with why — a note, notes pinned on the video ([marks]), or both.
 class ReviewDecision {
-  const ReviewDecision.approve({this.version}) : approve = true, kind = 'reedit', reasons = const [], note = '', marks = const [];
+  const ReviewDecision.approve({this.version}) : approve = true, putBack = false, kind = 'reedit', reasons = const [], note = '', marks = const [];
   const ReviewDecision.sendBack({this.kind = 'reedit', required this.reasons, required this.note, this.marks = const [], this.version})
-    : approve = false;
-  final bool approve;
+    : approve = false,
+      putBack = false;
+
+  /// Undo a send-back of a video that was in Reels: back in Reels as it was.
+  const ReviewDecision.putBack({this.version}) : approve = false, putBack = true, kind = 'reedit', reasons = const [], note = '', marks = const [];
+  final bool approve, putBack;
   final String kind, note;
   final List<String> reasons;
   final List<PinNote> marks;
@@ -253,9 +289,9 @@ class ReviewDecision {
   /// The version the CD looked at (a newer one came in → the server refuses).
   final int? version;
   Map<String, dynamic> get body => {
-    'action': approve ? 'approve' : 'send_back',
+    'action': approve ? 'approve' : (putBack ? 'put_back' : 'send_back'),
     if (version != null) 'version': version,
-    if (!approve) ...{
+    if (!approve && !putBack) ...{
       'kind': kind,
       'reasons': reasons,
       'note': note.trim(),

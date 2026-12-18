@@ -11,13 +11,16 @@ import 'package:nizan_crm/features/marketing/presentation/portfolio/link_pickers
 import 'package:nizan_crm/features/marketing/presentation/portfolio/portfolio_widgets.dart';
 import 'package:nizan_crm/features/marketing/services/portfolio_service.dart';
 import 'package:nizan_crm/features/marketing/services/team_service.dart';
+import 'package:nizan_crm/services/district_service.dart';
+import 'package:nizan_crm/services/package_service.dart';
 
 /// Plan a shoot (on [day]) or change [shoot]: the brand, content pillar, date, crew (the team and makeup artists), the work (CRM booking)
 /// it covers and what it should produce — typed once. The planned outputs are what Shoot Reports compare the delivered assets against.
 /// [booking] opens a new plan for that work: the work is linked and its day and client fill the plan. [celebrity] opens a new plan with
 /// that celebrity on it (their page's "Plan a shoot with them").
-Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? shoot, DateTime? day, BookingBrief? booking, CelebrityChip? celebrity}) {
-  final form = _ShootForm(shoot: shoot, day: day, booking: booking, celebrity: celebrity);
+/// [makeupOn] opens it with Makeup switched on (the plan's "Book the makeup").
+Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? shoot, DateTime? day, BookingBrief? booking, CelebrityChip? celebrity, bool makeupOn = false}) {
+  final form = _ShootForm(shoot: shoot, day: day, booking: booking, celebrity: celebrity, makeupOn: makeupOn);
   if (MediaQuery.sizeOf(context).width >= 760) {
     return showDialog<void>(context: context, builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: form)));
   }
@@ -25,8 +28,9 @@ Future<void> showShootEditor(BuildContext context, WidgetRef ref, {ShootDetail? 
 }
 
 class _ShootForm extends ConsumerStatefulWidget {
-  const _ShootForm({this.shoot, this.day, this.booking, this.celebrity});
+  const _ShootForm({this.shoot, this.day, this.booking, this.celebrity, this.makeupOn = false});
   final ShootDetail? shoot;
+  final bool makeupOn;
   final DateTime? day;
   final BookingBrief? booking;
   final CelebrityChip? celebrity;
@@ -60,22 +64,38 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
   // the celebrities on the shoot (id → name, in the order picked) and the vendors hired, each line with what they do and the amount
   late final Map<String, String> _celebs = {for (final c in widget.shoot?.summary.celebrities ?? const <CelebrityChip>[]) c.id: c.name, if (widget.celebrity != null) widget.celebrity!.id: widget.celebrity!.name};
   late final List<_VendorLine> _vendors = [for (final v in widget.shoot?.vendors ?? const <ShootVendorLine>[]) _VendorLine(vendorId: v.vendorId, name: v.name, typeLabel: v.typeLabel, service: v.service, amount: v.amount)];
+  // the shoot's Makeup part: Makeup needed → the server books its makeup artists (a ₹0 "Marketing shoot" work named after the shoot,
+  // for the Artist Head to staff) and keeps that booking on the shoot's day and place, with these packages and times
+  late bool _makeupOn = widget.makeupOn || (widget.shoot?.makeup.needed ?? false);
+  late final Map<String, String> _makeupPkgs = {for (final p in widget.shoot?.makeup.packages ?? const <MakeupPackage>[]) p.id: p.name};
+  late String? _makeupDistrict = widget.shoot?.makeup.districtId;
+  late final _makeupPin = TextEditingController(text: widget.shoot?.makeup.pincode ?? '');
+  late TimeOfDay? _makeupStart = _timeOf(widget.shoot?.makeup.startTime ?? '');
+  late TimeOfDay? _makeupEnd = _timeOf(widget.shoot?.makeup.endTime ?? '');
   bool _saving = false;
   String? _error;
+
+  /// The shoot's own makeup booking (made from its Makeup part) is the work it names: linked and let go only by Makeup.
+  bool get _ownMakeup => widget.shoot?.booking?.workType == 'marketing_shoot' && _bookingId == widget.shoot?.summary.bookingId;
+
+  /// It covers another work (a bride's, an influencer's): that booking is its makeup — no Makeup part of its own.
+  bool get _coversOtherWork => _bookingId != null && !_ownMakeup;
+
+  /// Booked as a live marketing-shoot / influencer-collaboration work (and still linked to it): the day, time and place are the work's — changed on the booking.
+  bool get _followsWork => widget.shoot?.booking?.followsWork == true && _bookingId == widget.shoot?.summary.bookingId;
 
   int get _vendorTotal => _vendors.fold(0, (t, v) => t + (int.tryParse(v.amount.text.replaceAll(RegExp(r'[,₹\s]'), '')) ?? 0));
 
   @override
   void initState() {
     super.initState();
-    TimeOfDay? parse(String s) => s.length == 5 ? TimeOfDay(hour: int.tryParse(s.substring(0, 2)) ?? 0, minute: int.tryParse(s.substring(3)) ?? 0) : null;
-    _start = parse(widget.shoot?.summary.startTime ?? '');
-    _end = parse(widget.shoot?.summary.endTime ?? '');
+    _start = _timeOf(widget.shoot?.summary.startTime ?? '');
+    _end = _timeOf(widget.shoot?.summary.endTime ?? '');
   }
 
   @override
   void dispose() {
-    for (final c in [_title, _category, _pillar, _location, _cover, _objective, _audience, _notes, _otherCrew, ..._planned.values]) {
+    for (final c in [_title, _category, _pillar, _location, _cover, _objective, _audience, _notes, _otherCrew, _makeupPin, ..._planned.values]) {
       c.dispose();
     }
     for (final v in _vendors) {
@@ -95,6 +115,11 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
     if (t != null) setState(() => start ? _start = t : _end = t);
   }
 
+  Future<void> _pickMakeupTime(bool start) async {
+    final t = await showTimePicker(context: context, initialTime: (start ? _makeupStart ?? _start : _makeupEnd) ?? const TimeOfDay(hour: 9, minute: 0));
+    if (t != null) setState(() => start ? _makeupStart = t : _makeupEnd = t);
+  }
+
   Future<void> _pickBooking() async {
     final r = await pickBooking(context, selectedId: _bookingId, around: TeamFilter.day(_date));
     if (r == null || !mounted) return;
@@ -107,6 +132,15 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
   Future<void> _save(ShootSetup setup) async {
     if (_title.text.trim().length < 2) {
       setState(() => _error = 'Give the shoot a title.');
+      return;
+    }
+    final makeupOn = _makeupOn && !_coversOtherWork;
+    if (makeupOn && _makeupPkgs.isEmpty) {
+      setState(() => _error = 'Pick the makeup package(s), or turn Makeup off.');
+      return;
+    }
+    if (makeupOn && _makeupStart == null && _start == null) {
+      setState(() => _error = 'Give the makeup a start time (or the shoot one).');
       return;
     }
     setState(() {
@@ -128,10 +162,13 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
       'category': _category.text.trim(),
       'pillar': _pillar.text.trim(),
       'shootType': _type,
-      'shootDate': TeamFilter.day(_date),
-      'startTime': _start == null ? '' : hhmm(_start!),
-      'endTime': _end == null ? '' : hhmm(_end!),
-      'location': _location.text.trim(),
+      // a plan that follows its work never sends them (the server keeps them in step with the work)
+      if (!_followsWork) ...{
+        'shootDate': TeamFilter.day(_date),
+        'startTime': _start == null ? '' : hhmm(_start!),
+        'endTime': _end == null ? '' : hhmm(_end!),
+        'location': _location.text.trim(),
+      },
       'coverUrl': _cover.text.trim(),
       'brief': {'objective': _objective.text.trim(), 'audience': _audience.text.trim(), 'notes': _notes.text.trim()},
       'planned': {for (final e in _planned.entries) e.key: int.tryParse(e.value.text.trim()) ?? (e.value.text.trim().isEmpty ? 0 : -1)},
@@ -140,6 +177,16 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
       'celebrityIds': _celebs.keys.toList(),
       'vendors': [for (final v in _vendors) {'vendorId': v.vendorId, 'service': v.service.text.trim(), 'amount': v.amount.text.trim()}],
       if (widget.shoot != null) 'status': _status,
+      // the Makeup part — not on a shoot that covers another work (that booking is its makeup)
+      if (!_coversOtherWork)
+        'makeup': {
+          'needed': makeupOn,
+          'packageIds': _makeupPkgs.keys.toList(),
+          'districtId': _makeupDistrict,
+          'pincode': _makeupPin.text.replaceAll(RegExp(r'\s'), ''),
+          'startTime': _makeupStart == null ? '' : hhmm(_makeupStart!),
+          'endTime': _makeupEnd == null ? '' : hhmm(_makeupEnd!),
+        },
     };
     try {
       await ref.read(marketingPortfolioServiceProvider).saveShoot(body, id: widget.shoot?.summary.id);
@@ -153,6 +200,84 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
         showErrorSnackBar(context, e);
       }
     }
+  }
+
+  /// Makeup: needed → the artists are booked from here (the Artist Head staffs the booking); off → that booking is cancelled.
+  Widget _makeup() {
+    final booked = _ownMakeup ? widget.shoot!.booking! : null;
+    final fromBooking = [for (final a in _artists.values) if (a.fromWork) a.name];
+    if (_coversOtherWork) {
+      return Column(key: const Key('shoot_makeup_covered'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Makeup', style: mktText(13, weight: FontWeight.w800)),
+        Text('The work this shoot covers${_booking == null ? '' : ' (${_booking!.label})'} is its makeup — its artists are booked there.', style: mktText(11.5, color: Mkt.inkSoft)),
+      ]);
+    }
+    final pkgs = _makeupOn ? ref.watch(packagesProvider).maybeWhen(data: (l) => l, orElse: () => const []) : const [];
+    final districts = _makeupOn ? ref.watch(districtsProvider).maybeWhen(data: (l) => l, orElse: () => const []) : const [];
+    final districtItems = <String, String>{for (final d in districts) d.id: d.name};
+    if (_makeupDistrict != null && !districtItems.containsKey(_makeupDistrict)) districtItems[_makeupDistrict!] = widget.shoot?.makeup.districtName.isNotEmpty == true ? widget.shoot!.makeup.districtName : 'Saved district';
+    return Column(key: const Key('shoot_makeup'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Makeup', style: mktText(13, weight: FontWeight.w800)),
+            Text('Books the makeup artists from here — a ₹0 Marketing-shoot work named after this shoot, on its day and place, for the Artist Head to staff.', style: mktText(11.5, color: Mkt.inkSoft)),
+          ]),
+        ),
+        Switch(key: const Key('shoot_makeup_switch'), value: _makeupOn, activeThumbColor: Mkt.maroon, onChanged: (v) => setState(() => _makeupOn = v)),
+      ]),
+      if (booked != null)
+        Padding(
+          key: const Key('shoot_makeup_booking'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'Booked as work ${booked.bookingNumber}${fromBooking.isEmpty ? ' · waiting for the Artist Head to assign artists' : ' · ${fromBooking.join(', ')}'}',
+            style: mktText(11.5, weight: FontWeight.w700, color: Mkt.primary),
+          ),
+        ),
+      if (!_makeupOn && booked != null && widget.shoot!.makeup.needed)
+        Padding(
+          key: const Key('shoot_makeup_off_note'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Saving cancels its makeup booking ${booked.bookingNumber} — its artists are freed.', style: mktText(11.5, weight: FontWeight.w600, color: Mkt.bad)),
+        ),
+      if (_makeupOn) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final e in _makeupPkgs.entries)
+            InputChip(key: Key('shoot_makeup_pkg_${e.key}'), avatar: const Icon(Icons.brush_rounded, size: 15, color: Mkt.maroon), label: Text(e.value.isEmpty ? 'Package' : e.value, style: mktText(11.5)), onDeleted: () => setState(() => _makeupPkgs.remove(e.key)), visualDensity: VisualDensity.compact),
+          PopupMenuButton<String>(
+            key: const Key('shoot_makeup_pkg_add'),
+            tooltip: 'Add a makeup package',
+            enabled: pkgs.any((p) => !_makeupPkgs.containsKey(p.id)),
+            onSelected: (id) => setState(() => _makeupPkgs[id] = pkgs.firstWhere((p) => p.id == id).name),
+            itemBuilder: (_) => [for (final p in pkgs) if (!_makeupPkgs.containsKey(p.id)) PopupMenuItem(value: p.id, child: Text(p.name))],
+            child: Chip(avatar: const Icon(Icons.add_rounded, size: 16, color: Mkt.primary), label: Text(pkgs.isEmpty ? 'Packages load here…' : 'Add a package', style: mktText(11.5, weight: FontWeight.w700, color: Mkt.primary)), visualDensity: VisualDensity.compact),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        LayoutBuilder(builder: (context, box) {
+          final district = DropdownButtonFormField<String>(
+            key: const Key('shoot_makeup_district'),
+            isExpanded: true,
+            initialValue: _makeupDistrict,
+            decoration: _dec('District (prices the packages)'),
+            items: [for (final e in districtItems.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() => _makeupDistrict = v),
+          );
+          final pin = TextField(key: const Key('shoot_makeup_pincode'), controller: _makeupPin, keyboardType: TextInputType.number, maxLength: 6, decoration: _dec('Pincode').copyWith(counterText: ''));
+          if (box.maxWidth >= 420) return Row(children: [Expanded(flex: 3, child: district), const SizedBox(width: 10), Expanded(flex: 2, child: pin)]);
+          return Column(children: [district, const SizedBox(height: 10), pin]);
+        }),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          MktPill(key: const Key('shoot_makeup_start'), label: _makeupStart == null ? 'Makeup starts' : 'Makeup ${_makeupStart!.format(context)}', icon: Icons.brush_rounded, trailing: false, onTap: () => _pickMakeupTime(true)),
+          MktPill(key: const Key('shoot_makeup_end'), label: _makeupEnd == null ? 'Makeup ends' : 'Ends ${_makeupEnd!.format(context)}', icon: Icons.schedule_rounded, trailing: false, onTap: () => _pickMakeupTime(false)),
+        ]),
+        const SizedBox(height: 4),
+        Text('No makeup start = the shoot\'s start; no end = two hours.', style: mktText(11, color: Mkt.inkSoft)),
+      ],
+    ]);
   }
 
   InputDecoration _dec(String label, {String? hint}) => InputDecoration(labelText: label, hintText: hint, isDense: true, border: const OutlineInputBorder());
@@ -259,28 +384,51 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
               Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 4, children: [for (final c in setup.categories.take(8)) ActionChip(label: Text(c, style: mktText(11)), visualDensity: VisualDensity.compact, onPressed: () => setState(() => _category.text = c))])),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              MktPill(key: const Key('shoot_date'), label: shootDay(TeamFilter.day(_date), pattern: 'EEE d MMM yyyy'), icon: Icons.calendar_today_outlined, trailing: false, onTap: _pickDate),
-              MktPill(key: const Key('shoot_start'), label: _start == null ? 'Start time' : _start!.format(context), icon: Icons.schedule_rounded, trailing: false, onTap: () => _pickTime(true)),
-              MktPill(key: const Key('shoot_end'), label: _end == null ? 'End time' : _end!.format(context), icon: Icons.schedule_rounded, trailing: false, onTap: () => _pickTime(false)),
+              MktPill(key: const Key('shoot_date'), label: shootDay(TeamFilter.day(_date), pattern: 'EEE d MMM yyyy'), icon: Icons.calendar_today_outlined, trailing: false, onTap: _followsWork ? null : _pickDate),
+              MktPill(key: const Key('shoot_start'), label: _start == null ? 'Start time' : _start!.format(context), icon: Icons.schedule_rounded, trailing: false, onTap: _followsWork ? null : () => _pickTime(true)),
+              MktPill(key: const Key('shoot_end'), label: _end == null ? 'End time' : _end!.format(context), icon: Icons.schedule_rounded, trailing: false, onTap: _followsWork ? null : () => _pickTime(false)),
             ]),
             const SizedBox(height: 10),
-            TextField(key: const Key('shoot_location'), controller: _location, decoration: _dec('Location', hint: 'Studio 1, Kozhikode')),
+            TextField(key: const Key('shoot_location'), controller: _location, readOnly: _followsWork, decoration: _dec('Location', hint: 'Studio 1, Kozhikode')),
+            if (_followsWork)
+              Padding(
+                key: const Key('shoot_follows_work'),
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.lock_outline_rounded, size: 14, color: Mkt.inkSoft),
+                  const SizedBox(width: 5),
+                  Expanded(child: Text('The day, time, place and makeup artists come from its work ${widget.shoot!.booking!.label} — change them on the booking.', style: mktText(11.5, color: Mkt.inkSoft))),
+                ]),
+              ),
             const SizedBox(height: 10),
             LinkField(
               key: const Key('shoot_booking'),
-              label: 'Work (booking) this shoot covers',
+              label: _ownMakeup ? 'Its makeup booking' : 'Work (booking) this shoot covers',
               icon: Icons.event_note_outlined,
               hint: 'None — a brand shoot',
               value: _bookingId == null ? null : (_booking == null ? 'A linked booking' : '${_booking!.label}${_booking!.eventDate == null ? '' : ' · ${shootDay(_booking!.eventDate!, pattern: 'd MMM')}'}'),
+              // its own makeup booking is made and let go by Makeup below
+              locked: _ownMakeup,
+              note: _ownMakeup ? 'Made by Makeup below — turn Makeup off to let it go.' : null,
               onTap: _pickBooking,
-              onClear: () => setState(() {
-                _booking = null;
-                _bookingId = null;
-              }),
+              onClear: _ownMakeup
+                  ? null
+                  : () => setState(() {
+                        _booking = null;
+                        _bookingId = null;
+                      }),
             ),
+            const SizedBox(height: 14),
+            _makeup(),
             if (editing) ...[
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(key: const Key('shoot_status'), isExpanded: true, initialValue: _status, decoration: _dec('Status'), items: [for (final s in kShootStatuses) DropdownMenuItem(value: s.$1, child: Text(s.$2))], onChanged: (v) => setState(() => _status = v ?? _status)),
+              if (_status == 'cancelled' && widget.shoot!.summary.status != 'cancelled' && (widget.shoot?.booking?.followsWork == true || (_ownMakeup && widget.shoot!.makeup.needed)))
+                Padding(
+                  key: const Key('shoot_cancel_work_note'),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Saving cancels its ${_ownMakeup ? 'makeup booking' : 'work'} ${widget.shoot!.booking!.label} too — its artists are freed.', style: mktText(11.5, weight: FontWeight.w600, color: Mkt.bad)),
+                ),
             ],
             const SizedBox(height: 14),
             Text('Crew', style: mktText(13, weight: FontWeight.w800)),
@@ -290,7 +438,11 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
             Text('Makeup artists', style: mktText(12, weight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              for (final a in _artists.values) InputChip(key: Key('shoot_artist_${a.employeeId}'), label: Text(a.role.isEmpty ? a.name : '${a.name} · ${a.role}', style: mktText(11.5)), onDeleted: () => setState(() => _artists.remove(a.employeeId)), visualDensity: VisualDensity.compact),
+              for (final a in _artists.values)
+                // an artist given on the work stays while the work has them (assigned on the booking, not here)
+                a.fromWork && (_followsWork || _ownMakeup)
+                    ? Chip(key: Key('shoot_artist_${a.employeeId}'), avatar: const Icon(Icons.lock_outline_rounded, size: 14, color: Mkt.inkSoft), label: Text('${a.role.isEmpty ? a.name : '${a.name} · ${a.role}'} · from the ${_ownMakeup ? 'makeup booking' : 'work'}', style: mktText(11.5)), visualDensity: VisualDensity.compact)
+                    : InputChip(key: Key('shoot_artist_${a.employeeId}'), label: Text(a.role.isEmpty ? a.name : '${a.name} · ${a.role}', style: mktText(11.5)), onDeleted: () => setState(() => _artists.remove(a.employeeId)), visualDensity: VisualDensity.compact),
               if (setup.artists.any((a) => !_artists.containsKey(a.id)))
                 PopupMenuButton<String>(
                   key: const Key('shoot_artist_add'),
@@ -345,6 +497,9 @@ class _ShootFormState extends ConsumerState<_ShootForm> {
     ]);
   }
 }
+
+/// "09:30" → 9:30 ('' or anything else → null).
+TimeOfDay? _timeOf(String s) => RegExp(r'^\d{2}:\d{2}$').hasMatch(s) ? TimeOfDay(hour: int.parse(s.substring(0, 2)), minute: int.parse(s.substring(3))) : null;
 
 /// A vendor line on the shoot form: the vendor, and the fields for what they do and the amount agreed.
 class _VendorLine {

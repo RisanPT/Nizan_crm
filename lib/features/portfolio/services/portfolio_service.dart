@@ -132,10 +132,10 @@ class PortfolioService {
 
   // ── files into Dropbox, in pieces (backend controllers/portfolioUploadController.js) ──
 
-  /// She starts sending a raw video of her work day [day].
-  Future<UploadTicket> startRawVideo(String bookingId, String day, {required String name, required int size}) => _call(
+  /// She starts sending a raw video of her work day [day] — [itemId]: with a new version of that video (her credit on it decides).
+  Future<UploadTicket> startRawVideo(String bookingId, String day, {required String name, required int size, String itemId = ''}) => _call(
         'start the video',
-        () => _dio.post('/artist-portfolio/works/$bookingId/videos', data: {if (day.isNotEmpty) 'day': day, 'fileName': name, 'size': size}),
+        () => _dio.post('/artist-portfolio/works/$bookingId/videos', data: {if (day.isNotEmpty) 'day': day, 'fileName': name, 'size': size, if (itemId.isNotEmpty) 'itemId': itemId}),
         UploadTicket.fromJson,
       );
 
@@ -189,15 +189,17 @@ class PortfolioService {
 
   // ── an artist's video for the Creative Director; approved, or sent back (backend controllers/portfolioSubmissionController.js) ──
 
-  /// She starts sending her EDITED video of her work day [day] (into the day's Edited folder — out of the gallery till approved).
-  Future<UploadTicket> startSubmissionVideo(String bookingId, String day, {required String name, required int size}) => _call(
+  /// She starts sending her EDITED video of her work day [day] (into the day's Edited folder — out of the gallery till approved);
+  /// [itemId]: a new version of that video.
+  Future<UploadTicket> startSubmissionVideo(String bookingId, String day, {required String name, required int size, String itemId = ''}) => _call(
         'start the video',
-        () => _dio.post('/artist-portfolio/works/$bookingId/submission-video', data: {if (day.isNotEmpty) 'day': day, 'fileName': name, 'size': size}),
+        () => _dio.post('/artist-portfolio/works/$bookingId/submission-video', data: {if (day.isNotEmpty) 'day': day, 'fileName': name, 'size': size, if (itemId.isNotEmpty) 'itemId': itemId}),
         UploadTicket.fromJson,
       );
 
   /// Sends her edited video ([editedUploadId]) and its raw clips to the Creative Director → the video, waiting.
-  Future<OthersPost> submitWork(String bookingId, {required String day, required String editedUploadId, required List<String> rawUploadIds, String title = '', String note = ''}) => _call(
+  /// [look] 'full' (the whole look — the day's team is credited) or 'part' (one [part]: 'makeup' / 'hair' / 'draping' — only she is).
+  Future<OthersPost> submitWork(String bookingId, {required String day, required String editedUploadId, required List<String> rawUploadIds, String title = '', String note = '', String look = 'full', String part = ''}) => _call(
         'send it to the Creative Director',
         () => _dio.post('/artist-portfolio/works/$bookingId/submit', data: {
           'day': day,
@@ -205,6 +207,8 @@ class PortfolioService {
           'rawUploadIds': rawUploadIds,
           if (title.trim().isNotEmpty) 'title': title.trim(),
           if (note.trim().isNotEmpty) 'note': note.trim(),
+          'look': look,
+          if (look == 'part') 'part': part,
         }),
         (j) => OthersPost.fromJson(j),
       );
@@ -237,7 +241,7 @@ class PortfolioService {
 
   /// Approve it (into Reels, at the top) or send it back to its artists.
   Future<OthersPost> reviewItem(String itemId, ReviewDecision d) => _call(
-        d.approve ? 'approve it' : 'send it back',
+        d.approve ? 'approve it' : (d.putBack ? 'put it back' : 'send it back'),
         () => _dio.put('/artist-portfolio/manage/items/$itemId/review', data: d.body),
         (j) => OthersPost.fromJson({...j, 'source': 'dropbox', 'permalink': j['link']}),
       );

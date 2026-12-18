@@ -10,27 +10,55 @@ List<Map<String, dynamic>> _l(dynamic v) => ((v as List?) ?? const []).whereType
 List<String> _ls(dynamic v) => ((v as List?) ?? const []).map(_s).toList();
 DateTime? _dt(dynamic v) => DateTime.tryParse(_s(v))?.toLocal();
 
-/// A reel as its reviewer sees it — BLIND: the picture, the look, the day and the parts on it; never who did them or the bride.
+/// A reel as its reviewer sees it — BLIND: the picture, the look, the month and the parts on it; never who did them, the bride, the
+/// day or the place. [id] is its TASK's id (2026-12-17) — it plays through GET /reel-reviews/tasks/:id/media, never the gallery's.
 class ReelToReview {
   const ReelToReview({
     required this.id,
     this.mediaType = 'video',
     this.picture = '',
-    this.day = '',
+    this.month = '',
     this.tags = const [],
     this.parts = const [],
   });
-  final String id, mediaType, picture, day;
+  final String id, mediaType, picture;
+
+  /// 'YYYY-MM' ('' when not known) — never the day.
+  final String month;
   final List<String> tags, parts;
   bool get isVideo => mediaType == 'video';
-  factory ReelToReview.fromJson(Map<String, dynamic> j) => ReelToReview(
-    id: _s(j['id']),
-    mediaType: _s(j['mediaType']).isEmpty ? 'video' : _s(j['mediaType']),
-    picture: _s(j['picture']),
-    day: _s(j['day']),
-    tags: _ls(j['tags']),
-    parts: _ls(j['parts']),
-  );
+  factory ReelToReview.fromJson(Map<String, dynamic> j) {
+    // an older server sent the day: only its month is kept
+    final day = _s(j['day']);
+    return ReelToReview(
+      id: _s(j['id']),
+      mediaType: _s(j['mediaType']).isEmpty ? 'video' : _s(j['mediaType']),
+      picture: _s(j['picture']),
+      month: _s(j['month']).isNotEmpty ? _s(j['month']) : (day.length >= 7 ? day.substring(0, 7) : ''),
+      tags: _ls(j['tags']),
+      parts: _ls(j['parts']),
+    );
+  }
+}
+
+/// "Dec 2026" for '2026-12' ('' when not a month).
+String monthLabel(String month) {
+  final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(month);
+  final n = int.tryParse(m?.group(2) ?? '') ?? 0;
+  if (m == null || n < 1 || n > 12) return '';
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${names[n - 1]} ${m.group(1)}';
+}
+
+/// A reel of the reviewer's own task, to play — BLIND: a short-lived stream address bound to her, never the Dropbox link.
+class ReelTaskMedia {
+  const ReelTaskMedia({this.mediaType = 'video', this.picture = '', this.stream = ''});
+  final String mediaType, picture;
+
+  /// `/marketing/media/stream/<token>` — joined to the API's address to play ('' when there is none).
+  final String stream;
+  factory ReelTaskMedia.fromJson(Map<String, dynamic> j) =>
+      ReelTaskMedia(mediaType: _s(j['mediaType']).isEmpty ? 'video' : _s(j['mediaType']), picture: _s(j['picture']), stream: _s(j['stream']));
 }
 
 /// A reviewer's own review of a reel: the overall, a part's stars, the comment.
@@ -59,9 +87,22 @@ class PanelRating {
 
 /// One reel given to the signed-in reviewer: open (to review by [dueAt]) or done.
 class ReelTask {
-  const ReelTask({required this.id, this.status = 'open', this.dueAt, this.dueDay = '', this.reel, this.review});
+  const ReelTask({
+    required this.id,
+    this.status = 'open',
+    this.dueAt,
+    this.dueDay = '',
+    this.round = 1,
+    this.editable = true,
+    this.reel,
+    this.review,
+  });
   final String id, status, dueDay;
   final DateTime? dueAt;
+  final int round;
+
+  /// Hers to give or change: open, or done and still before its due time, of the reel's current round, while on the panel.
+  final bool editable;
   final ReelToReview? reel;
   final PanelRating? review;
   bool get open => status == 'open';
@@ -70,10 +111,14 @@ class ReelTask {
     status: _s(j['status']),
     dueAt: _dt(j['dueAt']),
     dueDay: _s(j['dueDay']),
+    round: j['round'] == null ? 1 : _i(j['round']),
+    // an older server did not say: as it was, changeable
+    editable: j['editable'] != false,
     reel: j['reel'] is Map ? ReelToReview.fromJson(_m(j['reel'])) : null,
     review: j['review'] is Map ? PanelRating.fromJson(_m(j['review'])) : null,
   );
-  ReelTask rated(PanelRating r) => ReelTask(id: id, status: 'done', dueAt: dueAt, dueDay: dueDay, reel: reel, review: r);
+  ReelTask rated(PanelRating r) =>
+      ReelTask(id: id, status: 'done', dueAt: dueAt, dueDay: dueDay, round: round, editable: editable, reel: reel, review: r);
 }
 
 class ReelTasks {
@@ -144,8 +189,12 @@ class PanelPerson {
     this.open = 0,
     this.done = 0,
     this.expired = 0,
+    this.never = '',
   });
   final String id, name, role, dept, deptName;
+
+  /// Why never on the panel, whatever is chosen ("Sees who did each reel" — the Creative Director, admin, management), else ''.
+  final String never;
 
   /// May be picked (paused or not); added one by one; always left out.
   final bool allowed, added, excluded;
@@ -167,6 +216,7 @@ class PanelPerson {
     open: _i(j['open']),
     done: _i(j['done']),
     expired: _i(j['expired']),
+    never: _s(j['never']),
   );
 }
 
@@ -204,8 +254,18 @@ class ReviewPanel {
 // ── sending and the results ─────────────────────────────────────────────────
 
 class SendResult {
-  const SendResult({this.asked = 0, this.sent = 0, this.reviews = 0, this.refused = const [], this.reasons = const []});
+  const SendResult({this.asked = 0, this.sent = 0, this.reviews = 0, this.short = 0, this.refused = const [], this.reasons = const []});
   final int asked, sent, reviews;
+
+  /// Reviewers asked for but not found (not enough free on the panel).
+  final int short;
+
+  /// "Sent — 3 reviews asked for." / "Sent — 2 of 3 reviewers found." / "Not sent."
+  String get summary => sent == 0
+      ? 'Not sent.'
+      : short > 0
+      ? 'Sent — $reviews of ${reviews + short} reviewers found.'
+      : 'Sent — $reviews review${reviews == 1 ? '' : 's'} asked for.';
 
   /// Hand-picked people refused, in words ("Nihala P T — credited on this reel").
   final List<String> refused;
@@ -218,6 +278,7 @@ class SendResult {
       asked: _i(j['asked']),
       sent: _i(j['sent']),
       reviews: _i(j['reviews']),
+      short: _i(j['short']),
       refused: {
         for (final r in results)
           for (final x in _l(r['refused'])) '${_s(x['name'])} — ${_s(x['why'])}',
@@ -233,6 +294,8 @@ class SendResult {
 class PanelResultReview {
   const PanelResultReview({
     required this.id,
+    this.round = 1,
+    this.version,
     this.reviewerName = '',
     this.reviewerDept = '',
     this.overall = 0,
@@ -241,11 +304,16 @@ class PanelResultReview {
     this.at,
   });
   final String id, reviewerName, reviewerDept, comment;
-  final int overall;
+  final int overall, round;
+
+  /// The reel's file it was given on (null: before the version was kept).
+  final int? version;
   final List<({String part, String name, int stars})> parts;
   final DateTime? at;
   factory PanelResultReview.fromJson(Map<String, dynamic> j) => PanelResultReview(
     id: _s(j['id']),
+    round: j['round'] == null ? 1 : _i(j['round']),
+    version: j['version'] == null ? null : _i(j['version']),
     reviewerName: _s(j['reviewerName']),
     reviewerDept: _s(j['reviewerDept']),
     overall: _i(j['overall']),
@@ -262,11 +330,16 @@ class PanelResultReel {
     this.title = '',
     this.day = '',
     this.status = '',
+    this.round = 1,
+    this.version = 1,
     this.credits = const [],
     this.average,
     this.reviews = const [],
   });
   final String itemId, picture, title, day, status;
+
+  /// Its latest round (the [average] is of that round only) and its file now.
+  final int round, version;
   final List<({String id, String name, String part})> credits;
   final double? average;
   final List<PanelResultReview> reviews;
@@ -276,6 +349,8 @@ class PanelResultReel {
     title: _s(j['title']),
     day: _s(j['day']),
     status: _s(j['status']),
+    round: j['round'] == null ? 1 : _i(j['round']),
+    version: j['version'] == null ? 1 : _i(j['version']),
     credits: [for (final c in _l(j['credits'])) (id: _s(c['id']), name: _s(c['name']), part: _s(c['part']))],
     average: _dN(j['average']),
     reviews: [for (final r in _l(j['reviews'])) PanelResultReview.fromJson(r)],
@@ -301,16 +376,28 @@ class PanelResultPerson {
 }
 
 class PanelResults {
-  const PanelResults({this.reels = const [], this.people = const [], this.total = 0});
+  const PanelResults({this.reels = const [], this.people = const [], this.total = 0, this.reelsTotal = 0, this.page = 1, this.hasMore = false});
+
+  /// A page of the reels reviewed (the newest review first); [people] (page 1): everyone's stars over every reel's latest round.
   final List<PanelResultReel> reels;
   final List<PanelResultPerson> people;
-  final int total;
-  factory PanelResults.fromJson(Map<String, dynamic> j) => PanelResults(
-    reels: [for (final r in _l(j['reels'])) PanelResultReel.fromJson(r)],
-    people: [for (final p in _l(j['people'])) PanelResultPerson.fromJson(p)],
-    total: _i(j['total']),
-  );
+
+  /// Every review that matches; every reel that has one.
+  final int total, reelsTotal;
+  final int page;
+  final bool hasMore;
+  factory PanelResults.fromJson(Map<String, dynamic> j) {
+    final reels = [for (final r in _l(j['reels'])) PanelResultReel.fromJson(r)];
+    return PanelResults(
+      reels: reels,
+      people: [for (final p in _l(j['people'])) PanelResultPerson.fromJson(p)],
+      total: _i(j['total']),
+      reelsTotal: j['reelsTotal'] == null ? reels.length : _i(j['reelsTotal']),
+      page: j['page'] == null ? 1 : _i(j['page']),
+      hasMore: _b(j['hasMore']),
+    );
+  }
 }
 
-/// The filters of the results (all optional).
-typedef PanelResultsQuery = ({String artist, String part});
+/// The filters of the results (all optional) and the page of reels (from 1).
+typedef PanelResultsQuery = ({String artist, String part, int page});

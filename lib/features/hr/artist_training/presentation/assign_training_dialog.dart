@@ -41,13 +41,10 @@ Future<void> assignArtistTraining(
   }
 }
 
-/// "For the rejected video of Amina K (#BK-1): The look is not finished to our standard"
+/// "For a rejected video: The look is not finished to our standard" — the reasons only (2026-12-17): the trainer, a fellow artist,
+/// reads this note too, so it names neither the bride nor the booking. The trainee sees her work itself on My Training.
 String atNoteFor(AtItem item) {
   final what = item.post.isVideo ? 'video' : 'photo';
-  final work = [
-    if (item.work.client.isNotEmpty) item.work.client,
-    if (item.work.bookingNumber.isNotEmpty) '#${item.work.bookingNumber}',
-  ];
   final reasons = [
     for (final r
         in item.post.rejection?.reasons ??
@@ -55,7 +52,7 @@ String atNoteFor(AtItem item) {
       r.label,
   ];
   return [
-    'For the rejected $what${work.isEmpty ? '' : ' of ${work.length == 2 ? '${work[0]} (${work[1]})' : work.first}'}',
+    'For a rejected $what',
     if (reasons.isNotEmpty) reasons.join('; '),
   ].join(': ');
 }

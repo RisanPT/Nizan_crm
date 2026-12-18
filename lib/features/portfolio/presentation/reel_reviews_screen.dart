@@ -8,11 +8,11 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart' show partLabel;
 import 'package:nizan_crm/features/portfolio/data/reel_review_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
-import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart' show dayLabel;
 import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart';
 
 /// "Reels to review" — anyone of any department the Creative Director put on the review panel: the reels given to them, BLIND (the
-/// look, the day and the parts on it — never who did it or the bride), to watch and rate; and the ones they have rated.
+/// look, the month and the parts on it — never who did it, the bride, the day or the place), to watch and rate; and the ones they
+/// have rated (changed until each one's due time).
 class ReelReviewsScreen extends ConsumerWidget {
   const ReelReviewsScreen({super.key});
 
@@ -139,6 +139,9 @@ class _TaskList extends ConsumerWidget {
 String _look(ReelToReview r) => r.tags.isEmpty ? 'Reel' : '${r.tags.first[0].toUpperCase()}${r.tags.first.substring(1)}';
 String _partsText(ReelToReview r) => r.parts.isEmpty ? '' : r.parts.map(partLabel).join(' · ');
 
+/// "Bridal · Dec 2026" — the month at most, never the day.
+String _heading(ReelToReview r) => [_look(r), if (monthLabel(r.month).isNotEmpty) monthLabel(r.month)].join(' · ');
+
 /// "Due today", "Due tomorrow", "Due Fri 12 Dec".
 String dueText(DateTime? due, {DateTime? now}) {
   if (due == null) return '';
@@ -161,6 +164,8 @@ class _TaskCard extends ConsumerWidget {
     final r = task.reel!;
     final rating = task.review;
     final due = dueText(task.dueAt);
+    // a done one: changed until its due time, for the reel's current round, while she is on the panel (the server says)
+    final canChange = !task.open && task.editable;
     return Container(
       key: Key('reel_task_${task.id}'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -171,7 +176,11 @@ class _TaskCard extends ConsumerWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: task.open ? () => playReelsToRate(context, ref, tasks: all, from: task) : () => rateReelTask(context, ref, task),
+        onTap: task.open
+            ? () => playReelsToRate(context, ref, tasks: all, from: task)
+            : canChange
+            ? () => rateReelTask(context, ref, task)
+            : null,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -207,7 +216,8 @@ class _TaskCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      [_look(r), if (r.day.isNotEmpty) dayLabel(r.day)].join(' · '),
+                      _heading(r),
+                      key: Key('reel_task_heading_${task.id}'),
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                     if (r.parts.isNotEmpty) ...[
@@ -265,11 +275,17 @@ class _TaskCard extends ConsumerWidget {
                               icon: const Icon(Icons.play_arrow_rounded, size: 18),
                               label: const Text('Watch & rate'),
                             )
-                          : TextButton.icon(
+                          : canChange
+                          ? TextButton.icon(
                               key: Key('reel_task_edit_${task.id}'),
                               onPressed: () => rateReelTask(context, ref, task),
                               icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text('Change'),
+                            )
+                          : Text(
+                              'Can no longer be changed',
+                              key: Key('reel_task_locked_${task.id}'),
+                              style: TextStyle(fontSize: 12, color: crm.textSecondary),
                             ),
                     ),
                   ],
@@ -284,19 +300,21 @@ class _TaskCard extends ConsumerWidget {
 }
 
 /// Plays the reels of [tasks] (from [from]) full screen, each with ★ Rate — the rating opens over the video and the next one follows.
+/// Each plays through its TASK (GET /reel-reviews/tasks/:id/media) — blind: never the gallery's own player, which knows the reel.
 Future<void> playReelsToRate(BuildContext context, WidgetRef ref, {required List<ReelTask> tasks, ReelTask? from}) async {
   final list = [
     for (final t in tasks)
       if (t.reel != null && t.reel!.isVideo) t,
   ];
   if (list.isEmpty) return;
+  final svc = ref.read(reelReviewServiceProvider);
   final items = [
     for (final t in list)
       PlayItem(
-        id: t.reel!.id,
+        sources: () => svc.taskSources(t.id),
         title: _look(t.reel!),
         tag: _partsText(t.reel!),
-        day: t.reel!.day.isEmpty ? '' : dayLabel(t.reel!.day),
+        day: monthLabel(t.reel!.month),
         picture: t.reel!.picture,
         rated: !t.open,
         rateLabel: 'Rate',
@@ -318,7 +336,7 @@ Future<bool> rateReelTask(BuildContext context, WidgetRef ref, ReelTask task, {b
   final saved = await showReelRatingForm(
     context,
     parts: task.reel?.parts ?? const [],
-    subtitle: task.reel == null ? '' : [_look(task.reel!), if (task.reel!.day.isNotEmpty) dayLabel(task.reel!.day)].join(' · '),
+    subtitle: task.reel == null ? '' : _heading(task.reel!),
     initial: task.review,
     onSave: (r) => svc.rate(task.id, r),
   );

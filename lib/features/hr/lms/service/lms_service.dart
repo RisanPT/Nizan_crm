@@ -198,17 +198,20 @@ class LmsService {
     }
   }
 
-  Future<void> advanceTraining(String id) async {
+  /// Moves the training one step on. [from] is the step the screen showed (2026-12-17): when it has moved on since (a stale button, a
+  /// double tap) the server answers 409 "This training changed — look again." and nothing moves.
+  Future<void> advanceTraining(String id, {String from = ''}) async {
     try {
-      await _dio.post('/lms/training/$id/advance');
+      await _dio.post('/lms/training/$id/advance', data: {if (from.isNotEmpty) 'from': from});
     } catch (e) {
       throw AppException(e, action: 'update the training');
     }
   }
 
-  Future<void> reopenTraining(String id) async {
+  /// Sends it back to In training; [from] as for [advanceTraining].
+  Future<void> reopenTraining(String id, {String from = ''}) async {
     try {
-      await _dio.post('/lms/training/$id/reopen');
+      await _dio.post('/lms/training/$id/reopen', data: {if (from.isNotEmpty) 'from': from});
     } catch (e) {
       throw AppException(e, action: 'reopen the training');
     }

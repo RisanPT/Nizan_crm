@@ -418,9 +418,10 @@ void main() {
         to: '2026-12-08',
       ));
       final v = ArtistTrainingReport.fromJson(_report()).items.first;
+      // 2026-12-17: the reasons only — the trainer (a fellow artist) reads it too: no bride, no booking number
       expect(
         atNoteFor(v),
-        'For the rejected video of Amina K (#BK-1): The look is not finished to our standard',
+        'For a rejected video: The look is not finished to our standard',
       );
     });
 
@@ -633,7 +634,7 @@ void main() {
       );
       expect(
         notes.controller!.text,
-        'For the rejected video of Amina K (#BK-1): The look is not finished to our standard',
+        'For a rejected video: The look is not finished to our standard',
       );
       await _tap(t, find.byKey(const Key('at_assign_save')));
       expect(find.text('Choose the course and the trainer.'), findsOneWidget);
@@ -763,4 +764,48 @@ void main() {
       },
     );
   }
+
+  // 2026-12-17: a department head is sent the details of her own people only — someone of another department on the work comes by name
+  testWidgets(
+    'someone not in the head\'s department: her name and part, "Not in your department" — no phone, no Details, no Assign',
+    (t) async {
+      final report = _report(
+        items: [
+          _item(
+            'm1',
+            people: [
+              _person('n1', 'Nihala P T', phone: '9000000001', code: 'NZ-0007'),
+              {
+                'id': 'z1',
+                'name': 'Zara',
+                'artistRole': 'assistant',
+                'roleLabel': 'Assistant',
+                'limited': true,
+                'training': null,
+                'trainingState': 'none',
+              },
+            ],
+          ),
+        ],
+      );
+      await _pump(
+        t,
+        access: _a('artist', deptHead: true),
+        fake: _Fake(report0: report),
+      );
+      expect(AtPerson.fromJson(const {'id': 'z1', 'limited': true}).limited, isTrue);
+      expect(AtPerson.fromJson(const {'id': 'n1'}).limited, isFalse);
+      expect(find.byKey(const Key('at_person_m1_z1')), findsOneWidget);
+      expect(find.byKey(const Key('at_limited_m1_z1')), findsOneWidget);
+      expect(find.text('Not in your department'), findsOneWidget);
+      expect(find.byKey(const Key('at_details_m1_z1')), findsNothing);
+      expect(find.byKey(const Key('at_assign_m1_z1')), findsNothing);
+      // her own person: as before
+      expect(find.byKey(const Key('at_limited_m1_n1')), findsNothing);
+      expect(find.byKey(const Key('at_details_m1_n1')), findsOneWidget);
+      expect(find.byKey(const Key('at_assign_m1_n1')), findsOneWidget);
+      expect(find.text('9000000001'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 }

@@ -113,7 +113,7 @@ class ClientReviewView {
 
 /// One of her posts (the finished work).
 class MyPost {
-  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = '', this.source = 'instagram', this.fileName = '', this.rejected = false, this.rejection, this.myParts = const [], this.review, this.workDay = '', this.bookingId = ''});
+  const MyPost({required this.id, this.title = '', this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.reach = 0, this.tags = const [], this.creditSource = '', this.source = 'instagram', this.fileName = '', this.rejected = false, this.rejection, this.myParts = const [], this.review, this.workDay = '', this.bookingId = '', this.look = ''});
 
   /// A video she sent the Creative Director: waiting for the decision, or SENT BACK to her (locked, with why) — null for one in the
   /// gallery.
@@ -126,6 +126,9 @@ class MyPost {
 
   /// The part(s) she did on it ('makeup', 'hair', 'draping'); empty = her part is not set.
   final List<String> myParts;
+
+  /// A video sent from the app: 'full' (the whole look, the day's team) or 'part' (one part, hers alone); '' = added by the CD.
+  final String look;
 
   /// Kept OUT of the gallery as Rejected — for training: only she (and the heads) see it, with why ([rejection]).
   final bool rejected;
@@ -163,6 +166,7 @@ class MyPost {
         review: SubmissionReview.maybe(j['review']),
         workDay: _s(j['workDay']),
         bookingId: _s(j['bookingId']),
+        look: _s(j['look']),
       );
 }
 
@@ -194,12 +198,18 @@ class ItemRejection {
 
 /// What the one adding (or judging) a photo / video decided: Approved (into the gallery) or Rejected with the reasons — for training.
 class ItemOutcome {
-  const ItemOutcome({this.rejected = false, this.reasons = const [], this.note = ''});
+  const ItemOutcome({this.rejected = false, this.reasons = const [], this.note = '', this.version});
   final bool rejected;
   final List<String> reasons;
   final String note;
+
+  /// The file the head looked at (an artist's video sent to the Creative Director): a newer one came in → the server refuses.
+  final int? version;
   static const approved = ItemOutcome();
-  Map<String, dynamic> get body => rejected ? {'outcome': 'rejected', 'reasons': reasons, if (note.trim().isNotEmpty) 'note': note.trim()} : {'outcome': 'approved'};
+  Map<String, dynamic> get body => {
+    ...(rejected ? {'outcome': 'rejected', 'reasons': reasons, if (note.trim().isNotEmpty) 'note': note.trim()} : {'outcome': 'approved'}),
+    if (version != null) 'version': version,
+  };
 
   /// Why it cannot be sent yet (the server says the same) — null when it can.
   String? get problem {
@@ -283,9 +293,12 @@ class WorkDayRaw {
 
 /// One of her works.
 class PortfolioWork {
-  const PortfolioWork({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.status = '', this.days = const [], this.team = const [], this.posts = const [], this.clientReview, this.headReview, this.rejection});
+  const PortfolioWork({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.status = '', this.days = const [], this.team = const [], this.posts = const [], this.clientReview, this.headReview, this.rejection, this.myParts = const []});
   final String bookingId, client, place, status;
   final List<String> services;
+
+  /// The part(s) she did on it as the booking / her skills say ('makeup', 'hair', 'draping') — empty = nothing says.
+  final List<String> myParts;
   final List<WorkDayRaw> days;
   final List<({String id, String name, String role})> team;
   final List<MyPost> posts;
@@ -309,6 +322,7 @@ class PortfolioWork {
         clientReview: j['clientReview'] is Map ? ClientReviewView.fromJson(_m(j['clientReview'])) : null,
         headReview: j['headReview'] is Map ? WorkReviewEntry.fromJson(_m(j['headReview'])) : null,
         rejection: WorkRejection.maybe(j['rejection']),
+        myParts: _ls(j['myParts']),
       );
 }
 
@@ -561,7 +575,8 @@ class HeadQueueItem {
   const HeadQueueItem({required this.bookingId, this.client = '', this.services = const [], this.place = '', this.days = const [], this.artists = const [], this.rawOwed = const [], this.posts = 0, this.resubmitted = 0, this.rejected = 0});
   final String bookingId, client, place;
   final List<String> services, days, rawOwed;
-  final List<({String id, String name, String role, WorkReviewEntry? head, WorkRejection? rejection})> artists;
+  // head = YOUR review of her on it; reviewedBy = the other heads who did; gone = left the booking since her work was rejected (2026-12-17)
+  final List<({String id, String name, String role, WorkReviewEntry? head, WorkRejection? rejection, List<String> reviewedBy, bool gone})> artists;
   final int posts;
 
   /// Artists who sent their rejected work again (to check), and who are rejected and not back yet.
@@ -584,6 +599,8 @@ class HeadQueueItem {
               role: _s(a['role']),
               head: a['headReview'] is Map ? WorkReviewEntry.fromJson(_m(a['headReview'])) : null,
               rejection: WorkRejection.maybe(a['rejection']),
+              reviewedBy: [for (final n in _l(a['reviewedBy'])) if (_s(n).isNotEmpty) _s(n)],
+              gone: a['gone'] == true,
             ),
         ],
       );

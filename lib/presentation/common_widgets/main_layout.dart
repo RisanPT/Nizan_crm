@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/features/portfolio/presentation/reels_home_screen.dart' show reelsMenuOpenProvider;
@@ -6,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/app_role.dart';
 import '../../core/auth/workspace.dart';
 import '../../core/utils/responsive_builder.dart';
+import '../../core/widgets/app_pull_to_refresh.dart';
 import '../../core/theme/crm_theme.dart';
 import 'accounts_menu_sheet.dart';
 import 'fleet_menu_sheet.dart';
@@ -330,7 +332,8 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                 ],
               )
             : null,
-        body: SafeArea(child: NotificationWatcher(child: widget.child)),
+        // pull down at the top of any page to reload it (app_pull_to_refresh.dart)
+        body: SafeArea(child: AppPullToRefresh(child: NotificationWatcher(child: widget.child))),
         // every tab says what it is (the theme's alwaysShow): an icon alone was a guess
         bottomNavigationBar: NavigationBar(
           selectedIndex: _calculateSelectedIndex(context, role),
@@ -526,7 +529,11 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
             child: Container(
               color: _inMarketing() ? Mkt.bg : null,
               padding: _inMarketing() ? const EdgeInsets.only(top: 14) : const EdgeInsets.all(24.0),
-              child: NotificationWatcher(child: widget.child),
+              // a tablet (the phone app on a big screen) can pull to reload too; not the desktop / web
+              child: AppPullToRefresh(
+                enabled: !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS),
+                child: NotificationWatcher(child: widget.child),
+              ),
             ),
           ),
         ],

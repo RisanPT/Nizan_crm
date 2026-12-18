@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/features/marketing/presentation/media/media_stream.dart' show mediaStreamAddress;
 import 'package:nizan_crm/features/portfolio/data/reel_review_models.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 
@@ -27,6 +28,16 @@ class ReelReviewService {
       _call('count your reels to review', () => _dio.get('/reel-reviews/mine/count'), (j) => (j['open'] as num?)?.toInt() ?? 0);
   Future<ReelTask> rate(String taskId, PanelRating r) =>
       _call('save your review', () => _dio.put('/reel-reviews/tasks/$taskId', data: r.toJson()), ReelTask.fromJson);
+
+  /// The reel of one of her tasks, to play — blind (2026-12-17: never the gallery's own player, which knows the reel).
+  Future<ReelTaskMedia> taskMedia(String taskId) =>
+      _call('play the reel', () => _dio.get('/reel-reviews/tasks/$taskId/media'), ReelTaskMedia.fromJson);
+
+  /// Where the reel of [taskId] plays from: its stream through our server ([] when it has none).
+  Future<List<String>> taskSources(String taskId) async {
+    final m = await taskMedia(taskId);
+    return [if (m.stream.isNotEmpty) mediaStreamAddress(_dio.options.baseUrl, m.stream)];
+  }
 
   // who reviews — the Creative Director
   Future<ReviewPanel> panel() => _call('load the review panel', () => _dio.get('/reel-reviews/panel'), ReviewPanel.fromJson);
@@ -74,9 +85,12 @@ class ReelReviewService {
     ),
     SendResult.fromJson,
   );
-  Future<PanelResults> results({String artist = '', String part = ''}) => _call(
+  Future<PanelResults> results({String artist = '', String part = '', int page = 1}) => _call(
     'load the results',
-    () => _dio.get('/reel-reviews/results', queryParameters: {if (artist.isNotEmpty) 'artist': artist, if (part.isNotEmpty) 'part': part}),
+    () => _dio.get(
+      '/reel-reviews/results',
+      queryParameters: {if (artist.isNotEmpty) 'artist': artist, if (part.isNotEmpty) 'part': part, if (page > 1) 'page': page},
+    ),
     PanelResults.fromJson,
   );
 }
@@ -107,7 +121,7 @@ final panelPeopleProvider = FutureProvider.autoDispose.family<List<PanelPerson>,
 );
 
 final panelResultsProvider = FutureProvider.autoDispose.family<PanelResults, PanelResultsQuery>(
-  (ref, f) => ref.watch(reelReviewServiceProvider).results(artist: f.artist, part: f.part),
+  (ref, f) => ref.watch(reelReviewServiceProvider).results(artist: f.artist, part: f.part, page: f.page),
   retry: (_, _) => null,
 );
 

@@ -40,16 +40,23 @@ class ShootSummary {
   const ShootSummary({
     required this.id, required this.title, this.brand = 'main', this.category = '', this.shootType = '', this.status = 'planned', this.shootDate = '', this.startTime = '', this.endTime = '',
     this.location = '', this.coverUrl = '', this.crewCount = 0, this.progress = 0, this.planned = const {}, this.plannedTotal = 0, this.delivered = const {}, this.deliveredTotal = 0, this.turnaround,
-    this.rescheduleCount = 0, this.delayed = false, this.deliveredPosts = const {}, this.bookingId, this.celebrity = false, this.vendorCount = 0, this.celebrities = const [], this.costState = 'none', this.costTotal = 0,
+    this.rescheduleCount = 0, this.delayed = false, this.deliveredPosts = const {}, this.bookingId, this.celebrity = false, this.vendorCount = 0, this.celebrities = const [], this.costState = 'none', this.costTotal = 0, this.code = '',
+    this.makeupNeeded = false,
   });
   final String id, title, brand, category, shootType, status, shootDate, startTime, endTime, location, coverUrl;
+
+  /// The shoot's number, SH-#### ('' on a plan made before numbers).
+  final String code;
   final int crewCount, progress, plannedTotal, deliveredTotal, rescheduleCount;
 
   /// [delivered] = approved / final assets and published posts, each once; [deliveredPosts] = how many of those were posts.
   final Map<String, int> planned, delivered, deliveredPosts;
 
-  /// The work (CRM booking) the shoot covers.
+  /// The work (CRM booking) the shoot covers — for a shoot that books its own makeup, its makeup booking.
   final String? bookingId;
+
+  /// The shoot books its own makeup artists (its Makeup part — the server makes and keeps its makeup booking).
+  final bool makeupNeeded;
   final int? turnaround;
   final bool delayed;
 
@@ -66,6 +73,7 @@ class ShootSummary {
 
   factory ShootSummary.fromJson(Map<String, dynamic> j) => ShootSummary(
         id: _s(j['id']),
+        code: _s(j['code']),
         title: _s(j['title']),
         brand: _s(j['brand']).isEmpty ? 'main' : _s(j['brand']),
         category: _s(j['category']),
@@ -92,6 +100,7 @@ class ShootSummary {
         costState: _s(j['costState']).isEmpty ? 'none' : _s(j['costState']),
         costTotal: _i(j['costTotal']),
         celebrities: _l(j['celebrities']).map(CelebrityChip.fromJson).toList(),
+        makeupNeeded: j['makeupNeeded'] == true,
       );
 
   String get time => startTime.isEmpty ? '' : (endTime.isEmpty ? startTime : '$startTime – $endTime');
@@ -122,10 +131,13 @@ class Milestone {
 
 /// A crew line: a Marketing team member ([memberId]), a makeup artist from the staff list ([employeeId]), or just a name.
 class CrewMember {
-  const CrewMember({this.memberId, this.employeeId, this.name = '', this.role = ''});
+  const CrewMember({this.memberId, this.employeeId, this.name = '', this.role = '', this.fromWork = false});
   final String? memberId, employeeId;
   final String name, role;
-  factory CrewMember.fromJson(Map<String, dynamic> j) => CrewMember(memberId: _sn(j['memberId']), employeeId: _sn(j['employeeId']), name: _s(j['name']), role: _s(j['role']));
+
+  /// An artist given on the shoot's marketing-shoot work (Booking): the work decides them — the server keeps them in step, never sent.
+  final bool fromWork;
+  factory CrewMember.fromJson(Map<String, dynamic> j) => CrewMember(memberId: _sn(j['memberId']), employeeId: _sn(j['employeeId']), name: _s(j['name']), role: _s(j['role']), fromWork: j['fromWork'] == true);
   Map<String, dynamic> toJson() => {if (memberId != null) 'memberId': memberId, if (employeeId != null) 'employeeId': employeeId, 'name': name, 'role': role};
 }
 
@@ -189,11 +201,18 @@ const kShotTypes = ['Wide', 'Medium', 'Close-up', 'Detail', 'Over the shoulder',
 
 /// A work (CRM booking) as the shoot screens name it — its number, client, service and event day(s); never the phone or address.
 class BookingBrief {
-  const BookingBrief({required this.id, this.bookingNumber = '', this.customerName = '', this.service = '', this.status = '', this.eventDate, this.eventDates = const [], this.district = '', this.contentRequired = false});
+  const BookingBrief({required this.id, this.bookingNumber = '', this.customerName = '', this.service = '', this.status = '', this.eventDate, this.eventDates = const [], this.district = '', this.contentRequired = false, this.workType = 'client', this.followsWork = false});
   final String id, bookingNumber, customerName, service, status, district;
   final String? eventDate;
   final List<String> eventDates;
   final bool contentRequired;
+
+  /// client / influencer / marketing_shoot / complimentary (core/config/work_type.dart).
+  final String workType;
+
+  /// A live influencer collaboration the plan follows: its day, time, place and makeup artists are the work's (changed on the
+  /// booking). A Marketing shoot's makeup booking is the other way round — the shoot leads it (false).
+  final bool followsWork;
   factory BookingBrief.fromJson(Map<String, dynamic> j) => BookingBrief(
         id: _s(j['id']),
         bookingNumber: _s(j['bookingNumber']),
@@ -204,10 +223,52 @@ class BookingBrief {
         eventDates: ((j['eventDates'] as List?) ?? const []).map(_s).toList(),
         district: _s(j['district']),
         contentRequired: j['contentRequired'] == true,
+        workType: _s(j['workType']).isEmpty ? 'client' : _s(j['workType']),
+        followsWork: j['followsWork'] == true,
       );
 
   /// "2611 1234 · Anjali"
   String get label => [bookingNumber, customerName].where((x) => x.isNotEmpty).join(' · ');
+}
+
+/// A package picked for a shoot's makeup.
+class MakeupPackage {
+  const MakeupPackage({required this.id, this.name = ''});
+  final String id, name;
+  factory MakeupPackage.fromJson(Map<String, dynamic> j) => MakeupPackage(id: _s(j['id']), name: _s(j['name']));
+}
+
+/// A Marketing shoot's Makeup part: when needed, the server books it (a ₹0 "Marketing shoot" work named after the shoot) for the
+/// Artist Head to staff, and keeps it in step with the shoot — its day, place, these packages and times.
+class ShootMakeup {
+  const ShootMakeup({this.needed = false, this.packages = const [], this.districtId, this.districtName = '', this.pincode = '', this.startTime = '', this.endTime = '', this.bookedStart = '', this.bookedEnd = ''});
+  final bool needed;
+  final List<MakeupPackage> packages;
+  final String? districtId;
+  final String districtName, pincode;
+
+  /// What was typed ('' = the shoot's start / two hours on) and what the booking gets.
+  final String startTime, endTime, bookedStart, bookedEnd;
+  List<String> get packageIds => [for (final p in packages) p.id];
+  factory ShootMakeup.fromJson(Map<String, dynamic> j) => ShootMakeup(
+        needed: j['needed'] == true,
+        packages: _l(j['packages']).map(MakeupPackage.fromJson).toList(),
+        districtId: _sn(j['districtId']),
+        districtName: _s(j['districtName']),
+        pincode: _s(j['pincode']),
+        startTime: _s(j['startTime']),
+        endTime: _s(j['endTime']),
+        bookedStart: _s(j['bookedStart']),
+        bookedEnd: _s(j['bookedEnd']),
+      );
+}
+
+/// The marketing-shoot work a plan was booked as: its cost (counted once, in Shoot Reports too) and the value given (₹0 charged).
+class ShootWorkCost {
+  const ShootWorkCost({required this.bookingId, this.bookingNumber = '', this.cost = 0, this.valueGiven = 0});
+  final String bookingId, bookingNumber;
+  final double cost, valueGiven;
+  factory ShootWorkCost.fromJson(Map<String, dynamic> j) => ShootWorkCost(bookingId: _s(j['bookingId']), bookingNumber: _s(j['bookingNumber']), cost: _dn(j['cost']) ?? 0, valueGiven: _dn(j['valueGiven']) ?? 0);
 }
 
 /// A shoot a post or an asset can be attached to.
@@ -251,11 +312,17 @@ class ShootLog {
 }
 
 class ShootDetail {
-  const ShootDetail({required this.summary, this.pillar = '', this.objective = '', this.audience = '', this.notes = '', this.crew = const [], this.references = const [], this.cameraRefs = const [], this.milestones = const [], this.currentMilestone = '', this.assets = const [], this.footageMb = 0, this.takeaways = const [], this.activity = const [], this.storyboard = const [], this.booking, this.posts = const [], this.checklist = const [], this.activityScope = 'team', this.logistics = const ShootLogistics(), this.footage = const [], this.documents = const [], this.vendors = const [], this.vendorTotal = 0, this.cost = const ShootCost()});
+  const ShootDetail({required this.summary, this.pillar = '', this.objective = '', this.audience = '', this.notes = '', this.crew = const [], this.references = const [], this.cameraRefs = const [], this.milestones = const [], this.currentMilestone = '', this.assets = const [], this.footageMb = 0, this.takeaways = const [], this.activity = const [], this.storyboard = const [], this.booking, this.posts = const [], this.checklist = const [], this.activityScope = 'team', this.logistics = const ShootLogistics(), this.footage = const [], this.documents = const [], this.vendors = const [], this.vendorTotal = 0, this.cost = const ShootCost(), this.work, this.makeup = const ShootMakeup()});
 
   /// The vendors hired for the shoot (Portfolio Management → Vendors) and the amounts agreed, added up.
   final List<ShootVendorLine> vendors;
   final int vendorTotal;
+
+  /// A shoot booked as a marketing-shoot work: what the work cost (artists, travel, vehicle — Work Profit) and the value given.
+  final ShootWorkCost? work;
+
+  /// Its Makeup part (what it books); [booking] is then its makeup booking.
+  final ShootMakeup makeup;
 
   /// Cost & Approval: the vendors' amounts + the other cost lines, and where the Finance Head's approval stands.
   final ShootCost cost;
@@ -317,6 +384,8 @@ class ShootDetail {
       vendors: _l(j['vendors']).map(ShootVendorLine.fromJson).toList(),
       vendorTotal: _i(j['vendorTotal']),
       cost: ShootCost.fromJson(_m(j['cost'])),
+      work: j['work'] is Map ? ShootWorkCost.fromJson(_m(j['work'])) : null,
+      makeup: j['makeup'] is Map ? ShootMakeup.fromJson(_m(j['makeup'])) : const ShootMakeup(),
     );
   }
 

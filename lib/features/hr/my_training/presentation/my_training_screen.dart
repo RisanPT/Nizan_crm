@@ -929,13 +929,15 @@ class _MtGivingCardState extends ConsumerState<MtGivingCard> {
     }
   }
 
+  // [from]: the step this card shows — when it has moved on since (a stale card, a double tap) the server answers "This training
+  // changed — look again." and nothing moves; _run shows that and reloads (2026-12-17).
   Future<void> _start() => _run('Starting…', (_) async {
-    await ref.read(lmsServiceProvider).advanceTraining(_t.id);
+    await ref.read(lmsServiceProvider).advanceTraining(_t.id, from: 'assigned');
     return 'Training started — add the result photos when the practical is done';
   });
 
   Future<void> _submit() => _run('Sending for approval…', (_) async {
-    await ref.read(lmsServiceProvider).advanceTraining(_t.id);
+    await ref.read(lmsServiceProvider).advanceTraining(_t.id, from: 'in_training');
     return 'Sent for approval — HR has been told';
   });
 

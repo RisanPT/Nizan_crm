@@ -19,7 +19,7 @@ class _Fake extends LmsService {
   _Fake() : super(Dio());
   final advanced = <String>[];
   @override
-  Future<void> advanceTraining(String id) async => advanced.add(id);
+  Future<void> advanceTraining(String id, {String from = ''}) async => advanced.add('$id from $from');
 }
 
 final _courses = [
@@ -100,6 +100,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Course modules'), findsOneWidget);
       expect(find.text('Face_Makeup.pptx'), findsOneWidget);
+      // 2026-12-17: the rule since 2026-12-08 — HR or the Artist Head approves, never the trainer
+      expect(find.text('Completion: HR or the Artist Head approves the practical (with result photos) — never the trainer.'), findsOneWidget);
       expect(find.text('Assign training'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'course detail');
       await tester.tap(find.byIcon(Icons.close).first);
@@ -166,6 +168,18 @@ void main() {
     expect(find.text('Choose the course, trainer, slot and trainees.'), findsOneWidget);
     expect(find.text('Trainees (0 selected)'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // 2026-12-17: the trainer is not one of her own trainees (the server refuses it)
+    expect(find.widgetWithText(CheckboxListTile, 'Anjali'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Anjali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trainees (1 selected)'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.byType(DropdownButtonFormField<String>)).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anjali (Senior MUA)').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(CheckboxListTile, 'Anjali'), findsNothing);
+    expect(find.widgetWithText(CheckboxListTile, 'Sneha'), findsOneWidget);
+    expect(find.text('Trainees (0 selected)'), findsOneWidget, reason: 'she was taken off the trainees');
   });
 
   testWidgets('the trainer can move their training to the next step', (tester) async {
@@ -173,7 +187,7 @@ void main() {
     await _tab(tester, 'My Trainings');
     await tester.tap(find.text('Submit practical'));
     await tester.pumpAndSettle();
-    expect(fake.advanced, ['t1']);
+    expect(fake.advanced, ['t1 from in_training']);
   });
 
   testWidgets('staff: view only — no Reports, no assign, no edit', (tester) async {

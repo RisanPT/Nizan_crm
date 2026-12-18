@@ -202,8 +202,14 @@ class WorkProfit {
   /// Profit as a percent of revenue; null when the work earned nothing.
   final double? marginPct;
 
-  /// loss | thin | no_costs | pending_costs
+  /// loss | thin | no_costs | pending_costs | marketing
   final List<String> flags;
+
+  /// client | influencer | marketing_shoot | complimentary — a free work is a "marketing" work: its costs are marketing cost
+  final String workType;
+
+  /// A free work: what a client would have paid (never charged).
+  final double valueGiven;
 
   const WorkProfit({
     required this.bookingId,
@@ -219,8 +225,11 @@ class WorkProfit {
     this.profit = 0,
     this.marginPct,
     this.flags = const [],
+    this.workType = 'client',
+    this.valueGiven = 0,
   });
 
+  bool get isMarketing => flags.contains('marketing');
   bool get isLoss => flags.contains('loss');
   bool get isThin => flags.contains('thin');
   bool get noCosts => flags.contains('no_costs');
@@ -244,6 +253,8 @@ class WorkProfit {
     profit: _d(j['profit']),
     marginPct: (j['marginPct'] as num?)?.toDouble(),
     flags: [for (final f in (j['flags'] as List? ?? const [])) '$f'],
+    workType: '${j['workType'] ?? 'client'}',
+    valueGiven: _d(j['valueGiven']),
   );
 }
 
@@ -293,7 +304,19 @@ class WorkProfitTotals {
     this.thin = 0,
     this.noCosts = 0,
     this.pendingCount = 0,
+    this.marketingWorks = 0,
+    this.marketingCost = 0,
+    this.valueGiven = 0,
+    this.paidWorksProfit = 0,
   });
+
+  /// The free works (influencer / marketing shoot / complimentary) inside these totals: their cost is marketing cost.
+  final int marketingWorks;
+  final double marketingCost;
+  final double valueGiven;
+
+  /// The paid works' profit = profit + the free works' cost.
+  final double paidWorksProfit;
 
   factory WorkProfitTotals.fromJson(Map<String, dynamic> j) {
     Map<String, dynamic> m(String k) =>
@@ -323,6 +346,10 @@ class WorkProfitTotals {
       thin: (n['thin'] as num?)?.toInt() ?? 0,
       noCosts: (n['noCosts'] as num?)?.toInt() ?? 0,
       pendingCount: (n['pendingCosts'] as num?)?.toInt() ?? 0,
+      marketingWorks: (n['marketing'] as num?)?.toInt() ?? 0,
+      marketingCost: _d(m('marketing')['cost']),
+      valueGiven: _d(m('marketing')['valueGiven']),
+      paidWorksProfit: _d(m('marketing')['paidWorksProfit']),
     );
   }
 }

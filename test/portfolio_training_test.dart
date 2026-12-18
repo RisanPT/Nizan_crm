@@ -180,6 +180,7 @@ class _Fake extends PortfolioService {
     String day, {
     required String name,
     required int size,
+    String itemId = '',
   }) async {
     calls.add('raw:$bookingId:$day:$name:$size');
     return UploadTicket(id: 'u-$name', size: size, chunkBytes: chunk);

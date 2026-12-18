@@ -1377,12 +1377,7 @@ class _ConfirmationWhatsApp extends StatelessWidget {
       disabledReason: cancelled
           ? 'Cancelled booking — nothing to confirm'
           : 'Confirmation not available',
-      buildDocument: () async => WhatsAppDocument(
-        html: html,
-        filename: 'Booking_Confirmation_${booking.displayBookingNumber}.pdf',
-        kind: 'confirmation',
-        bookingId: booking.id,
-      ),
+      buildDocument: () => bookingConfirmationDocument(booking),
     );
   }
 }

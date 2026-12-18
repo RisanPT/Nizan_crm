@@ -269,11 +269,19 @@ class _Svc extends PortfolioService {
   }
 
   @override
-  Future<UploadTicket> startSubmissionVideo(String bookingId, String day, {required String name, required int size}) async =>
-      _ticket('edited', bookingId, day, name, size);
+  Future<UploadTicket> startSubmissionVideo(String bookingId, String day, {required String name, required int size, String itemId = ''}) async {
+    startedFor.add(itemId);
+    return _ticket('edited', bookingId, day, name, size);
+  }
+
   @override
-  Future<UploadTicket> startRawVideo(String bookingId, String day, {required String name, required int size}) async =>
-      _ticket('raw', bookingId, day, name, size);
+  Future<UploadTicket> startRawVideo(String bookingId, String day, {required String name, required int size, String itemId = ''}) async {
+    startedFor.add(itemId);
+    return _ticket('raw', bookingId, day, name, size);
+  }
+
+  /// The video each upload was started for ('' = a new one).
+  final startedFor = <String>[];
   @override
   Future<int> putUploadPiece(String id, int offset, Uint8List bytes) async => offset + bytes.length;
   @override
@@ -288,8 +296,19 @@ class _Svc extends PortfolioService {
     required List<String> rawUploadIds,
     String title = '',
     String note = '',
+    String look = 'full',
+    String part = '',
   }) async {
-    submitted.add({'bookingId': bookingId, 'day': day, 'edited': editedUploadId, 'raw': rawUploadIds, 'title': title, 'note': note});
+    submitted.add({
+      'bookingId': bookingId,
+      'day': day,
+      'edited': editedUploadId,
+      'raw': rawUploadIds,
+      'title': title,
+      'note': note,
+      'look': look,
+      'part': part,
+    });
     return OthersPost(id: 'new', mediaType: 'video');
   }
 
@@ -709,6 +728,14 @@ void main() {
           await t.tap(find.byKey(const Key('open_sheet')));
           await t.pumpAndSettle();
           expect(_text(t, 'submit_heading'), 'Submit to Creative Director');
+          // first: what the video shows (the user, 2026-12-16) — whose portfolio it goes into
+          expect(_text(t, 'submit_hint'), 'Choose what the video shows: the full look, or just your part.');
+          await _tapSeen(t, find.byKey(const Key('submit_send')));
+          await t.pumpAndSettle();
+          expect(_text(t, 'submit_error'), 'Choose what the video shows: the full look, or just your part.');
+          await _tapSeen(t, find.byKey(const Key('submit_look_full')));
+          await t.pumpAndSettle();
+          expect(find.byKey(const Key('submit_parts')), findsNothing, reason: 'the full look has no one part');
           expect(_text(t, 'submit_hint'), 'Choose the edited video.');
           await _tapSeen(t, find.byKey(const Key('submit_send')));
           await t.pumpAndSettle();
@@ -748,6 +775,8 @@ void main() {
             'raw': ['up-C0001.MP4', 'up-C0002.MP4'],
             'title': 'Full film',
             'note': 'Used the slow-mo',
+            'look': 'full',
+            'part': '',
           });
           expect(result, [true]);
           expect(find.byKey(const Key('submit_sheet')), findsNothing);
@@ -755,6 +784,107 @@ void main() {
         },
       );
     }
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets('just my part: her part on the work is picked for her, she can change it; only that part is sent (${size.width.toInt()} wide)', (
+        t,
+      ) async {
+        final svc = _Svc();
+        await _pumpScreen(
+          t,
+          svc,
+          _opener(SubmitTarget.work(bookingId: 'b1', days: [_day(-1)], myParts: ['hair']), []),
+          size: size,
+          picks: [
+            [_file('Hair.mp4')],
+            [_file('C0001.MP4')],
+          ],
+        );
+        await t.tap(find.byKey(const Key('open_sheet')));
+        await t.pumpAndSettle();
+        await _tapSeen(t, find.byKey(const Key('submit_look_part')));
+        await t.pumpAndSettle();
+        expect(t.widget<ChoiceChip>(find.byKey(const Key('submit_part_hair'))).selected, isTrue, reason: 'her part on this work');
+        expect(find.text('Hair · yours'), findsOneWidget);
+        await _tapSeen(t, find.byKey(const Key('submit_part_draping')));
+        await _tapSeen(t, find.byKey(const Key('submit_pick_edited')));
+        await t.pumpAndSettle();
+        await _tapSeen(t, find.byKey(const Key('submit_add_raw')));
+        await t.pumpAndSettle();
+        await _tapSeen(t, find.byKey(const Key('submit_send')));
+        await t.pumpAndSettle();
+        expect(svc.submitted.single['look'], 'part');
+        expect(svc.submitted.single['part'], 'draping');
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('just my part with nothing saying her part: she must pick one', (t) async {
+      await _pumpScreen(t, _Svc(), _opener(SubmitTarget.work(bookingId: 'b1', days: [_day(-1)]), []));
+      await t.tap(find.byKey(const Key('open_sheet')));
+      await t.pumpAndSettle();
+      await _tapSeen(t, find.byKey(const Key('submit_look_part')));
+      await t.pumpAndSettle();
+      expect(_text(t, 'submit_hint'), 'Choose the part the video shows.');
+      for (final k in ['makeup', 'hair', 'draping']) {
+        expect(t.widget<ChoiceChip>(find.byKey(Key('submit_part_$k'))).selected, isFalse);
+      }
+    });
+
+    testWidgets('a full look of this day already waiting (sent by her team-mate): she is told, and can still send a different one', (t) async {
+      final waiting = MyPost(
+        id: 'w1',
+        title: 'Reel',
+        mediaType: 'video',
+        source: 'dropbox',
+        workDay: _day(-1),
+        bookingId: 'b1',
+        look: 'full',
+        review: const SubmissionReview(state: 'submitted', submittedByName: 'Sana', byMe: false),
+      );
+      await _pumpScreen(t, _Svc(), _opener(SubmitTarget.work(bookingId: 'b1', days: [_day(-1)], existing: [waiting]), []));
+      await t.tap(find.byKey(const Key('open_sheet')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('submit_already')), findsNothing);
+      await _tapSeen(t, find.byKey(const Key('submit_look_full')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('submit_already')), findsOneWidget);
+      expect(find.textContaining('already waiting for the Creative Director ("Reel"), sent by Sana'), findsOneWidget);
+      await _tapSeen(t, find.byKey(const Key('submit_look_part')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('submit_already')), findsNothing, reason: 'her own part is another video');
+    });
+
+    testWidgets('a team-mate\'s full look, as she sees it: whose portfolio, whose note — and no "Take it back" (only the sender)', (t) async {
+      Widget opener(MyPost post) => Builder(
+        builder: (c) => Center(
+          child: ElevatedButton(key: const Key('open_sheet'), onPressed: () => showMySubmission(c, post: post), child: const Text('open')),
+        ),
+      );
+      MyPost post({required bool byMe, String look = 'full', String label = 'Full look'}) => MyPost(
+        id: 'w1',
+        mediaType: 'video',
+        source: 'dropbox',
+        look: look,
+        review: SubmissionReview(state: 'submitted', submittedByName: 'Sana', note: 'Slow-mo', byMe: byMe, look: look, label: label),
+      );
+      await _pumpScreen(t, _Svc(), opener(post(byMe: false)));
+      await t.tap(find.byKey(const Key('open_sheet')));
+      await t.pumpAndSettle();
+      expect(_text(t, 'my_submission_look'), 'Full look · everyone who worked the day');
+      expect(find.text('Note from Sana: Slow-mo'), findsOneWidget);
+      expect(find.byKey(const Key('my_submission_withdraw')), findsNothing);
+      expect(find.textContaining('your team on this work and the Creative Director'), findsOneWidget);
+      Navigator.of(t.element(find.byKey(const Key('my_submission')))).pop();
+      await t.pumpAndSettle();
+
+      await _pumpScreen(t, _Svc(), opener(post(byMe: true, look: 'part', label: 'Hair')));
+      await t.tap(find.byKey(const Key('open_sheet')));
+      await t.pumpAndSettle();
+      expect(_text(t, 'my_submission_look'), 'Hair · only your portfolio');
+      expect(find.text('Your note: Slow-mo'), findsOneWidget);
+      expect(find.byKey(const Key('my_submission_withdraw')), findsOneWidget, reason: 'hers: she takes it back');
+    });
 
     testWidgets('a raw clip that did not go: nothing is sent to the CD; taken out, the rest goes — the edited video is not sent twice', (
       t,
@@ -771,6 +901,7 @@ void main() {
       );
       await t.tap(find.byKey(const Key('open_sheet')));
       await t.pumpAndSettle();
+      await _tapSeen(t, find.byKey(const Key('submit_look_full')));
       await _tapSeen(t, find.byKey(const Key('submit_pick_edited')));
       await t.pumpAndSettle();
       await _tapSeen(t, find.byKey(const Key('submit_add_raw')));
@@ -808,6 +939,11 @@ void main() {
         final waiting = find.byKey(const Key('portfolio_post_m2'));
         expect(find.descendant(of: waiting, matching: find.text('Waiting for CD')), findsOneWidget);
         expect(find.descendant(of: waiting, matching: find.byKey(const Key('feed_locked'))), findsNothing);
+        // the user, 2026-12-16: at "90%" like an upload, and not played till the Creative Director approves it
+        expect(find.descendant(of: waiting, matching: find.byKey(const Key('feed_waiting'))), findsOneWidget);
+        expect(find.descendant(of: waiting, matching: find.text('90%')), findsOneWidget);
+        expect(find.descendant(of: waiting, matching: find.byKey(const Key('feed_play'))), findsNothing, reason: 'no ▷: it does not play');
+        expect(find.descendant(of: back, matching: find.byKey(const Key('feed_waiting'))), findsNothing, reason: 'sent back: locked, not 90%');
         expect(find.text('Sent back (1)'), findsOneWidget);
         expect(
           find.byKey(const Key('portfolio_still_to_add_pill')),
@@ -819,6 +955,12 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Waiting for the Creative Director'), findsOneWidget);
         expect(_Clip.made, isEmpty, reason: 'it opens its sheet, not the player');
+        expect(find.byKey(const Key('my_submission_watch')), findsNothing, reason: 'no Watch it while it waits');
+        expect(find.descendant(of: find.byKey(const Key('my_submission')), matching: find.text('90%')), findsOneWidget);
+        await t.tap(find.descendant(of: find.byKey(const Key('my_submission')), matching: find.byKey(const Key('feed_waiting'))));
+        await t.pumpAndSettle();
+        expect(_Clip.made, isEmpty, reason: 'its picture does not play it either');
+        expect(find.textContaining('It plays once the Creative Director approves it'), findsOneWidget);
         await t.tap(find.byKey(const Key('my_submission_withdraw')));
         await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('my_submission_withdraw_yes')));
@@ -852,6 +994,46 @@ void main() {
       await t.tap(find.byKey(const Key('submit_work_b1')));
       await t.pumpAndSettle();
       expect(_text(t, 'submit_heading'), 'Submit to Creative Director');
+      expect(t.takeException(), isNull);
+    });
+
+    // the user, 2026-12-16: "in my portfolio of artist they can add the raw and edited file in the screen also"
+    testWidgets('"Add raw + edited" is the first pill, on a phone without scrolling, on every tab; it opens the same sheet', (t) async {
+      final svc = _Svc();
+      await _pumpScreen(t, svc, const ArtistPortfolioScreen(), size: const Size(390, 844));
+      final pill = find.byKey(const Key('portfolio_add_raw_edited'));
+      expect(pill, findsOneWidget);
+      final box = t.getRect(pill);
+      expect(box.left, lessThan(30), reason: 'first in the row');
+      expect(box.right, lessThanOrEqualTo(390), reason: 'all of it on a phone screen');
+      expect(t.getRect(pill).left, lessThan(t.getRect(find.byKey(const Key('portfolio_tab_all'))).left));
+      for (final tab in ['portfolio_tab_works', 'portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_all']) {
+        await t.tap(find.byKey(Key(tab)));
+        await t.pumpAndSettle();
+        expect(t.getRect(pill), box, reason: 'it stays put on $tab');
+      }
+      await t.tap(pill);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('submit_work_b1')));
+      await t.pumpAndSettle();
+      expect(_text(t, 'submit_heading'), 'Submit to Creative Director');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a wide screen has the words on the button at the top, and keeps the pill row for the filters', (t) async {
+      final svc = _Svc();
+      await _pumpScreen(t, svc, const ArtistPortfolioScreen(), size: const Size(1440, 1000));
+      expect(find.descendant(of: find.byKey(const Key('portfolio_submit')), matching: find.text('Add raw + edited')), findsOneWidget);
+      expect(find.byKey(const Key('portfolio_add_raw_edited')), findsNothing);
+      expect(t.getRect(find.byKey(const Key('portfolio_submit'))).top, lessThan(t.getRect(find.byKey(const Key('portfolio_tab_all'))).top));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('no "Add raw + edited" while Dropbox is not connected', (t) async {
+      final svc = _Svc()..meJson = {..._me(), 'dropbox': false};
+      await _pumpScreen(t, svc, const ArtistPortfolioScreen(), size: const Size(390, 844));
+      expect(find.byKey(const Key('portfolio_add_raw_edited')), findsNothing);
+      expect(find.byKey(const Key('portfolio_submit')), findsNothing);
       expect(t.takeException(), isNull);
     });
   });

@@ -20,13 +20,36 @@ class RevenueKpi {
 }
 
 class RevenueCosts {
-  const RevenueCosts({this.adSpend = 0, this.offlineEvents = 0, this.shoots = 0, this.total = 0, this.shootsAwaiting = 0});
+  const RevenueCosts({
+    this.adSpend = 0,
+    this.offlineEvents = 0,
+    this.shoots = 0,
+    this.total = 0,
+    this.shootsAwaiting = 0,
+    this.freeWorks = 0,
+    this.freeWorksCount = 0,
+    this.valueGiven = 0,
+  });
   final double adSpend, offlineEvents, shoots, total;
 
   /// Shoot costs asked for but not approved yet — not in the total.
   final double shootsAwaiting;
-  factory RevenueCosts.fromJson(Map<String, dynamic> j) =>
-      RevenueCosts(adSpend: _d(j['adSpend']), offlineEvents: _d(j['offlineEvents']), shoots: _d(j['shoots']), total: _d(j['total']), shootsAwaiting: _d(j['shootsAwaiting']));
+
+  /// What the free works (influencer collaborations, marketing shoots, complimentary) cost — artists, fleet, freelancers; in the
+  /// total. Their value given (what a client would have paid) is shown, never counted.
+  final double freeWorks;
+  final int freeWorksCount;
+  final double valueGiven;
+  factory RevenueCosts.fromJson(Map<String, dynamic> j) => RevenueCosts(
+        adSpend: _d(j['adSpend']),
+        offlineEvents: _d(j['offlineEvents']),
+        shoots: _d(j['shoots']),
+        total: _d(j['total']),
+        shootsAwaiting: _d(j['shootsAwaiting']),
+        freeWorks: _d(j['freeWorks']),
+        freeWorksCount: (j['freeWorksCount'] as num?)?.toInt() ?? 0,
+        valueGiven: _d(j['valueGiven']),
+      );
 }
 
 /// Every sale of the period by where its lead came from; [marketingSource] = a marketing channel on its own.

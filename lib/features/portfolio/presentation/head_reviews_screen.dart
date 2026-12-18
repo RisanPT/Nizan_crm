@@ -11,7 +11,7 @@ import 'package:nizan_crm/features/portfolio/presentation/training_screen.dart' 
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart' show dayLabel;
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
 
-typedef _QueueArtist = ({String id, String name, String role, WorkReviewEntry? head, WorkRejection? rejection});
+typedef _QueueArtist = ({String id, String name, String role, WorkReviewEntry? head, WorkRejection? rejection, List<String> reviewedBy, bool gone});
 
 /// The Artist Head's reviews (route /artist-head/reviews): the works of the last two weeks still waiting for the head's review of each
 /// artist (oldest first) — with who still owes the raw files — and one artist's reviews of every kind. An artist's work can be rejected
@@ -158,15 +158,25 @@ class _ArtistRow extends StatelessWidget {
           InkWell(onTap: onOpen, child: Text('${a.name} · ${a.role}', style: TextStyle(fontWeight: FontWeight.w700, color: crm.primary))),
           if (r != null && r.open) RejectionChip(key: Key('head_rejection_${bookingId}_${a.id}'), rejection: r, forHead: true),
         ]),
-        Text(a.head == null ? 'Waiting for your review' : 'Your review ${a.head!.overall}★', style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+        Text(
+          a.head != null
+              ? 'Your review ${a.head!.overall}★${a.reviewedBy.isEmpty ? '' : ' · also reviewed by ${a.reviewedBy.join(', ')}'}'
+              : a.reviewedBy.isNotEmpty
+                  ? 'Reviewed by ${a.reviewedBy.join(', ')}'
+                  : a.gone
+                      ? 'Not on this booking now — accept it to close her rejection'
+                      : 'Waiting for your review',
+          key: Key('head_review_state_${bookingId}_${a.id}'),
+          style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
+        ),
         if (r != null && r.open) ...[
           Text(r.reasons.map((x) => x.label).join(' · '), style: const TextStyle(fontSize: 12.5)),
           if (r.note.isNotEmpty) Text('"${r.note}"${r.byName.isEmpty ? '' : ' — ${r.byName}'}', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: crm.textSecondary)),
           if (r.resubmitted && r.resubmitNote.isNotEmpty) Text('She says: "${r.resubmitNote}"', key: Key('head_resubmit_note_${bookingId}_${a.id}'), style: TextStyle(fontSize: 12.5, color: crm.textPrimary, fontWeight: FontWeight.w600)),
         ],
         Wrap(spacing: 4, children: [
-          TextButton(key: Key('head_review_${bookingId}_${a.id}'), onPressed: onReview, child: Text(a.head == null ? 'Review' : 'Change review')),
-          if (r == null || !r.rejected)
+          if (!a.gone) TextButton(key: Key('head_review_${bookingId}_${a.id}'), onPressed: onReview, child: Text(a.head == null ? 'Review' : 'Change review')),
+          if (!a.gone && (r == null || !r.rejected))
             TextButton.icon(
               key: Key('head_reject_${bookingId}_${a.id}'),
               onPressed: onReject,
