@@ -10,6 +10,7 @@
 // not fetch. Text is drawn in Roboto from the Flutter SDK, registered under
 // google_fonts' family names, so widths are close to the app's Inter (the
 // default test font draws every glyph as a full square, about 1.8x too wide).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -260,7 +261,7 @@ Future<PhoneRun> pumpPhoneScreen(
   WidgetTester tester,
   PhoneScreen screen,
   PhoneConfig config, {
-  void Function(WidgetTester tester)? inspect,
+  FutureOr<void> Function(WidgetTester tester)? inspect,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = config.size;
@@ -313,7 +314,7 @@ Future<PhoneRun> pumpPhoneScreen(
       ),
     );
     await _settle(tester);
-    inspect?.call(tester);
+    await inspect?.call(tester);
     await _scrollThrough(tester);
     // Dispose the screen so its timers and streams stop.
     await tester.pumpWidget(const SizedBox.shrink());

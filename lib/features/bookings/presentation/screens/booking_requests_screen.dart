@@ -663,6 +663,108 @@ class _AdminReviewSlide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crmColors = context.crmColors;
+    final phone = context.isPhone;
+    final details = booking == null
+        ? const <Widget>[]
+        : <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: crmColors.secondary,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'NEW BOOKING SLIDE',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
+                  color: crmColors.primary,
+                ),
+              ),
+            ),
+            18.h,
+            Text(
+              'Accept Or Reject Booking',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            10.h,
+            Text(
+              'Confirm this booking to move it into the CRM calendar, or reject it to stop the request.',
+              style: TextStyle(
+                color: crmColors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            24.h,
+            _ApprovalRow(
+              label: 'Client',
+              value: booking!.booking.customerName,
+            ),
+            if (booking!.eventSlot.trim().isNotEmpty)
+              _ApprovalRow(label: 'Slot', value: booking!.eventSlot),
+            _ApprovalRow(
+              label: 'Phone',
+              value: booking!.booking.phone,
+            ),
+            _ApprovalRow(
+              label: 'Email',
+              value: booking!.booking.email.isEmpty
+                  ? 'Missing email'
+                  : booking!.booking.email,
+            ),
+            _ApprovalRow(label: 'Package', value: booking!.service),
+            _ApprovalRow(
+              label: 'Region',
+              value: booking!.booking.region.isEmpty
+                  ? 'Default'
+                  : booking!.booking.region,
+            ),
+            _ApprovalRow(
+              label: 'Dates',
+              value: _formatSelectedDatesLabel(booking!),
+            ),
+            _ApprovalRow(
+              label: 'Advance',
+              value: '₹ ${booking!.advanceAmount.toStringAsFixed(0)}',
+            ),
+        ];
+    final buttons = Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            onPressed: onReject == null
+                ? null
+                : () => onReject!.call(),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: crmColors.destructive,
+              side: BorderSide(color: crmColors.destructive),
+              padding: const EdgeInsets.symmetric(vertical: 18),
+            ),
+            child: const Text('Reject'),
+          ),
+        ),
+        14.w,
+        Expanded(
+          child: ElevatedButton(
+            onPressed: onAccept == null
+                ? null
+                : () => onAccept!.call(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: crmColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+            ),
+            child: const Text('Accept & Confirm'),
+          ),
+        ),
+      ],
+    );
 
     return Card(
       child: Padding(
@@ -674,108 +776,28 @@ class _AdminReviewSlide extends StatelessWidget {
                   style: TextStyle(color: crmColors.textSecondary),
                 ),
               )
-            : Column(
+            // phones: the details scroll and the buttons stay under them (a long package or 1.3x text pushed them off the
+            // screen; the dialog also filled the screen with a blank gap); desktop: as before
+            : phone
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: crmColors.secondary,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      'NEW BOOKING SLIDE',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1,
-                        color: crmColors.primary,
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: details,
                       ),
                     ),
                   ),
-                  18.h,
-                  Text(
-                    'Accept Or Reject Booking',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  10.h,
-                  Text(
-                    'Confirm this booking to move it into the CRM calendar, or reject it to stop the request.',
-                    style: TextStyle(
-                      color: crmColors.textSecondary,
-                      height: 1.5,
-                    ),
-                  ),
-                  24.h,
-                  _ApprovalRow(
-                    label: 'Client',
-                    value: booking!.booking.customerName,
-                  ),
-                  if (booking!.eventSlot.trim().isNotEmpty)
-                    _ApprovalRow(label: 'Slot', value: booking!.eventSlot),
-                  _ApprovalRow(
-                    label: 'Phone',
-                    value: booking!.booking.phone,
-                  ),
-                  _ApprovalRow(
-                    label: 'Email',
-                    value: booking!.booking.email.isEmpty
-                        ? 'Missing email'
-                        : booking!.booking.email,
-                  ),
-                  _ApprovalRow(label: 'Package', value: booking!.service),
-                  _ApprovalRow(
-                    label: 'Region',
-                    value: booking!.booking.region.isEmpty
-                        ? 'Default'
-                        : booking!.booking.region,
-                  ),
-                  _ApprovalRow(
-                    label: 'Dates',
-                    value: _formatSelectedDatesLabel(booking!),
-                  ),
-                  _ApprovalRow(
-                    label: 'Advance',
-                    value: '₹ ${booking!.advanceAmount.toStringAsFixed(0)}',
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: onReject == null
-                              ? null
-                              : () => onReject!.call(),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: crmColors.destructive,
-                            side: BorderSide(color: crmColors.destructive),
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                          ),
-                          child: const Text('Reject'),
-                        ),
-                      ),
-                      14.w,
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: onAccept == null
-                              ? null
-                              : () => onAccept!.call(),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: crmColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                          ),
-                          child: const Text('Accept & Confirm'),
-                        ),
-                      ),
-                    ],
-                  ),
+                  16.h,
+                  buttons,
                 ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [...details, const Spacer(), buttons],
               ),
       ),
     );
