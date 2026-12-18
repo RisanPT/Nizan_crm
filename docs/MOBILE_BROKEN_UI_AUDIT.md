@@ -47,22 +47,22 @@ INVC = `lib/features/accounts/presentation/screens/accounts_invoices_screen.dart
 | 3 | 3 | A | sales · leads list | LEADS:2906-2998 | Tap targets < 44; buttons in a Row | ✔ each lead card has up to 8 icon actions of 32×32 with no padding; Edit sits beside Delete. `sales/sales_leads__360x800__bottom.png` | 2–3 main actions at 44 px; the rest (Delete last) in a ⋯ menu, same icons and colours | open |
 | 4 | 3 | A | sales · record-outcome dialog | LEADS:3541, 3790-3812 | Buttons in a Row don't fit | code: Cancel + "Request Lost Approval" need ~290 px in a ~232 px dialog body, so the main button is clipped | `OverflowBar` (stacks when short of room) | open |
 | 5 | 3 | A | admin, crm, manager · manage booking | MB:2373-2390 | FAB covers content | ✔ a floating "Save changes" sits over the form and, at the end, over the form's own SAVE CHANGES button. `admin/booking_manage_<id>__360x800__bottom.png` | Bottom padding under the form equal to the button height (keep both buttons) | open |
-| 6 | 3 | A | admin, crm, manager · manage booking | MB:1626-1635 | Fixed heights | code: 1-column `GridView` with `childAspectRatio: 5` → ~66 px tiles holding a label + 48 px dropdown; an error line or 1.3× text overflows | `mainAxisExtent` sized to content on phones (or a Column) | open |
+| 6 | 3 | A | admin, crm, manager · manage booking | MB:1626-1635 | Fixed heights | code: 1-column `GridView` with `childAspectRatio: 5` → ~66 px tiles holding a label + 48 px dropdown; an error line or 1.3× text overflows · **test:** at 1.3× the field labels (MB:4052 ×7, 4631) overflow 12 px at the bottom | `mainAxisExtent` sized to content on phones (or a Column) | open |
 | 7 | 3 | A | admin, crm, sales · add booking | AB:1189-1322 | Keyboard covers fields | ✔ fixed summary bar (Total · Advance · Balance + Next) ~110 px above the nav; with the keyboard up ~170 px of form is visible. `admin/booking_add__360x800.png` | On phones one line (Balance + Next) while the keyboard is up | open |
 | 8 | 3 | A | artist · My Works | AW:1336-1393, 1413-1453 | Tap targets < 44 | ✔ call / WhatsApp circles ~29 px, MAP chip ~20 px tall. `artist/works__360x800.png` | 44 px hit areas (padding), same look | open |
-| 9 | 3 | A | all roles with Calendar · calendar week/day view | CAL:1552-1639 | Text cut | code: title gets ~100 px between prev / next / PDF / Today; "September 28 – October 4, 2026" overflows into the buttons | `Flexible` + ellipsis, short date format on phones | open |
-| 10 | 3 | A | all with Calendar · calendar | CAL:1422-1545 (Column → `Expanded(Card(Column(toolbar…)))`), 1415 | Header takes half the screen; FAB covers content | ✔ toolbar, view switch, "at a glance" KPIs and the colour key are fixed; only the month grid scrolls, in ~30 % of a 360×800 screen (scrolling the page does nothing: `admin/calendar__360x800__bottom.png` = the top shot); the ＋ FAB covers the Saturday column. `admin/calendar__360x800.png` | On phones put the toolbar, KPIs and key inside one scroll view with the grid (slivers, with #45); bottom padding for the FAB | open |
+| 9 | 3 | A | all roles with Calendar · calendar week/day view | CAL:1552-1639 | Text cut | code: title gets ~100 px between prev / next / PDF / Today; "September 28 – October 4, 2026" overflows into the buttons · **test:** the phone toolbar title Row (CAL:1564) overflows 60 px at 360, 115 px at 1.3× | `Flexible` + ellipsis, short date format on phones | open |
+| 10 | 3 | A | all with Calendar · calendar | CAL:1422-1545 (Column → `Expanded(Card(Column(toolbar…)))`), 1415 | Header takes half the screen; FAB covers content | ✔ toolbar, view switch, "at a glance" KPIs and the colour key are fixed; only the month grid scrolls, in ~30 % of a 360×800 screen (scrolling the page does nothing: `admin/calendar__360x800__bottom.png` = the top shot); the ＋ FAB covers the Saturday column. `admin/calendar__360x800.png` · **test:** at 1.3× also the filter chip Row (CAL:2673, 29 px) and the colour key (`calendar_extras.dart:506`, 25–33 px ×3) | On phones put the toolbar, KPIs and key inside one scroll view with the grid (slivers, with #49); bottom padding for the FAB | open |
 | 11 | 3 | B | accounts · Invoices | INVC:1032-1090 | Text overlaps / cut | ✔ the "INVOICE PENDING" tag can't shrink, so in a ~70 px column it paints over the client name and hides the booking number; amounts and "Bal:" cut. `accounts/accounts_invoices__360x800.png` | On phones show the row in two lines (number + tag / client · amount) using the same widgets | open |
 | 12 | 3 | B | accounts · Artist Collections table | AC:1049-1063, 1121-1130 | Table off screen | ✔/code: `DataTable` min width 680 in a horizontal scroll; row actions (verify / reject / edit / delete) are the last, off-screen column; tapping a row only selects it | **Needs your choice** (table list below) | open |
 | 13 | 3 | B | accounts · Invoice Balances table | AC:2526-2538, 2712-2741 | Table off screen | code: ~1225 px custom table, actions far right | **Needs your choice** | open |
 | 14 | 3 | B | accounts · Artist Collections pager | AC:1370-1434 | Content off screen | code: Previous / Next inside the horizontal scroll, so off-screen on phones | Move the footer out of the scroll (the shared `PaginatedFooter` has a phone layout) | open |
 | 15 | 3 | B | accounts · Artist Collections | AC:180-397 | Header takes half the screen; no side padding | ✔ breadcrumb + 24 px title + subtitle + Reports/Download + icon tab bar ≈ 260 px; title and cards touch the screen edge. `accounts/accounts_artist-collections__360x800.png` | On phones drop the breadcrumb line, pad 16 | open |
-| 16 | 3 | B | admin, manager, crm · Clients | CLI:253-266, 871 | Header takes half the screen; no side padding | ✔ title, 6 stat cards, search, sort and filter chips ≈ 700 px before the first client; "Clients" title at x = 0. `admin/clients__360x800.png` | On phones 2 stat cards in one row, pad 16 | open |
+| 16 | 3 | B | admin, manager, crm · Clients | CLI:253-266, 871 | Header takes half the screen; no side padding | ✔ title, 6 stat cards, search, sort and filter chips ≈ 700 px before the first client; "Clients" title at x = 0. `admin/clients__360x800.png` · **test:** at 1.3× the 6 stat cards (CLI:908) overflow 7–8 px at the bottom | On phones 2 stat cards in one row, pad 16 | open |
 | 17 | 2 | A | driver · Jobs, Works | DD:97-166, DW:68-136, ML:27 | Double header | ✔ shell AppBar "Driver Dashboard"/"Driver Works" + the screen's own 120–160 px gradient header. `driver/driver_jobs__360x800.png`, `driver/driver_works__360x800.png` | Add `/driver/jobs`, `/driver/works` to `_mobileOwnAppBarRoutes` (as `/sales/home` already is) — check the screen's own header has the menu and bell | open |
 | 18 | 2 | A | every role · first screen after opening the app | HELP:36-101 | Overlay covers content | ✔ the "Need help? Ask Team N" nudge sits over content for 10 s once per app run — over the driver's **Start Trip**, KPI cards, "More channels". `driver/driver_works__360x800.png`, `sales/sales_home__360x800.png` | On phones place it beside the tab with no overlap of the content's buttons (e.g. above the bottom bar's top edge, left of the tab) or shorten to 5 s | open |
 | 19 | 2 | A | every role · every screen | HELP:49-56, 109-125 | Overlay covers content | ✔ the 32 px help tab sits on the right edge over cards' right side and next to FABs (calendar ＋, manage booking Save). Draggable, so the user can move it | Default position higher on phones, clear of FABs | open |
 | 20 | 2 | A | admin, crm, manager · manage booking | MB:5536-5565 | Buttons in a Row don't fit | ✔ header actions (Print, WhatsApp, Mail, Review, Consent, Photos, Delete) in a sideways row; at 430 px "WhatsApp" is cut with no hint. `admin/booking_manage_<id>__430x932.png` | 2 visible + ⋯ menu | open |
-| 21 | 2 | A | admin, crm, manager · manage booking | MB:3633-3700 | Text cut | code: artist name `Text` without flex in a spaceBetween Row with REMOVE | `Expanded` + ellipsis | open |
+| 21 | 2 | A | admin, crm, manager · manage booking | MB:3633-3700 | Text cut | code: artist name `Text` without flex in a spaceBetween Row with REMOVE · **test:** 14 px at 360, 71 and 92 px at 1.3× | `Expanded` + ellipsis | open |
 | 22 | 2 | A | admin, crm, manager · manage booking | MB:3166-3260 | Text cut; tap targets | code: package row leaves ~55 px for the service name; 3 compact icons | Icons in a menu on phones; price on a second line | open |
 | 23 | 2 | A | admin, crm, manager · manage booking | MB:2602-2612 | Ad-hoc breakpoint | code: logistics grid goes 1-column only below 400 px, so 412–599 px gets 2 cramped columns | `ResponsiveBuilder.isMobile` | open |
 | 24 | 2 | A | admin, crm, manager · manage booking | MB:6073-6077 | Tap target < 44 | code: look-card remove = 16 px icon, zero padding | Default constraints | open |
@@ -71,48 +71,54 @@ INVC = `lib/features/accounts/presentation/screens/accounts_invoices_screen.dart
 | 27 | 2 | A | sales · leads list | LEADS:435, 524, 2523-2531 | Long list not lazy; header takes the screen | ✔ add-lead card + 8 stat cards + filters before the first lead (~900 px); all leads in one Column. `sales/sales_leads__360x800.png` | `CustomScrollView` + `SliverList`; stats unchanged | open |
 | 28 | 2 | A | artist · My Works | AW:1195-1244 | Text cut | code: "POC: …" / "CAPTURE: …" chips: `Text` without `Flexible` in a ~150 px column | `Flexible` + ellipsis | open |
 | 29 | 2 | A | artist · My Works | AW work card | Text cut | ✔ bride's name cut to ~12 letters ("Sreenanda Pr…") by the time box + status chip. `artist/works__360x800.png` | Name on its own line above service / status on phones | open |
-| 30 | 2 | A | admin · Dashboard | DASH:724-731, 818-831 | Text cut | code: month dropdown ~145 px next to "Download Report"; item Row without `Flexible` | `Flexible` on the label; icon-only download on phones | open |
+| 30 | 2 | A | admin · Dashboard | DASH:724-731, 818-831 | Text cut | code: month dropdown ~145 px next to "Download Report"; item Row without `Flexible` · **test:** month dropdown item Row (DASH:725) 22 px at 360, 81 px at 1.3× | `Flexible` on the label; icon-only download on phones | open |
 | 31 | 2 | A | stylist · Dashboard | consultation dashboard header | Text cut | ✔ "Good aftern…", "Whole t…" next to download + Schedule. `stylist/consultations_dashboard__360x800.png` | Buttons on a second row on phones | open |
 | 32 | 2 | A | every role · Notifications | NOTIF:253-286 | Text cut | ✔ "1 unr…" between Mark all read and Clear all. `artist/notifications__360x800.png` | Icon buttons with tooltips on phones | open |
-| 33 | 2 | B | accounts, admin · Accounts dashboard | CAD:180-260 | Header takes half the screen | ✔ breadcrumb, title, subtitle, month, download, 4 period chips, tabs: first figure at ~45 % of the screen. `accounts/accounts_dashboard__360x800.png` | Drop breadcrumb line; month + download in one row | open |
-| 34 | 2 | B | inventoryManager · Dashboard, Stock List, Kits | INVW:114-160, INV:665-698 | Text cut / squeezed | ✔ title squeezed by 3 icon buttons + Add: "Stock / List" one word per line, subtitle in 4 lines. `inventoryManager/inventory_stock__360x800.png` | Actions on a second row on phones | open |
-| 35 | 2 | B | manager · HR home | HR:176-189 | Ad-hoc breakpoint; fixed heights | code: 3 columns from 460 px, aspect 1.25 → ~113 px tiles with Spacer + 2-line title; overflows at 480–599 px with 1.3× text | 2 columns below 600; `mainAxisExtent` | open |
-| 36 | 2 | B | crm, admin · booking requests | BR:275-487 | Header takes half the screen; no side padding | ✔ description + New Booking + always-shown "Bulk Accept (0)" ≈ 40 % of the screen. `sales/booking_requests__360x800.png` | Bulk Accept only when something is ticked; pad 16 | open |
-| 37 | 2 | B | crm, admin · booking requests | BR:902-907 | Tap target < 44 | code: card checkbox compact + shrinkWrap (~24–32 px) | Default tap target | open |
-| 38 | 2 | B | artist, accounts · Artist Finance | AF:2484-2807, 4080, 4241 | Tap targets < 44 | code: verify / reject 36 px; close and clear-date 16–20 px | 44–48 px | open |
-| 39 | 2 | B | sales · EOD dialog (from Sales home) | EOD:1602-1620 | Table off screen | code: team ledger `DataTable` in a sideways scroll in a dialog | **Needs your choice** | open |
-| 40 | 2 | B | accounts, admin · dashboards | CAD:493, 919; AC:727, 736, 2842 | Ad-hoc breakpoints | code: `w >= 520`, `>= 560`, `> 550` inside the phone range | `isMobile` | open |
-| 41 | 2 | B | fleetManager · Assignments, Vehicles, Drivers, Expenses; accounts · Cash In/Out; driver · Add Expense; inventory · all | screen headers | Double title | ✔ page repeats the AppBar title ("Fleet Assignments" / "Assignments", "Add Expense" twice). Fleet Expenses title wraps to 2 lines. `fleetManager/fleet_assignments__360x800.png` | Leave (cosmetic) or drop the page title on phones — list for your call | open |
-| 42 | 1 | A | admin · Dashboard | DASH:63-110, 228-229, 1880 | Tap target; padding | ✔ tabs clipped ("Fina…"), hit area only the label; 24 px padding and 320 px map on phones | `TabBar(isScrollable)`; 16 padding; map ~240 | open |
-| 43 | 1 | A | sales · leads | LEADS:2652, 3260 | Text cut; hard-coded colour | code: card date `Text` not flexible; call sheet `Colors.white` | `Flexible`; theme surface | open |
-| 44 | 1 | A | sales · home | SHOME:461 | Ad-hoc breakpoint | code: KPI grid 3 columns at 520–599 | `isMobile` | open |
-| 45 | 1 | A | all with Calendar · calendar | CAL:2017-2019, 2274-2280, 1347-1355 | shrinkWrap lists in a scroll view | code: month grid and day list built in full inside a `SingleChildScrollView` | Slivers (with #10) | open |
-| 46 | 1 | A | admin, crm, manager · manage booking | MB:1412 | Side padding | ✔ body touches the edges | Pad 16 | open |
-| 47 | 1 | A | artist · My Works | AW:1502-1521, 3041-3077, 4047, 4101 | Text cut at 1.3× | code: date/time rows with Spacers and `Text.rich` without flex | `Flexible` | open |
-| 48 | 1 | A | admin, manager · Clients | CLI:1285-1293 | Tap target | code: compact contact IconButtons (~40 px) | Default density | open |
-| 49 | 1 | B | accounts · Collections dialogs | AC:1854, 2030, 2085-2090, 2400, 4121; AF:2883-2894; INV:241-248 | Dialog too wide | code: `SizedBox(width: 380–460)` dialogs clamp to 280 px (scrollable, just cramped) | Dialog inset 16 on phones (shared fix S4) | open |
-| 50 | 1 | B | accounts · Collections | AC:870, 780, 2717 | Tap target; hard-coded colour | code: 38 px search box; `Colors.white` cards | 44 px; theme surface | open |
-| 51 | 1 | B | fleetManager · Assignments | FA:407-470, 768-778 | Tap target; ad-hoc breakpoint | code: month arrows 40×40 zero padding; grid `> 520 ? 2 : 1` | 48 px; `isMobile` | open |
-| 52 | 1 | B | fleetManager · Vehicles, Drivers, Expenses | fleet screens | Text cut | ✔ "Under Service" chip touches the card edge; "Outsour…", "Pending ap…", "Highest-sp…" | Let the stat labels wrap to 2 lines | open |
-| 53 | 1 | B | inventoryManager · Stock | INV:70, 481 | Fixed heights; ad-hoc breakpoint | code: cards `mainAxisExtent: 262` (overflow at 1.3×); columns `<520 → 1` | `isMobile`; extent from content | open |
-| 54 | 1 | B | accounts · Cash In/Out | cash in/out screen | FAB covers content | ✔ "New entry" covers the empty-state text. `accounts/accounts_transactions__360x800.png` | Bottom padding for the FAB | open |
-| 55 | 1 | B | marketingAdmin · Overview, Competitors, Portfolio Management | marketing screens | Header takes the screen | ✔ 5–6 KPI cards one per row before content | 2 per row on phones (same cards) | open |
-| 56 | 1 | C | marketingAdmin · several | AppBar titles | Text cut | ✔ "Marketing Intelligen…", "Weekly Growth Sco…", "Portfolio Managem…" | Shorter phone titles (copy) — your call | open |
-| 57 | 1 | C | admin, crm · add booking | AB:1583 | Ad-hoc breakpoint | code: rows stack below 560, 2 columns at 560–599 (fine) | `isMobile` | open |
+| 33 | 2 | A | sales · Sales home | SHOME:827 | Text cut | **test:** "End of Day (EOD) Report" title Row overflows 62 px at 360, 130 px at 1.3× | `Expanded` + ellipsis on the title; button below on phones | open |
+| 34 | 2 | A | sales · Bookings list (`lib/features/sales/presentation/screens/sales_invoices_screen.dart`) | :1066, :1249; `lib/features/bookings/utils/package_filter.dart:94` | Filter row doesn't fit | **test:** financial-year dropdown Row 106 px at 360 (195 at 1.3×), district dropdown 17 px (90), package dropdown 34 px | Filters wrap to a second row on phones; dropdown labels `Flexible` + ellipsis | open |
+| 35 | 2 | A | driver · Works | DW:427 | Text cut | **test:** POC contact Row overflows 18 px at 360, 84 px at 1.3× (×2) | `Flexible` + ellipsis on the name | open |
+| 36 | 2 | B | accounts, admin · Accounts dashboard | CAD:180-260 | Header takes half the screen | ✔ breadcrumb, title, subtitle, month, download, 4 period chips, tabs: first figure at ~45 % of the screen. `accounts/accounts_dashboard__360x800.png` | Drop breadcrumb line; month + download in one row | open |
+| 37 | 2 | B | inventoryManager · Dashboard, Stock List, Kits | INVW:114-160, INV:665-698 | Text cut / squeezed | ✔ title squeezed by 3 icon buttons + Add: "Stock / List" one word per line, subtitle in 4 lines. `inventoryManager/inventory_stock__360x800.png` | Actions on a second row on phones | open |
+| 38 | 2 | B | manager · HR home | HR:176-189 | Ad-hoc breakpoint; fixed heights | code: 3 columns from 460 px, aspect 1.25 → ~113 px tiles with Spacer + 2-line title; overflows at 480–599 px with 1.3× text · **test:** tile Column (HR:149) 16 px at the bottom at 1.3× | 2 columns below 600; `mainAxisExtent` | open |
+| 39 | 2 | B | crm, admin · booking requests | BR:275-487 | Header takes half the screen; no side padding | ✔ description + New Booking + always-shown "Bulk Accept (0)" ≈ 40 % of the screen. `sales/booking_requests__360x800.png` | Bulk Accept only when something is ticked; pad 16 | open |
+| 40 | 2 | B | crm, admin · booking requests | BR:902-907 | Tap target < 44 | code: card checkbox compact + shrinkWrap (~24–32 px) | Default tap target | open |
+| 41 | 2 | B | artist, accounts · Artist Finance | AF:2484-2807, 4080, 4241 | Tap targets < 44 | code: verify / reject 36 px; close and clear-date 16–20 px | 44–48 px | open |
+| 42 | 2 | B | sales · EOD dialog (from Sales home) | EOD:1602-1620 | Table off screen | code: team ledger `DataTable` in a sideways scroll in a dialog | **Needs your choice** | open |
+| 43 | 2 | B | accounts, admin · dashboards | CAD:493, 919; AC:727, 736, 2842 | Ad-hoc breakpoints | code: `w >= 520`, `>= 560`, `> 550` inside the phone range | `isMobile` | open |
+| 44 | 2 | B | fleetManager · Assignments, Vehicles, Drivers, Expenses; accounts · Cash In/Out; driver · Add Expense; inventory · all | screen headers | Double title | ✔ page repeats the AppBar title ("Fleet Assignments" / "Assignments", "Add Expense" twice). Fleet Expenses title wraps to 2 lines. `fleetManager/fleet_assignments__360x800.png` | Leave (cosmetic) or drop the page title on phones — list for your call | open |
+| 45 | 2 | B | every role · Profile | `lib/presentation/screens/profile_screen.dart:255` | Text cut | **test:** role + specialty badge Row 33 px at 360, 118 px at 1.3× (long specialty) | `Wrap` for the badges | open |
+| 46 | 1 | A | admin · Dashboard | DASH:63-110, 228-229, 1880 | Tap target; padding | ✔ tabs clipped ("Fina…"), hit area only the label; 24 px padding and 320 px map on phones | `TabBar(isScrollable)`; 16 padding; map ~240 | open |
+| 47 | 1 | A | sales · leads | LEADS:2652, 3260 | Text cut; hard-coded colour | code: card date `Text` not flexible; call sheet `Colors.white` | `Flexible`; theme surface | open |
+| 48 | 1 | A | sales · home | SHOME:461 | Ad-hoc breakpoint | code: KPI grid 3 columns at 520–599 | `isMobile` | open |
+| 49 | 1 | A | all with Calendar · calendar | CAL:2017-2019, 2274-2280, 1347-1355 | shrinkWrap lists in a scroll view | code: month grid and day list built in full inside a `SingleChildScrollView` | Slivers (with #10) | open |
+| 50 | 1 | A | admin, crm, manager · manage booking | MB:1412 | Side padding | ✔ body touches the edges | Pad 16 | open |
+| 51 | 1 | A | artist · My Works | AW:1502-1521, 3041-3077, 4047, 4101 | Text cut at 1.3× | code: date/time rows with Spacers and `Text.rich` without flex | `Flexible` | open |
+| 52 | 1 | A | admin, manager · Clients | CLI:1285-1293 | Tap target | code: compact contact IconButtons (~40 px) | Default density | open |
+| 53 | 1 | B | accounts · Collections dialogs | AC:1854, 2030, 2085-2090, 2400, 4121; AF:2883-2894; INV:241-248 | Dialog too wide | code: `SizedBox(width: 380–460)` dialogs clamp to 280 px (scrollable, just cramped) | Dialog inset 16 on phones (shared fix S4) | open |
+| 54 | 1 | B | accounts · Collections | AC:870, 780, 2717 | Tap target; hard-coded colour | code: 38 px search box; `Colors.white` cards | 44 px; theme surface | open |
+| 55 | 1 | B | fleetManager · Assignments | FA:407-470, 768-778 | Tap target; ad-hoc breakpoint | code: month arrows 40×40 zero padding; grid `> 520 ? 2 : 1` | 48 px; `isMobile` | open |
+| 56 | 1 | B | fleetManager · Vehicles, Drivers, Expenses | fleet screens | Text cut | ✔ "Under Service" chip touches the card edge; "Outsour…", "Pending ap…", "Highest-sp…" | Let the stat labels wrap to 2 lines | open |
+| 57 | 1 | B | inventoryManager · Stock | INV:70, 481 | Fixed heights; ad-hoc breakpoint | code: cards `mainAxisExtent: 262` (overflow at 1.3×); columns `<520 → 1` · **test:** product card Column (INV:1339) 18 px at the bottom at 1.3× (×6) | `isMobile`; extent from content | open |
+| 58 | 1 | B | accounts · Cash In/Out | cash in/out screen | FAB covers content | ✔ "New entry" covers the empty-state text. `accounts/accounts_transactions__360x800.png` | Bottom padding for the FAB | open |
+| 59 | 1 | B | marketingAdmin · Overview, Competitors, Portfolio Management | marketing screens | Header takes the screen | ✔ 5–6 KPI cards one per row before content | 2 per row on phones (same cards) | open |
+| 60 | 1 | B | accounts, admin · Accounts dashboard | CAD:677 | Fixed heights | **test:** KPI card Column 4 px at the bottom at 1.3× (×3) | Height from content on phones | open |
+| 61 | 1 | B | marketingAdmin · Marketing dashboard | `lib/features/marketing/presentation/screens/marketing_dashboard_screen.dart:297` | Fixed heights | **test:** quick-link card Column 4 px at the bottom at 1.3× (×16) | Height from content on phones | open |
+| 62 | 1 | C | marketingAdmin · several | AppBar titles | Text cut | ✔ "Marketing Intelligen…", "Weekly Growth Sco…", "Portfolio Managem…" | Shorter phone titles (copy) — your call | open |
+| 63 | 1 | C | admin, crm · add booking | AB:1583 | Ad-hoc breakpoint | code: rows stack below 560, 2 columns at 560–599 (fine) | `isMobile` | open |
 
 ## Shared fixes (one change, many screens) — Phase 1
 
 | # | Where | What | Fixes | Desktop |
 |---|---|---|---|---|
-| S1 | `lib/core/theme/app_theme.dart:44-170` | Phone-only theme extras: `dialogTheme.insetPadding` 16 (dialogs 328 px wide instead of 280 on a 360 phone); minimum 44 px tap size for `IconButton` / `TextButton` / `Checkbox` (`materialTapTargetSize: padded`) so `VisualDensity.compact` stops shrinking hit areas | #24, #37, #38, #48, #49, #50, #51 and the ~417 compact uses | applied only when width < 600 → identical |
+| S1 | `lib/core/theme/app_theme.dart:44-170` | Phone-only theme extras: `dialogTheme.insetPadding` 16 (dialogs 328 px wide instead of 280 on a 360 phone); minimum 44 px tap size for `IconButton` / `TextButton` / `Checkbox` (`materialTapTargetSize: padded`) so `VisualDensity.compact` stops shrinking hit areas | #24, #40, #41, #52, #53, #54, #55 and the ~417 compact uses | applied only when width < 600 → identical |
 | S2 | new `showAppSheet` helper next to the existing sheet helpers | `useRootNavigator: true`, `isScrollControlled: true`, `useSafeArea: true`, keyboard padding, drag handle. Today 121 of 122 `showModalBottomSheet` calls open inside the shell body: the barrier doesn't cover the AppBar / nav bar and the keyboard inset is 0 there. Move phone sheets to it screen by screen | keyboard over sheet fields (5.1), sheet height | sheets are phone-only UI; desktop dialogs untouched |
 | S3 | `lib/main.dart:124` (MaterialApp builder) | Clamp the system text scale to 1.0–1.3 on phones so very large settings can't break fixed tiles; then fix what still overflows at 1.3 (overflow test) | all fixed-height tiles at large text | desktop scale unaffected (clamp only < 600 px) |
 | S4 | ML:27 `_mobileOwnAppBarRoutes` | Add `/driver/jobs`, `/driver/works` (screens with their own headers) | #17 | phone-only set |
-| S5 | ML:336 phone body | A shared 16 px phone page padding that screens opt into (not forced: some already pad themselves) | #15, #16, #36, #46 | phone-only |
+| S5 | ML:336 phone body | A shared 16 px phone page padding that screens opt into (not forced: some already pad themselves) | #15, #16, #39, #50 | phone-only |
 | S6 | HELP:36-125 | Phone default position of the help tab clear of FABs; nudge never over the content's primary button | #18, #19 | phone-only |
-| S7 | PTR:210 | Pull-to-refresh refuses a list whose viewport is under 40 % of the shell — lower it on phones | screens with tall headers (#15, #36) | phone-only |
-| S8 | `lib/core/utils/responsive_builder.dart` | One `context.isPhone` extension (brief rule 1) and use it instead of ad-hoc 400/420/460/520/550/560 checks | #23, #35, #40, #44, #51, #53, #57 | ≥ 600 unchanged by definition |
-| S9 | wide tables | One phone fallback ("table on desktop, card list on phones") for the tables you choose below | #12, #13, #39 | desktop keeps the table |
+| S7 | PTR:210 | Pull-to-refresh refuses a list whose viewport is under 40 % of the shell — lower it on phones | screens with tall headers (#15, #39) | phone-only |
+| S8 | `lib/core/utils/responsive_builder.dart` | One `context.isPhone` extension (brief rule 1) and use it instead of ad-hoc 400/420/460/520/550/560 checks | #23, #38, #43, #48, #55, #57, #63 | ≥ 600 unchanged by definition |
+| S9 | wide tables | One phone fallback ("table on desktop, card list on phones") for the tables you choose below | #12, #13, #42 | desktop keeps the table |
 
 ## Tables reachable on a phone — please choose per table
 
@@ -130,7 +136,30 @@ The other ~19 `DataTable`s in `lib/` are on desktop-only or admin screens; I'll 
 
 ## Overflow test results
 
-_Pending: `test/layout_overflow_test.dart` extended to pump the main screens at 360×800, and at 360×800 with text scale 1.3 (helper running)._
+`flutter test test/layout_overflow_test.dart` pumps 24 main phone screens in a phone shell with long fake data (no network),
+scrolled to the end, at 360×800 and at 360×800 with text scale 1.3 (Roboto stands in for Inter, which is a little narrower,
+so real phones can overflow slightly more). **35 pass, 19 skipped as known overflows** (`_knownPhoneOverflows` in the test,
+with file:line); `--dart-define=LAYOUT_RUN_KNOWN=true` runs those 19 and they fail, so the list is exact. When a fix lands,
+its entry is deleted in the same commit.
+
+| Screen | 360×800 | 1.3× | Audit row |
+|---|---|---|---|
+| Sales home | ✖ | ✖ | #33 |
+| Bookings list (sales) | ✖ | ✖ | #34 |
+| Manage booking | ✖ | ✖ | #21, #6 |
+| Calendar | ✖ | ✖ | #9, #10 |
+| Admin dashboard | ✖ | ✖ | #30 |
+| Driver works | ✖ | ✖ | #35 |
+| Profile | ✖ | ✖ | #45 |
+| Clients list | ✔ | ✖ | #16 |
+| Accounts dashboard | ✔ | ✖ | #60 |
+| HR home | ✔ | ✖ | #38 |
+| Inventory stock | ✔ | ✖ | #57 |
+| Marketing dashboard | ✔ | ✖ | #61 |
+| Sales leads, booking requests, add booking, artist works, artist finance, artist portfolio, accounts collections, driver jobs, fleet assignments, CEO home, stylist dashboard, notifications | ✔ | ✔ | — (problems there are tap targets, fixed bars, headers: see rows above) |
+
+Not covered by the test: other tabs and opened dialogs/sheets of these screens (each fix adds its own case), and the real
+`MainLayout` (the test uses a copy of the phone shell; Phase 1 shell changes get a case of their own).
 
 ## Corrected counts (lib/, comments stripped, 18 Dec 2026)
 
