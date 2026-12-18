@@ -281,6 +281,52 @@ void main() {
   );
 
   testWidgets(
+    'accounts collections, scrolled to the pager',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/accounts/artist-collections',
+        screen: (_) => const AccountsCollectionsScreen(),
+        session: accountsSession,
+        overrides: accountsCollectionsOverrides(),
+      );
+      final now = DateTime.now();
+      final steps = (now.year * 12 + now.month) - (2025 * 12 + 11);
+      for (var i = 0; i < steps; i++) {
+        await tester.tap(find.byKey(const Key('periodPrev')));
+        await tester.pump();
+      }
+      await settle(tester);
+      await tester.dragFrom(const Offset(640, 760), const Offset(0, -2000));
+      await settle(tester);
+      await expectDesktopGolden(tester, 'accounts_collections_pager');
+    },
+  );
+
+  testWidgets(
+    'accounts collections: invoice balances tab',
+    skip: kGoldensSkipped,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/accounts/artist-collections',
+        screen: (_) => const AccountsCollectionsScreen(),
+        session: accountsSession,
+        overrides: accountsCollectionsOverrides(),
+      );
+      await tester.tap(find.text('Invoice Balances'));
+      await settle(tester);
+      // scroll the tab so its table is in the picture
+      await tester.dragFrom(const Offset(840, 700), const Offset(0, -560));
+      await settle(tester);
+      await expectDesktopGolden(tester, 'accounts_invoice_balances');
+    },
+  );
+
+  testWidgets(
     'artist works (server day 17 November 2025)',
     skip: kGoldensSkipped,
     variant: _macOS,
