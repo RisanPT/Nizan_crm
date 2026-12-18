@@ -278,12 +278,14 @@ void main() {
       await t.pump(_tick);
     }
 
-    testWidgets('slimmer (20 wide), and at first just above the bottom bar', (t) async {
+    // 2026-12-18 (mobile fix-up, Phase 1): the lowest place moved up from 104 to 176 above the bottom, clear of a page's floating
+    // button (＋ on the calendar, Save on manage booking), which it used to cover.
+    testWidgets('slimmer (20 wide), and at first above the bottom bar, clear of a floating button', (t) async {
       await pumpList(t);
       final r = visible(t);
       expect(r.width, 20);
       expect(r.right, _phone.width);
-      expect(r.top, _phone.height - 64 - 104, reason: 'the lowest place it may take');
+      expect(r.top, _phone.height - 64 - 176, reason: 'the lowest place it may take');
     });
 
     testWidgets('while the page scrolls it slides off (a sliver stays, taps reach the page); it comes back once the scrolling stops', (t) async {
