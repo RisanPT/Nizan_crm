@@ -3616,6 +3616,24 @@ class _RecordOutcomeDialog extends HookConsumerWidget {
       }
     }
 
+    // the phone layout of the Cancel / save buttons (desktop builds its own row below)
+    final outcomeActions = <Widget>[
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      ElevatedButton(
+        onPressed: isSaving.value ? null : saveOutcome,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: status.value == 'Lost' ? const Color(0xFFB91C1C) : crm.primary,
+          foregroundColor: Colors.white,
+        ),
+        child: isSaving.value
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : Text(status.value == 'Lost' ? (canReview ? 'Mark Lost' : 'Request Lost Approval') : 'Save Outcome'),
+      ),
+    ];
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -3863,7 +3881,18 @@ class _RecordOutcomeDialog extends HookConsumerWidget {
                 ),
                 const SizedBox(height: 24),
 
-                // Actions
+                // Actions. Phones: they stack (main one on top) when they don't fit side by side — "Request Lost Approval"
+                // was cut off; desktop: one row as before.
+                if (context.isPhone)
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    overflowDirection: VerticalDirection.up,
+                    spacing: 12,
+                    overflowSpacing: 8,
+                    children: outcomeActions,
+                  )
+                else
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
