@@ -146,7 +146,11 @@ class Offer {
   final double incentive;
   final String incentiveNote;
   final String reportingTo;
+  /// 0 = no probation (2026-12-16).
   final int probationMonths;
+  /// Printed as "salary will be revised to …" after probation; 0 = not shown.
+  final double salaryAfterProbation;
+  /// One per line; a line starting with "- " is a bullet under the heading above.
   final List<String> responsibilities;
   final DateTime? joiningDate;
   final String status;
@@ -166,6 +170,7 @@ class Offer {
     this.incentiveNote = '',
     this.reportingTo = 'HR Manager',
     this.probationMonths = 3,
+    this.salaryAfterProbation = 0,
     this.responsibilities = const [],
     this.joiningDate,
     this.status = 'draft',
@@ -199,7 +204,9 @@ class Offer {
       incentive: _d(j['incentive']),
       incentiveNote: j['incentiveNote'] as String? ?? '',
       reportingTo: j['reportingTo'] as String? ?? 'HR Manager',
-      probationMonths: _i(j['probationMonths']) > 0 ? _i(j['probationMonths']) : 3,
+      // Missing on very old offers → 3; 0 now means "no probation".
+      probationMonths: j['probationMonths'] == null ? 3 : _i(j['probationMonths']).clamp(0, 24),
+      salaryAfterProbation: _d(j['salaryAfterProbation']),
       responsibilities: rawResp.map((e) => e.toString()).toList(),
       joiningDate: _date(j['joiningDate']),
       status: j['status'] as String? ?? 'draft',
@@ -364,25 +371,84 @@ class HiringPlan {
 /// has a "Responsibilities" heading, the lines under it (up to the next heading
 /// such as "Requirements:" / "Benefits:"); otherwise every line. Bullets and
 /// numbering are removed.
+///
+/// 2026-12-16: when the JD is written as headings each followed by 2+ bullet
+/// points (like the office offer letters), the structure is kept — headings
+/// as plain lines, their points as "- " lines — so the letter prints
+/// "1.Heading" with bullets under it. A heading inside the section may end in
+/// ":" when bullets follow it.
 List<String> responsibilitiesFromJd(String jd) {
   final lines = jd.replaceAll('\r', '').split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
   if (lines.isEmpty) return const [];
   bool isHeading(String l) => l.endsWith(':') && l.length <= 60;
+  bool isBullet(String l) => isResponsibilityBullet(l);
   final start = lines.indexWhere((l) => isHeading(l) && RegExp(r'responsibilit|duties|key result', caseSensitive: false).hasMatch(l));
+  final stopRx = RegExp(r'requirement|qualification|benefit|skill|experience|eligib|about|perk|salary|compensation|apply|we offer|who you are|education',
+      caseSensitive: false);
   final picked = <String>[];
   if (start >= 0) {
-    for (final l in lines.skip(start + 1)) {
-      if (isHeading(l)) break;
+    final rest = lines.skip(start + 1).toList();
+    for (var i = 0; i < rest.length; i++) {
+      final l = rest[i];
+      final nextIsBullet = i + 1 < rest.length && isBullet(rest[i + 1]);
+      if (isHeading(l) && (stopRx.hasMatch(l) || !nextIsBullet)) break;
       picked.add(l);
     }
   } else {
     picked.addAll(lines.where((l) => !isHeading(l)));
   }
-  return picked
-      .map((l) => l.replaceFirst(RegExp(r'^(?:[•▪●◦‣*\-–]|\d{1,2}[.)])\s*'), '').trim())
-      .where((l) => l.isNotEmpty)
-      .take(25)
-      .toList();
+  // Structured = some heading line is followed by at least two bullet lines.
+  var structured = false;
+  for (var i = 0; i + 2 < picked.length && !structured; i++) {
+    structured = !isBullet(picked[i]) && isBullet(picked[i + 1]) && isBullet(picked[i + 2]);
+  }
+  final out = <String>[];
+  for (final l in picked) {
+    final bullet = isBullet(l);
+    var text = l.replaceFirst(RegExp(r'^(?:[•▪●◦‣*\-–]|\d{1,2}[.)])\s*'), '').trim();
+    if (structured && !bullet && text.endsWith(':')) text = text.substring(0, text.length - 1).trim();
+    if (text.isEmpty) continue;
+    out.add(structured && bullet ? '- $text' : text);
+  }
+  return out.take(structured ? 80 : 25).toList();
+}
+
+/// True for a responsibility line that is a bullet point ("- x", "• x", "● x", "* x", "– x").
+bool isResponsibilityBullet(String line) => RegExp(r'^\s*[•▪●◦‣*\-–]\s*').hasMatch(line) && line.trim().length > 1;
+
+/// A numbered heading on the offer letter with its bullet points.
+class ResponsibilitySection {
+  final String title; // '' = bullets with no heading above them
+  final List<String> bullets;
+  const ResponsibilitySection(this.title, this.bullets);
+}
+
+/// Groups offer responsibilities into numbered headings with bullets
+/// (2026-12-16). Lines starting with a bullet mark go under the heading above;
+/// every other line starts a new heading (a leading "3." is dropped — the
+/// letter numbers them). Old flat lists → one heading per line, no bullets.
+List<ResponsibilitySection> responsibilitySections(List<String> lines) {
+  final out = <ResponsibilitySection>[];
+  for (final raw in lines) {
+    final l = raw.trim();
+    if (l.isEmpty) continue;
+    if (isResponsibilityBullet(l)) {
+      final text = l.replaceFirst(RegExp(r'^[•▪●◦‣*\-–]\s*'), '').trim();
+      if (text.isEmpty) continue;
+      if (out.isEmpty) out.add(ResponsibilitySection('', []));
+      out.last.bullets.add(text);
+    } else {
+      out.add(ResponsibilitySection(l.replaceFirst(RegExp(r'^\d{1,2}\s*[.)]\s*'), '').trim(), []));
+    }
+  }
+  return out;
+}
+
+/// "TWO (2) months", "ONE (1) month" — probation wording on the offer letter.
+String probationMonthsWords(int months) {
+  const words = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE'];
+  final w = months >= 0 && months < words.length ? words[months] : '$months';
+  return '$w ($months) ${months == 1 ? 'month' : 'months'}';
 }
 
 // ── Interview rounds (2026-12-03) ───────────────────────────────────────────

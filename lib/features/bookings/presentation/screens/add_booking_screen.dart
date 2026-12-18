@@ -30,6 +30,7 @@ import 'package:nizan_crm/core/widgets/hq_distance_line.dart';
 import 'package:nizan_crm/core/widgets/pincode_field.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:nizan_crm/services/upload_service.dart';
+import 'package:nizan_crm/services/coupon_service.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/collection_image_view.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/calendar_extras.dart' show kInfluencerColor;
 
@@ -85,6 +86,12 @@ class AddBookingScreen extends HookConsumerWidget {
     final discountCtrl = useTextEditingController();
     final discountNoteCtrl = useTextEditingController();
     final discountValue = useState<double>(0);
+    // A coupon from Services → Coupons picked for this booking (its code; '' = none).
+    final couponCode = useState<String>('');
+    // How the advance is worked out: 'flat' ₹5,000 (default), 'pct' 15%, 'own' typed.
+    final advMode = useState<String>('flat');
+    final advOwnCtrl = useTextEditingController();
+    final asyncCoupons = ref.watch(activeCouponsProvider);
     final showErrors = useState(
       false,
     ); // highlight unfinished lines after a failed save
@@ -117,11 +124,6 @@ class AddBookingScreen extends HookConsumerWidget {
         : (pkgById(l.packageId)?.effectivePriceForDistrict(l.districtId) ?? 0);
     double addonsOf(_Line l) =>
         l.addons.fold<double>(0, (s, a) => s + a.amount * a.persons);
-    // Package advance; with add-ons 15% of package + add-ons when higher.
-    double lineAdvance(_Line l) => l.packageId == _kCustom
-        ? 0
-        : (pkgById(l.packageId)?.bookingAdvance(price: linePrice(l), addons: addonsOf(l)) ?? 0);
-
     final allLines = [for (final d in days.value) ...d.lines];
     // the artist preview (smart allocation): the packages as the booking will send them
     final previewItems = <Map<String, dynamic>>[
@@ -142,13 +144,53 @@ class AddBookingScreen extends HookConsumerWidget {
       0,
       (s, l) => s + linePrice(l) + addonsOf(l),
     );
-    final advance = allLines.fold<double>(0, (s, l) => s + lineAdvance(l));
-    final discount =
+    // The advance to collect, picked here (same choice as in Quotes): 15% of
+    // package + add-ons, a flat ₹5,000, or an amount typed in. Never above the
+    // total; the package's own advance in Services is not used. Each package
+    // line carries its share (the server adds the lines up).
+    double pctOf(double a) => (a * 15 / 100).roundToDouble().clamp(0.0, a).toDouble();
+    final ownAdvance = double.tryParse(advOwnCtrl.text.trim()) ?? 0;
+    final advance = total <= 0
+        ? 0.0
+        : advMode.value == 'pct'
+            ? allLines.fold<double>(0, (s, l) => s + pctOf(linePrice(l) + addonsOf(l)))
+            : (advMode.value == 'own' && ownAdvance > 0 ? ownAdvance : 5000.0)
+                .clamp(0.0, total)
+                .toDouble();
+    final lineAdv = <String, double>{};
+    if (advMode.value == 'pct') {
+      for (final l in allLines) {
+        lineAdv[l.id] = pctOf(linePrice(l) + addonsOf(l));
+      }
+    } else if (allLines.isNotEmpty) {
+      final each = (advance / allLines.length).floorToDouble();
+      for (final l in allLines) {
+        lineAdv[l.id] = each;
+      }
+      lineAdv[allLines.first.id] = advance - each * (allLines.length - 1);
+    }
+    double lineAdvance(_Line l) => lineAdv[l.id] ?? 0;
+    // The coupon: its % off each package price it covers (add-ons stay full
+    // price; same rounding as Quotes). Taken off first, then the manual discount.
+    final coupon = (asyncCoupons.value ?? const <Coupon>[])
+        .where((c) => c.code == couponCode.value)
+        .firstOrNull;
+    final couponOff = coupon == null
+        ? 0.0
+        : allLines.fold<double>(
+            0,
+            (s, l) => l.packageId == _kCustom || !coupon.covers(l.packageId)
+                ? s
+                : s + (linePrice(l) * coupon.percent / 100).roundToDouble(),
+          );
+    final afterCoupon = (total - couponOff).clamp(0.0, double.infinity).toDouble();
+    final manualDiscount =
         (discountType.value == 'percent'
-                ? total * discountValue.value / 100
+                ? afterCoupon * discountValue.value / 100
                 : discountValue.value)
-            .clamp(0.0, total)
+            .clamp(0.0, afterCoupon)
             .toDouble();
+    final discount = couponOff + manualDiscount;
     final balance = (total - discount - advance)
         .clamp(0.0, double.infinity)
         .toDouble();
@@ -455,9 +497,14 @@ class AddBookingScreen extends HookConsumerWidget {
         ),
         totalPrice: total,
         discountAmount: discount,
-        discountType: discountType.value,
-        discountValue: discountValue.value,
-        discountReason: discountNoteCtrl.text.trim(),
+        // With a coupon the discount is saved as one ₹ amount (coupon + manual).
+        discountType: couponOff > 0 ? 'inr' : discountType.value,
+        discountValue: couponOff > 0 ? discount : discountValue.value,
+        discountReason: [
+          if (couponOff > 0 && coupon != null)
+            'Coupon ${coupon.code} (${coupon.percentText} off the package, −${_inr(couponOff)})',
+          if (discountNoteCtrl.text.trim().isNotEmpty) discountNoteCtrl.text.trim(),
+        ].join(' · '),
         advanceAmount: advance,
         leadId: qParams['leadId'],
         advanceScreenshotUrl: advanceScreenshotUrl.value,
@@ -928,7 +975,35 @@ class AddBookingScreen extends HookConsumerWidget {
       number: 3,
       title: 'Discount',
       subtitle: 'Optional',
-      child: _ResponsiveRow(
+      child: Column(
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+        // Coupon: pick one of the active coupons from Services → Coupons.
+        DropdownButtonFormField<String>(
+          key: ValueKey('coupon-${(asyncCoupons.value ?? const <Coupon>[]).length}-${couponCode.value}'),
+          initialValue: coupon == null ? '' : coupon.code,
+          isExpanded: true,
+          decoration: _deco('Coupon', crm).copyWith(
+            prefixIcon: const Icon(Icons.local_offer_outlined),
+            helperText: coupon == null
+                ? null
+                : couponOff > 0
+                    ? '${coupon.percentText} off the package price: − ${_inr(couponOff)} '
+                        '(add-ons stay full price)'
+                    : 'This coupon does not cover any package in this booking',
+          ),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('No coupon')),
+            for (final c in asyncCoupons.value ?? const <Coupon>[])
+              DropdownMenuItem(
+                value: c.code,
+                child: Text('${c.code} · ${c.percentText} off', overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) => couponCode.value = v ?? '',
+        ),
+        12.h,
+        _ResponsiveRow(
         flex: const [1, 2],
         children: [
           Row(
@@ -967,12 +1042,50 @@ class AddBookingScreen extends HookConsumerWidget {
           ),
         ],
       ),
+       ],
+      ),
+    );
+
+    final advanceSection = _Section(
+      number: 4,
+      title: 'Advance',
+      subtitle: 'What to collect now',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SegmentedButton<String>(
+            key: const Key('bookingAdvanceMode'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'pct', label: Text('15%')),
+              ButtonSegment(value: 'flat', label: Text('₹5,000')),
+              ButtonSegment(value: 'own', label: Text('Own amount')),
+            ],
+            selected: {advMode.value},
+            onSelectionChanged: (v) => advMode.value = v.first,
+          ),
+          if (advMode.value == 'own') ...[
+            12.h,
+            TextField(
+              controller: advOwnCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => advMode.value = 'own', // refresh the figures
+              decoration: _deco('Advance amount (₹)', crm),
+            ),
+          ],
+          8.h,
+          Text(
+            'Advance: ${_inr(advance)} of ${_inr(total)}',
+            style: TextStyle(fontSize: 12.5, color: crm.textSecondary),
+          ),
+        ],
+      ),
     );
 
     // Payment screenshot section — only shown when converting a lead.
     final paymentScreenshotSection = isLeadConversion
         ? _Section(
-            number: 4,
+            number: 5,
             title: 'Payment Screenshot',
             subtitle: 'Compulsory for conversion',
             child: _PaymentScreenshotPicker(
@@ -1101,6 +1214,8 @@ class AddBookingScreen extends HookConsumerWidget {
                             programmeSection,
                             16.h,
                             discountSection,
+                            const SizedBox(height: 16),
+                            advanceSection,
                             if (paymentScreenshotSection != null) ...[
                               16.h,
                               paymentScreenshotSection,

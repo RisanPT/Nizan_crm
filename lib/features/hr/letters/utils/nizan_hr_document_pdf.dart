@@ -709,6 +709,55 @@ pw.Widget _buildOfferPolicyPoint(String policyText) {
   );
 }
 
+/// Offer letter responsibilities as numbered headings with ● bullets under
+/// them (2026-12-16), like the office letters: "1.Campaign Management" then
+/// its points. A list without any bullet lines prints as before (one numbered
+/// line each, "Title - text" with the title in bold).
+List<pw.Widget> _buildResponsibilityWidgets(List<String> lines) {
+  final sections = responsibilitySections(lines);
+  final structured = sections.any((s) => s.bullets.isNotEmpty);
+  if (!structured) {
+    return [
+      for (int i = 0; i < sections.length; i++)
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 6),
+          child: _buildNumberedResponsibility(number: i + 1, itemText: sections[i].title),
+        ),
+    ];
+  }
+  const body = pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35);
+  final out = <pw.Widget>[];
+  var n = 0;
+  for (final s in sections) {
+    if (s.title.isNotEmpty) {
+      n++;
+      out.add(pw.Padding(
+        padding: pw.EdgeInsets.only(top: n == 1 ? 0 : 8, bottom: 5),
+        child: pw.Text('$n.${_pdfSafe(s.title)}',
+            style: pw.TextStyle(fontSize: 9.8, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+      ));
+    }
+    for (final b in s.bullets) {
+      out.add(pw.Padding(
+        padding: const pw.EdgeInsets.only(left: 12, bottom: 2),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Container(
+              width: 3.5,
+              height: 3.5,
+              margin: const pw.EdgeInsets.only(top: 4, right: 8),
+              decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
+            ),
+            pw.Expanded(child: pw.Text(_pdfSafe(b).trim(), style: body)),
+          ],
+        ),
+      ));
+    }
+  }
+  return out;
+}
+
 /// Helper to render numbered responsibility items
 pw.Widget _buildNumberedResponsibility({required int number, required String itemText}) {
   var clean = _pdfSafe(itemText).trim();
@@ -909,9 +958,9 @@ Future<Uint8List> generateOfferLetterPdf({
     }
   }
 
-  // Page 1: Top 7 responsibilities; Page 2: Remaining responsibilities
-  final page1Resp = responsibilities.take(7).toList();
-  final page2Resp = responsibilities.skip(7).toList();
+  // Headings + bullets (2026-12-16). The letter flows from page to page, so
+  // all of them go in one run (it used to split 7 | rest).
+  final respWidgets = _buildResponsibilityWidgets(responsibilities);
 
   final netSalary = offer.salary;
   final basicSalary = offer.effectiveBasicSalary;
@@ -988,20 +1037,11 @@ Future<Uint8List> generateOfferLetterPdf({
               ),
             ),
             pw.SizedBox(height: 8),
-            for (int i = 0; i < page1Resp.length; i++)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 6),
-                child: _buildNumberedResponsibility(number: i + 1, itemText: page1Resp[i]),
-              ),
+            ...respWidgets,
   ];
 
   // Responsibilities 8+, Salary Structure table, Incentive Note
   final page2 = <pw.Widget>[
-            for (int i = 0; i < page2Resp.length; i++)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 6),
-                child: _buildNumberedResponsibility(number: page1Resp.length + i + 1, itemText: page2Resp[i]),
-              ),
             pw.SizedBox(height: 16),
             pw.Text(
               'Salary Structure:-',
@@ -1083,17 +1123,36 @@ Future<Uint8List> generateOfferLetterPdf({
                 ),
               ),
             ],
+            // Salary after probation (2026-12-16), as on the office letters.
+            if (offer.probationMonths > 0 && offer.salaryAfterProbation > 0) ...[
+              pw.SizedBox(height: 10),
+              pw.RichText(
+                text: pw.TextSpan(
+                  style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black, lineSpacing: 1.4),
+                  children: [
+                    pw.TextSpan(text: 'NOTE: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                    const pw.TextSpan(text: 'After successful completion of the probation period, your salary will be revised to '),
+                    pw.TextSpan(
+                      text: NumberFormat('#,##,###').format(offer.salaryAfterProbation),
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    const pw.TextSpan(text: ' per month.'),
+                  ],
+                ),
+              ),
+            ],
   ];
 
   // ══════════════════════════════════════════════════════════════════════════
   // PAGE 3: Probation Period, Policies, Wedding Industry Specific Policies
   // ══════════════════════════════════════════════════════════════════════════
-  final probationMonthsText = offer.probationMonths == 3
-      ? 'three (3)'
-      : '${offer.probationMonths} (${offer.probationMonths})';
+  // Probation chosen per offer (2026-12-16): "TWO (2) months"; none → the
+  // section and the policy line are left out.
+  final hasProbation = offer.probationMonths > 0;
+  final probationMonthsText = probationMonthsWords(offer.probationMonths);
 
-  const generalPolicies = [
-    'Probation Period: Initial evaluation phase for new hires',
+  final generalPolicies = [
+    if (hasProbation) 'Probation Period: Initial evaluation phase for new hires',
     'Work Schedule: Standard working hours, overtime policy, and flexibility guidelines',
     'Professional Conduct: Expected behavior, dress code, and professionalism with clients, team, and vendors',
     'Anti-Harassment & Discrimination: Commitment to a safe and respectful workplace',
@@ -1111,6 +1170,7 @@ Future<Uint8List> generateOfferLetterPdf({
 
   // Probation Period, Policies, Wedding Industry Specific Policies
   final page3 = <pw.Widget>[
+          if (hasProbation) ...[
             pw.Text(
               'PROBATION PERIOD',
               style: pw.TextStyle(
@@ -1126,15 +1186,16 @@ Future<Uint8List> generateOfferLetterPdf({
               text: pw.TextSpan(
                 style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black, lineSpacing: 1.4),
                 children: [
-                  const pw.TextSpan(text: 'Please note that you will be placed under a probationary period of '),
+                  const pw.TextSpan(text: 'You will be placed under a probationary period of '),
                   pw.TextSpan(text: probationMonthsText, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                   const pw.TextSpan(
-                    text: ' months commencing from your date of joining. During this period, your performance and suitability for the role will be evaluated.',
+                    text: ' commencing from your date of joining. During this period, your performance and suitability for the role will be evaluated.',
                   ),
                 ],
               ),
             ),
             pw.SizedBox(height: 18),
+          ],
             pw.Text(
               'POLICIES AND TERMS AND CONDITIONS',
               style: pw.TextStyle(

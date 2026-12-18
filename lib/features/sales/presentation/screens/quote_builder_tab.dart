@@ -225,10 +225,20 @@ const Map<String, (String, String)> _profiles = {
   ),
 };
 
-/// Advance for a package at a price with the add-ons ticked for it — 15% of both, at least ₹5,000
-/// (ServicePackage.bookingAdvance).
-String _advanceFor(_Pkg p, double? price, {double addons = 0}) =>
-    price == null ? 'Advance on request' : 'Advance ${_inr(p.erp.bookingAdvance(price: price, addons: addons))}';
+/// What we collect to confirm, picked per quote: 'pct' = 15% of package +
+/// add-ons, 'flat' = ₹5,000, 'own' = the amount typed in the quote (the
+/// typed amount overrides these; with nothing typed 'own' falls back to flat).
+/// Never above the amount itself. A package's own advance in Services is not used.
+const _kAdvPct = 15;
+const _kAdvFlat = 5000.0;
+double _advanceAmount(String mode, double amount) {
+  if (amount <= 0) return 0;
+  final a = mode == 'pct' ? (amount * _kAdvPct / 100).roundToDouble() : _kAdvFlat;
+  return a > amount ? amount : a;
+}
+
+String _advanceFor(String mode, double? price, {double addons = 0}) =>
+    price == null ? 'Advance on request' : 'Advance ${_inr(_advanceAmount(mode, price + (addons > 0 ? addons : 0)))}';
 
 
 // includedIn holds Services package names (lower-case).
@@ -344,11 +354,17 @@ class _Quote {
   final double couponPct;
   bool get hasCoupon => couponCode.isNotEmpty && couponPct > 0;
 
-  /// ₹ the coupon takes off this package price.
-  double couponOff(double price) => hasCoupon ? (price * couponPct / 100).roundToDouble() : 0;
+  /// Packages the coupon works on (Services package ids); empty = all.
+  final List<String> couponPkgIds;
+
+  /// ₹ the coupon takes off this package's price (0 when the coupon does
+  /// not cover that package).
+  double couponOff(double price, String? pkgId) => hasCoupon && (couponPkgIds.isEmpty || couponPkgIds.contains(pkgId))
+      ? (price * couponPct / 100).roundToDouble()
+      : 0;
 
   /// The package price she pays (null = on request).
-  double? netPrice(double? price) => price == null ? null : price - couponOff(price);
+  double? netPrice(double? price, String? pkgId) => price == null ? null : price - couponOff(price, pkgId);
 
   /// "10%" / "12.5%"
   String get couponPctText => '${couponPct == couponPct.roundToDouble() ? couponPct.round() : couponPct}%';
@@ -383,7 +399,7 @@ class _Quote {
   double get programTotal => program.fold(0.0, (s, d) => s + (d.amount ?? 0));
 
   /// Multi-day: ₹ the coupon takes off the programme (each day's package price).
-  double get programCoupon => program.fold(0.0, (s, d) => s + (d.amount == null ? 0 : couponOff(d.amount!)));
+  double get programCoupon => program.fold(0.0, (s, d) => s + (d.amount == null ? 0 : couponOff(d.amount!, d.pkg?.id)));
   double get programAddons => lines.fold(
       0.0, (s, l) => s + (l.amount == null || freeInProgram(l.addon) ? 0 : l.amount!));
   double get programGrandTotal => max(0, programTotal - programCoupon + programAddons + travel - discount);
@@ -429,6 +445,7 @@ class _Quote {
     required this.totals,
     this.couponCode = '',
     this.couponPct = 0,
+    this.couponPkgIds = const [],
     this.advances = const {},
     this.programAdvance = 0,
     this.multi = false,
@@ -499,12 +516,15 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
   final _discount = TextEditingController(text: '0');
   final _validDays = TextEditingController(text: '15');
   final _advance = TextEditingController(text: '0');
+  // How the advance is worked out: 'flat' (₹5,000, the default), 'pct' (15%) or 'own' (typed).
+  String _advMode = 'flat';
   final _notes = TextEditingController(text: _defaultNote);
 
   /// Coupon applied to this quote (Services → Coupons); '' / 0 = none.
   final _couponInput = TextEditingController();
   String _couponCode = '';
   double _couponPct = 0;
+  List<String> _couponPkgIds = const []; // empty = every package
   bool _checkingCoupon = false;
   final _sheetKey = GlobalKey();
   final _pdfSheetKey = GlobalKey();
@@ -627,12 +647,15 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     _discount.text = f['discount'] ?? '0';
     _validDays.text = f['validDays'] ?? '15';
     _advance.text = f['advance'] ?? '0';
+    _advMode = f['advMode'] as String? ?? (_num(_advance) > 0 ? 'own' : 'flat');
     _notes.text = f['notes'] ?? _defaultNote;
     _couponCode = f['coupon'] as String? ?? '';
     _couponPct = double.tryParse('${f['couponPct'] ?? ''}') ?? 0;
+    _couponPkgIds = [for (final x in (f['couponPkgs'] as List? ?? const [])) x.toString()];
     if (_couponCode.isEmpty || _couponPct <= 0) {
       _couponCode = '';
       _couponPct = 0;
+      _couponPkgIds = const [];
     }
     final ev = f['event'] as String?;
     if (ev != null) _event = ev;
@@ -664,9 +687,11 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         'discount': _discount.text,
         'validDays': _validDays.text,
         'advance': _advance.text,
+        'advMode': _advMode,
         'notes': _notes.text,
         'coupon': _couponCode,
         'couponPct': '$_couponPct',
+        'couponPkgs': _couponPkgIds,
         'event': _event,
         'date': _date == null ? '' : DateFormat('yyyy-MM-dd').format(_date!),
       },
@@ -786,40 +811,38 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     final travel = _num(_travel), discount = _num(_discount);
     // The coupon comes off the package price only (same rounding as _Quote.couponOff).
     final hasCoupon = _couponCode.isNotEmpty && _couponPct > 0;
-    double net(double price) => hasCoupon ? price - (price * _couponPct / 100).roundToDouble() : price;
+    double net(double price, String? pkgId) => hasCoupon && (_couponPkgIds.isEmpty || _couponPkgIds.contains(pkgId))
+        ? price - (price * _couponPct / 100).roundToDouble()
+        : price;
     final totals = {
       for (final p in pkgs)
         p.id: () {
           final list = prices[p.id] ?? 0;
-          final base = net(list);
+          final base = net(list, p.id);
           final add = lines.fold<double>(0, (s, l) =>
               s + (l.amount == null || l.addon.includedIn.contains(p.key) ? 0 : l.amount!));
           return _Totals(base, add, max(0, base + add + travel - discount), list);
         }(),
     };
-    // The advance (ServicePackage.bookingAdvance): 15% of package + add-ons
-    // (before discount, travel not counted), never below ₹5,000 nor the
-    // package's own advance, never above the amount. With 2+ packages ticked
-    // each is an option of its own, with its own advance; a multi-day
-    // programme adds its packages' advances up (programmeAdvance).
+    // The advance, picked per quote (_advMode): 15% of package + add-ons, a
+    // flat ₹5,000, or an amount typed in (q.advance). Before discount, travel
+    // not counted, never above the amount. With 2+ packages ticked each is an
+    // option of its own, with its own advance; a multi-day programme has one
+    // advance for the whole programme.
     final advances = {
       for (final p in pkgs)
         if (prices[p.id] != null)
           p.id: () {
             final t = totals[p.id]!;
-            return p.erp.bookingAdvance(price: t.base, addons: t.add);
+            return _advanceAmount(_advMode, t.base + t.add);
           }(),
     };
     var programAdvance = 0.0;
     if (_multi) {
-      final dayAdvances = [
-        for (final d in program)
-          if (d.pkg != null && d.amount != null) d.pkg!.erp.bookingAdvance(price: net(d.amount!)),
-      ];
-      final pTotal = program.fold<double>(0, (s, d) => s + (d.amount == null ? 0 : net(d.amount!)));
+      final pTotal = program.fold<double>(0, (s, d) => s + (d.amount == null ? 0 : net(d.amount!, d.pkg?.id)));
       final pAddons = lines.fold<double>(0, (s, l) =>
           s + (l.amount == null || used.any((p) => l.addon.includedIn.contains(p.key)) ? 0 : l.amount!));
-      programAdvance = programmeAdvance(dayAdvances: dayAdvances, total: pTotal + pAddons);
+      programAdvance = _advanceAmount(_advMode, pTotal + pAddons);
     }
     final today = DateTime.now();
     final days = _num(_validDays).round();
@@ -841,10 +864,11 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
       lines: lines,
       travel: travel,
       discount: discount,
-      advance: _num(_advance),
+      advance: _advMode == 'own' ? _num(_advance) : 0,
       totals: totals,
       couponCode: hasCoupon ? _couponCode : '',
       couponPct: hasCoupon ? _couponPct : 0,
+      couponPkgIds: hasCoupon ? _couponPkgIds : const [],
       advances: advances,
       programAdvance: programAdvance,
       multi: _multi,
@@ -865,7 +889,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     if (q.hasCoupon) l.addAll([_waCouponLine(q), '']);
     for (final d in q.program) {
       l.add('*Day ${d.no}* · ${d.date == null ? 'Date TBC' : _fmtDate(d.date!)} · ${d.event}');
-      l.add('${d.pkg?.name ?? 'Package to be chosen'}: ${_waPrice(q, d.amount)}');
+      l.add('${d.pkg?.name ?? 'Package to be chosen'}: ${_waPrice(q, d.amount, d.pkg?.id)}');
     }
     l.add('');
     if (q.lines.isNotEmpty) {
@@ -894,9 +918,9 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
 
   /// A package price for WhatsApp: "*₹50,000*", or with a coupon
   /// "~₹50,000~ *₹45,000*" (WhatsApp shows ~text~ struck through).
-  String _waPrice(_Quote q, double? price) {
+  String _waPrice(_Quote q, double? price, String? pkgId) {
     if (price == null) return '*on request*';
-    final net = q.netPrice(price)!;
+    final net = q.netPrice(price, pkgId)!;
     return net < price ? '~${_inr(price)}~ *${_inr(net)}*' : '*${_inr(price)}*';
   }
 
@@ -915,7 +939,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     for (final p in q.pkgs) {
       l.add('*${p.name.toUpperCase()}*${p.id == q.rec ? ' ⭐ _Recommended_' : ''}'
           '${p.tech.isNotEmpty ? ' · ${p.tech}' : ''}');
-      l.add(q.prices[p.id] != null ? _waPrice(q, q.prices[p.id]) : '*Price on request*');
+      l.add(q.prices[p.id] != null ? _waPrice(q, q.prices[p.id], p.id) : '*Price on request*');
       if (p.brief.isNotEmpty) l.add('_${p.brief}_');
       for (final e in p.features.entries) {
         if (e.value == true) l.add('✓ ${e.key}');
@@ -1057,10 +1081,10 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         label: '${pkg.name}${pkg.tech.isNotEmpty ? ' · ${pkg.tech}' : ''}',
         amount: q.prices[pkg.id] ?? 0,
       ),
-      if (q.couponOff(q.prices[pkg.id] ?? 0) > 0)
+      if (q.couponOff(q.prices[pkg.id] ?? 0, pkg.id) > 0)
         SpotInvoiceLine(
           label: 'Coupon ${q.couponCode} (${q.couponPctText} off the package)',
-          amount: -q.couponOff(q.prices[pkg.id] ?? 0),
+          amount: -q.couponOff(q.prices[pkg.id] ?? 0, pkg.id),
         ),
       for (final l in q.lines)
         if (l.amount != null && !l.addon.includedIn.contains(pkg.key))
@@ -1175,8 +1199,8 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
                 service: d.pkg?.name ?? d.event,
                 event: d.event,
                 date: day(d.date),
-                amount: q.netPrice(d.amount)!,
-                listAmount: q.couponOff(d.amount!) > 0 ? d.amount : null,
+                amount: q.netPrice(d.amount, d.pkg?.id)!,
+                listAmount: q.couponOff(d.amount!, d.pkg?.id) > 0 ? d.amount : null,
               ),
           ],
           addons: [for (final l in q.lines) if (l.amount != null && !q.freeInProgram(l.addon)) addon(l)],
@@ -1191,7 +1215,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
       for (final p in q.pkgs) {
         final price = q.prices[p.id];
         if (price == null) continue;
-        final off = q.couponOff(price);
+        final off = q.couponOff(price, p.id);
         options.add(QuoteOption(
           key: p.id,
           label: p.name,
@@ -1309,9 +1333,11 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
       _discount.text = '0';
       _validDays.text = '15';
       _advance.text = '0';
+      _advMode = 'flat';
       _notes.text = _defaultNote;
       _couponCode = '';
       _couponPct = 0;
+      _couponPkgIds = const [];
       _couponInput.clear();
     });
     _showToast('Started a new quote');
@@ -1334,9 +1360,21 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
         _showToast('No active coupon called $code');
         return;
       }
+      // A coupon limited to some packages must fit at least one package
+      // already in the quote (none picked yet = fine, it applies once picked).
+      final inQuote = _multi
+          ? {for (final d in _days) if (d.pkgId != null) d.pkgId!}
+          : _selectedIds;
+      if (inQuote.isNotEmpty && !inQuote.any(c.covers)) {
+        final names = [for (final p in _catalog) if (c.packageIds.contains(p.id)) p.name];
+        _showToast('${c.code} is not valid for the package(s) in this quote'
+            '${names.isEmpty ? '' : ' — it works on ${names.join(', ')}'}');
+        return;
+      }
       _changed(() {
         _couponCode = c.code;
         _couponPct = c.percent;
+        _couponPkgIds = c.packageIds;
         _couponInput.clear();
       });
       _showToast('Coupon ${c.code} applied: ${c.percentText} off the package price');
@@ -1351,6 +1389,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     _changed(() {
       _couponCode = '';
       _couponPct = 0;
+      _couponPkgIds = const [];
     });
     _showToast('Coupon removed');
   }
@@ -1576,7 +1615,7 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
     if (q.hasCoupon) {
       final saved = q.multi
           ? q.programCoupon
-          : q.pkgs.fold<double>(0, (m, p) => max(m, q.couponOff(q.prices[p.id] ?? 0)));
+          : q.pkgs.fold<double>(0, (m, p) => max(m, q.couponOff(q.prices[p.id] ?? 0, p.id)));
       return Container(
         key: const Key('quoteCouponApplied'),
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
@@ -1591,7 +1630,9 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
           Expanded(
             child: Text(
               '${q.couponCode} · ${q.couponPctText} off the package'
-              '${saved > 0 ? (q.multi || q.pkgs.length == 1 ? ' (−${_inr(saved)})' : ' (up to −${_inr(saved)})') : ''}',
+              '${saved > 0 ? (q.multi || q.pkgs.length == 1 ? ' (−${_inr(saved)})' : ' (up to −${_inr(saved)})') : ''}'
+              '${q.couponPkgIds.isEmpty ? '' : '\nOnly on: ${[for (final p in q.catalog) if (q.couponPkgIds.contains(p.id)) p.name].join(', ')}'
+                  '${[for (final p in q.pkgs) if (!q.couponPkgIds.contains(p.id)) p.name].isEmpty ? '' : ' · not applied to ${[for (final p in q.pkgs) if (!q.couponPkgIds.contains(p.id)) p.name].join(', ')}'}'}',
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF1D7A46)),
             ),
           ),
@@ -1733,8 +1774,9 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
               pal: pal,
               pkg: p,
               price: q.prices[p.id],
-              netPrice: q.netPrice(q.prices[p.id]),
+              netPrice: q.netPrice(q.prices[p.id], p.id),
               addons: q.totals[p.id]?.add ?? 0,
+              advMode: _advMode,
               districtPrice: district != null &&
                   p.erp.districtPrices.any((d) => d.districtId == district.id),
               on: q.pkgs.contains(p),
@@ -1793,9 +1835,26 @@ class _QuoteBuilderTabState extends ConsumerState<QuoteBuilderTab> {
             field('Travel / location charge (₹)', text(_travel, number: true)),
             field('Discount (₹)', text(_discount, number: true)),
           ),
-          row2(
-            field('Valid for (days)', text(_validDays, number: true)),
-            field('Advance override (₹, 0 = auto)', text(_advance, number: true)),
+          field('Valid for (days)', text(_validDays, number: true)),
+          field(
+            'Booking advance to collect',
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SegmentedButton<String>(
+                key: const Key('quoteAdvanceMode'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'pct', label: Text('15%')),
+                  ButtonSegment(value: 'flat', label: Text('₹5,000')),
+                  ButtonSegment(value: 'own', label: Text('Own amount')),
+                ],
+                selected: {_advMode},
+                onSelectionChanged: (s) => _changed(() => _advMode = s.first),
+              ),
+              if (_advMode == 'own') ...[
+                const SizedBox(height: 8),
+                text(_advance, number: true, hint: 'Advance amount (₹)'),
+              ],
+            ]),
           ),
           field('Note to client', text(_notes, lines: 3)),
         ]),
@@ -2256,8 +2315,12 @@ class _PkgOption extends StatelessWidget {
 
   /// The add-ons ticked that this package does not include (its advance goes up with them).
   final double addons;
+
+  /// 'pct' | 'flat' | 'own' — how the quote's advance is worked out.
+  final String advMode;
   final VoidCallback onToggle, onRecommend;
   const _PkgOption({
+    this.advMode = 'flat',
     required this.pal,
     required this.pkg,
     required this.price,
@@ -2306,7 +2369,7 @@ class _PkgOption extends StatelessWidget {
                     Text(
                       [
                         if (pkg.tech.isNotEmpty) pkg.tech,
-                        _advanceFor(pkg, netPrice ?? price, addons: on ? addons : 0),
+                        _advanceFor(advMode, netPrice ?? price, addons: on ? addons : 0),
                         if (districtPrice) 'district price',
                       ].join(' · '),
                       style: TextStyle(fontSize: 12, color: pal.muted),
@@ -3152,11 +3215,11 @@ class _QuoteSheet extends StatelessWidget {
                 ],
                 Text(p.name, style: display.copyWith(fontSize: 28, height: 1, letterSpacing: 1.12, color: _wine)),
                 const SizedBox(height: 8),
-                if (price != null && q.couponOff(price) > 0) ...[
+                if (price != null && q.couponOff(price, p.id) > 0) ...[
                   Text(_inr(price),
                       style: const TextStyle(
                           fontSize: 16, height: 1.2, color: _sMuted, decoration: TextDecoration.lineThrough)),
-                  Text(_inr(q.netPrice(price)!),
+                  Text(_inr(q.netPrice(price, p.id)!),
                       style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.3)),
                   _couponTag(),
                 ] else
@@ -3349,7 +3412,7 @@ class _QuoteSheet extends StatelessWidget {
               if ((d.pkg?.tech ?? '').isNotEmpty)
                 Text(d.pkg!.tech, style: const TextStyle(fontSize: 12.5, color: _sMuted)),
             ]),
-            d.amount == null ? req : _strikePrice(d.amount!, q.netPrice(d.amount)!),
+            d.amount == null ? req : _strikePrice(d.amount!, q.netPrice(d.amount, d.pkg?.id)!),
           ],
       ],
     );

@@ -221,6 +221,11 @@ String coerceLeadSource(String? s) {
 /// never gets a `value` that isn't among its items (which would assert).
 String coerceLeadStatus(String s) => kLeadStatuses.contains(s) ? s : 'Contacted';
 
+/// Everyone on the sales team, for the "Assign Sales Executive" and
+/// salesperson-filter dropdowns (not only the plain 'sales' role).
+bool isSalesTeamRole(String? role) =>
+    const {'sales', 'sales_executive', 'sales_manager'}.contains((role ?? '').trim().toLowerCase());
+
 /// Roles allowed to approve/reject a lost-lead request. Mirrors the backend
 /// `LOST_REVIEWER_ROLES` in leadController.js — keep the two in sync.
 const Set<String> kLostReviewerRoles = {
@@ -747,7 +752,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
                                         child: Text('Unassigned', style: TextStyle(fontWeight: FontWeight.bold)),
                                       ),
                                       ...asyncUsers.value
-                                              ?.where((u) => u.role == 'sales')
+                                              ?.where((u) => isSalesTeamRole(u.role))
                                               .map((u) => DropdownMenuItem(
                                                     value: u.id,
                                                     child: Text(u.name, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -879,7 +884,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
                                         child: Text('Unassigned', style: TextStyle(fontWeight: FontWeight.bold)),
                                       ),
                                       ...asyncUsers.value
-                                              ?.where((u) => u.role == 'sales')
+                                              ?.where((u) => isSalesTeamRole(u.role))
                                               .map((u) => DropdownMenuItem(
                                                     value: u.id,
                                                     child: Text(u.name, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -2048,7 +2053,7 @@ class _LeadForm extends HookConsumerWidget {
                 child: Text('Unassigned (None)'),
               ),
               ...asyncUsers.value
-                      ?.where((u) => u.role == 'sales')
+                      ?.where((u) => isSalesTeamRole(u.role))
                       .map((u) => DropdownMenuItem<String>(
                             value: u.id,
                             child: Text(u.name, overflow: TextOverflow.ellipsis),

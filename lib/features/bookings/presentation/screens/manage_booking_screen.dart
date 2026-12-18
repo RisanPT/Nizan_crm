@@ -624,10 +624,11 @@ class ManageBookingScreen extends HookConsumerWidget {
       () {
         if (booking != null) {
           final initialAssignments = List<BookingAssignment>.from(
-            selectedDisplayEntry != null
+            // Same rule as the PDF: the package's own team, else the booking-level
+            // team (auto-assigned artists live there) — so what the PDF shows is
+            // listed here and can be removed.
+            selectedDisplayEntry != null && selectedDisplayEntry.assignedStaff.isNotEmpty
                 ? selectedDisplayEntry.assignedStaff
-                : booking.bookingItems.isNotEmpty
-                ? const <BookingAssignment>[]
                 : booking.assignedStaff,
           );
 
@@ -1396,18 +1397,16 @@ class ManageBookingScreen extends HookConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                child: _HeaderStrip(
+                  mobile: isMobile,
                   children: [
                   IconButton(
                     onPressed: () => context.pop(),
                     icon: const Icon(Icons.arrow_back),
                   ),
                   Text(
-                    'Manage Booking #$displayBookingNumber',
-                    style: theme.textTheme.headlineSmall?.copyWith(
+                    isMobile ? 'Booking #$displayBookingNumber' : 'Manage Booking #$displayBookingNumber',
+                    style: (isMobile ? theme.textTheme.titleLarge : theme.textTheme.headlineSmall)?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -1532,7 +1531,12 @@ class ManageBookingScreen extends HookConsumerWidget {
                 ),
             ],
           ),
-          24.h,
+          if (isMobile) ...[
+            14.h,
+            _MobileGlance(booking: booking),
+            16.h,
+          ] else
+            24.h,
 
           if (todayArtistEntries.length > 1) ...[
             _buildTodayWorksSection(
@@ -1553,6 +1557,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                 // ── Packages/slots in this booking (item-based bookings) ──
                 _SectionCard(
                   title: 'Bride / Client Reference Looks',
+                  initiallyOpen: false,
                   subtitle: 'Shared with the assigned artists',
                   titleColor: Colors.pinkAccent,
                   child: ReferenceImagesPanel(
@@ -1716,12 +1721,41 @@ class ManageBookingScreen extends HookConsumerWidget {
                             readOnly: true,
                             onChanged: null,
                           );
-                          final advanceField = _buildCurrencyField(
-                            context,
-                            'ADVANCE PAID',
-                            advanceCtrl,
-                            crmColors,
-                            textColor: Colors.green,
+                          // Quick picks, same as Add Booking: 15% of package + add-ons
+                          // (before discount) or a flat ₹5,000 — never above the total.
+                          // They only fill the box; the amount is saved with Save changes.
+                          void fillAdvance(bool pct) {
+                            final total = parseMoney(totalAmountCtrl.text);
+                            final v = pct ? (total * 15 / 100).roundToDouble() : 5000.0;
+                            advanceCtrl.text = v.clamp(0.0, total).toDouble().toStringAsFixed(0);
+                          }
+                          final advanceField = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildCurrencyField(
+                                context,
+                                'ADVANCE PAID',
+                                advanceCtrl,
+                                crmColors,
+                                textColor: Colors.green,
+                              ),
+                              8.h,
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  OutlinedButton(
+                                    key: const Key('mb_advance_pct'),
+                                    onPressed: () => fillAdvance(true),
+                                    child: const Text('15%'),
+                                  ),
+                                  OutlinedButton(
+                                    key: const Key('mb_advance_flat'),
+                                    onPressed: () => fillAdvance(false),
+                                    child: const Text('₹5,000'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           );
                           final discountField = _buildDiscountField(
                             context,
@@ -1942,6 +1976,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                 // ── Service Specifics ─────────────────────────────────────
                 _SectionCard(
                   title: 'Service Specifics & Media',
+                  initiallyOpen: false,
                   child: Column(
                     children: [
                       Flex(
@@ -2155,15 +2190,17 @@ class ManageBookingScreen extends HookConsumerWidget {
                             ),
                           ),
                           16.w,
-                          Column(
+                          _maybeExpanded(
+                            isMobile,
+                            Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'MARK CHECKLIST COMPLETE',
                                 style: TextStyle(
-                                  fontSize: 16,
+                                  fontSize: isMobile ? 14 : 16,
                                   fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
+                                  letterSpacing: isMobile ? 0.4 : 1.2,
                                 ),
                               ),
                               Text(
@@ -2176,6 +2213,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                                 ),
                               ),
                             ],
+                          ),
                           ),
                         ],
                       ),
@@ -2490,13 +2528,17 @@ class ManageBookingScreen extends HookConsumerWidget {
   ]) {
     return _SectionCard(
       title: 'Logistics & Location',
+      initiallyOpen: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           LayoutBuilder(
             builder: (ctx, constraints) {
               final narrow = constraints.maxWidth < 400;
-              return GridView.count(
+              return Column(
+               crossAxisAlignment: CrossAxisAlignment.start,
+               children: [
+               GridView.count(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: narrow ? 1 : 2,
@@ -2561,8 +2603,13 @@ class ManageBookingScreen extends HookConsumerWidget {
                       decimal: true,
                     ),
                   ),
-                  _buildSlotEditor(ctx, eventSlots, eventSlotInputCtrl),
                 ],
+               ),
+               // Its own full-width row: the editor grows with its hint / chips,
+               // which the fixed-height grid cells above cannot hold.
+               const SizedBox(height: 16),
+               _buildSlotEditor(ctx, eventSlots, eventSlotInputCtrl),
+              ],
               );
             },
           ),
@@ -2986,7 +3033,10 @@ class ManageBookingScreen extends HookConsumerWidget {
                 ),
               ],
             ),
-            child: Row(
+            child: Column(
+             crossAxisAlignment: CrossAxisAlignment.stretch,
+             children: [
+              Row(
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -3020,6 +3070,10 @@ class ManageBookingScreen extends HookConsumerWidget {
                           fontSize: 12)),
                 ),
               ],
+            ),
+              // Where the money goes: discount (coupon + other), advance, balance.
+              _MoneyBreakdown(booking: booking),
+             ],
             ),
           ),
           for (final entry in items.asMap().entries)
@@ -3642,10 +3696,8 @@ class ManageBookingScreen extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
+          LayoutBuilder(builder: (context, box) {
+            final title = Text(
                 isTypeLead
                     ? 'ASSIGN LEAD ARTIST'
                     : isTypeDriver
@@ -3665,9 +3717,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
                 ),
-              ),
-              Row(
-                children: artistsLocked
+              );
+            final chipList = artistsLocked
                     ? [Text('DRIVER', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.green.shade700))]
                     : [
                   _typeChip(
@@ -3683,10 +3734,28 @@ class ManageBookingScreen extends HookConsumerWidget {
                   _typeChip('ASST', 'assistant', assignmentType, Colors.indigo),
                   8.w,
                   _typeChip('ASSOC.', 'associate', assignmentType, Colors.teal),
+                ];
+            // Narrow (phone): the title on its own line, the chips wrap under it.
+            if (box.maxWidth < 460) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title,
+                  8.h,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [for (final c in chipList) if (c is! SizedBox) c],
+                  ),
                 ],
-              ),
-            ],
-          ),
+              );
+            }
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [title, Row(children: chipList)],
+            );
+          }),
           12.h,
           if (asyncEmployees.isLoading)
             const LinearProgressIndicator(minHeight: 2)
@@ -3729,6 +3798,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                       value: employee.id,
                       child: Text(
                         '${employee.name} (${employee.type}${employee.specialization.isNotEmpty ? ' • ${employee.specialization}' : ''})',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   )
@@ -5291,24 +5361,65 @@ class ManageBookingScreen extends HookConsumerWidget {
 }
 
 // ── Section Card widget ────────────────────────────────────────────────────
-class _SectionCard extends StatelessWidget {
+class _SectionCard extends StatefulWidget {
   final String title;
   final String? subtitle;
   final Widget child;
   final Color? titleColor;
+
+  /// On a phone the card can be folded by tapping its header; false starts
+  /// it folded (its fields stay alive, so nothing typed is lost). Ignored on
+  /// tablet / desktop, where every card is always open.
+  final bool initiallyOpen;
 
   const _SectionCard({
     required this.title,
     this.subtitle,
     required this.child,
     this.titleColor,
+    this.initiallyOpen = true,
   });
+
+  @override
+  State<_SectionCard> createState() => _SectionCardState();
+}
+
+class _SectionCardState extends State<_SectionCard> {
+  late bool _open = widget.initiallyOpen;
 
   @override
   Widget build(BuildContext context) {
     final crmColors = context.crmColors;
+    final mobile = ResponsiveBuilder.isMobile(context);
+    final open = !mobile || _open;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          mobile ? widget.title : widget.title.toUpperCase(),
+          style: TextStyle(
+            fontSize: mobile ? 15.5 : 16,
+            fontWeight: FontWeight.bold,
+            color: widget.titleColor ?? crmColors.textPrimary,
+            letterSpacing: mobile ? 0.2 : 1.2,
+          ),
+        ),
+        if (widget.subtitle != null) ...[
+          4.h,
+          Text(
+            mobile ? widget.subtitle! : widget.subtitle!.toUpperCase(),
+            style: TextStyle(
+              fontSize: mobile ? 12 : 10,
+              fontWeight: mobile ? FontWeight.w500 : FontWeight.bold,
+              color: crmColors.textSecondary,
+              letterSpacing: mobile ? 0 : 1.1,
+            ),
+          ),
+        ],
+      ],
+    );
     return Container(
-      padding: EdgeInsets.all(ResponsiveBuilder.isMobile(context) ? 16 : 24),
+      padding: EdgeInsets.all(mobile ? 14 : 24),
       decoration: BoxDecoration(
         color: crmColors.background,
         borderRadius: BorderRadius.circular(16),
@@ -5324,42 +5435,178 @@ class _SectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          InkWell(
+            onTap: mobile ? () => setState(() => _open = !_open) : null,
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: heading),
+                if (mobile)
+                  Icon(
+                    _open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                    color: crmColors.textSecondary,
+                  ),
+              ],
+            ),
+          ),
+          // Kept mounted when folded so the fields keep what was typed.
+          Visibility(
+            visible: open,
+            maintainState: true,
+            child: Padding(
+              padding: EdgeInsets.only(top: mobile ? 16 : 24),
+              child: widget.child,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The header's buttons: a wrapping row on tablet / desktop; on a phone the
+/// back arrow + title on one line and the actions in one swipeable strip.
+class _HeaderStrip extends StatelessWidget {
+  const _HeaderStrip({required this.mobile, required this.children});
+  final bool mobile;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!mobile || children.length < 3) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: children,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [children[0], Flexible(child: children[1])]),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final w in children.skip(2)) ...[w, if (w is! SizedBox) const SizedBox(width: 4)],
+          ]),
+        ),
+      ],
+    );
+  }
+}
+
+/// Phone only: who and when at a glance, one-tap call / WhatsApp, and the money.
+class _MobileGlance extends StatelessWidget {
+  const _MobileGlance({required this.booking});
+  final Booking booking;
+
+  Future<void> _open(BuildContext context, Uri uri) async {
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final d = booking.bookingDate;
+    final phone = booking.phone.trim();
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final wa = digits.length == 10 ? '91$digits' : digits;
+    final status = booking.status.trim();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: crm.background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: crm.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: titleColor ?? crmColors.textPrimary,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      4.h,
-                      Text(
-                        subtitle!.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: crmColors.textSecondary,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                    ],
-                  ],
+                child: Text(
+                  booking.customerName.isEmpty ? 'Customer' : booking.customerName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                 ),
               ),
+              if (status.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: crm.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(status,
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: crm.primary)),
+                ),
             ],
           ),
-          const SizedBox(height: 24),
-          child,
+          const SizedBox(height: 6),
+          Text(
+            [
+              '${d.day} ${mo[d.month - 1]} ${d.year}',
+              if (booking.service.trim().isNotEmpty) booking.service.trim(),
+            ].join('  ·  '),
+            style: TextStyle(fontSize: 13, color: crm.textSecondary),
+          ),
+          if (phone.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _open(context, Uri(scheme: 'tel', path: phone)),
+                    icon: const Icon(Icons.call_outlined, size: 18),
+                    label: Text(phone, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: wa.isEmpty ? null : () => _open(context, Uri.parse('https://wa.me/$wa')),
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  label: const Text('WhatsApp'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [crm.primary, const Color(0xFF3A101A)],
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 10),
+                Text('Total', style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.72))),
+                Text(
+                  '₹${booking.totalPrice.round()}',
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
+                ),
+                _MoneyBreakdown(booking: booking),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -5894,3 +6141,59 @@ class _LookCard extends StatelessWidget {
   }
 }
 
+
+/// The coupon part of a booking's discount, read from the discount reason the
+/// booking screens write: "Coupon ROYAL20 (20% off the package, −₹10,000) · note".
+({String code, double amount})? couponInDiscountReason(String reason) {
+  final m = RegExp(r'Coupon\s+([A-Za-z0-9_-]+)[^)]*?[−-]\s*₹\s*([\d,]+)').firstMatch(reason);
+  if (m == null) return null;
+  return (code: m.group(1)!, amount: double.tryParse(m.group(2)!.replaceAll(',', '')) ?? 0);
+}
+
+/// Total, discount (with the coupon part), advance and balance under the
+/// booking's grand total, on the dark total card.
+class _MoneyBreakdown extends StatelessWidget {
+  const _MoneyBreakdown({required this.booking});
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    String inr(double v) => '₹${v.round().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},')}';
+    final total = booking.totalPrice;
+    final discount = booking.discountAmount;
+    final coupon = couponInDiscountReason(booking.discountReason);
+    final couponAmt = coupon == null ? 0.0 : coupon.amount.clamp(0.0, discount).toDouble();
+    final other = (discount - couponAmt).clamp(0.0, double.infinity).toDouble();
+    final advance = booking.advanceAmount;
+    final balance = (total - discount - advance).clamp(0.0, double.infinity).toDouble();
+    Widget fig(String label, String value, {String? sub}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.68))),
+            Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white)),
+            if (sub != null)
+              Text(sub, style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.68))),
+          ],
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 22,
+        runSpacing: 8,
+        children: [
+          if (couponAmt > 0)
+            fig('Coupon ${coupon!.code}', '− ${inr(couponAmt)}'),
+          if (other > 0) fig(couponAmt > 0 ? 'Other discount' : 'Discount', '− ${inr(other)}'),
+          if (discount > 0) fig('Total discount', '− ${inr(discount)}', sub: 'Payable ${inr((total - discount).clamp(0.0, double.infinity).toDouble())}'),
+          fig('Advance', inr(advance)),
+          fig('Balance', inr(balance)),
+        ],
+      ),
+    );
+  }
+}
+
+/// [child] filling the rest of a row on a phone (so long text wraps instead
+/// of overflowing); unchanged elsewhere, where the row's width is unbounded.
+Widget _maybeExpanded(bool expand, Widget child) => expand ? Expanded(child: child) : child;

@@ -1,3 +1,5 @@
+import 'package:nizan_crm/features/hr/lms/data/youtube_link.dart';
+
 // LMS & Orientation models — mirror Course.js, Enrollment.js, OrientationPlan.js, OrientationAssignment.js.
 
 const kCourseCategories = <String>['orientation', 'skills', 'compliance', 'leadership', 'product', 'management', 'other'];
@@ -74,10 +76,13 @@ class Course {
 class CourseModule {
   final String title;
   final String duration;
-  /// The module's video: a Dropbox share link to the file (2026-12-04).
+  /// The module's video: a Dropbox share link to the file (2026-12-04) or a
+  /// YouTube video link (2026-12-17).
   final String videoUrl;
   const CourseModule({required this.title, this.duration = '', this.videoUrl = ''});
   bool get hasVideo => videoUrl.isNotEmpty;
+  /// The YouTube video id when the video is on YouTube, else ''.
+  String get youtubeId => youtubeVideoId(videoUrl);
   Map<String, dynamic> toJson() => {'title': title, 'duration': duration, 'videoUrl': videoUrl};
 }
 
@@ -400,6 +405,12 @@ class TrainingRow {
   final String approvedByName;
   final String notes;
   final String pathId;
+  /// The "training assigned" WhatsApp to the trainee: '' (never tried / switched off), sent, no_number, invalid_number, failed, unknown.
+  final String waStatus;
+  final String waError;
+  /// The same for the TRAINER's WhatsApp (one per course + slot).
+  final String trStatus;
+  final String trError;
 
   const TrainingRow({
     required this.id,
@@ -417,6 +428,10 @@ class TrainingRow {
     this.approvedByName = '',
     this.notes = '',
     this.pathId = '',
+    this.waStatus = '',
+    this.waError = '',
+    this.trStatus = '',
+    this.trError = '',
   });
 
   factory TrainingRow.fromJson(Map<String, dynamic> j) => TrainingRow(
@@ -443,6 +458,10 @@ class TrainingRow {
         approvedByName: j['approvedByName'] as String? ?? '',
         notes: j['notes'] as String? ?? '',
         pathId: '${j['pathId'] ?? ''}',
+        waStatus: j['whatsapp'] is Map ? '${(j['whatsapp'] as Map)['status'] ?? ''}' : '',
+        waError: j['whatsapp'] is Map ? '${(j['whatsapp'] as Map)['error'] ?? ''}' : '',
+        trStatus: j['whatsappTrainer'] is Map ? '${(j['whatsappTrainer'] as Map)['status'] ?? ''}' : '',
+        trError: j['whatsappTrainer'] is Map ? '${(j['whatsappTrainer'] as Map)['error'] ?? ''}' : '',
       );
 }
 

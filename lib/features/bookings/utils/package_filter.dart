@@ -5,21 +5,32 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/services/package_service.dart';
 
-/// True when [booking] uses [pkg] on any of its lines — by package id, or by
-/// name for imported / older bookings that only carry the service name.
-/// Same rule as the server's `packageId` filter (getPaginatedBookings).
-bool bookingUsesPackage(Booking booking, ServicePackage pkg) {
-  final name = pkg.name.trim().toLowerCase();
-  bool sameName(String s) => name.isNotEmpty && s.trim().toLowerCase() == name;
-  if (booking.packageId == pkg.id || sameName(booking.service)) return true;
-  return booking.bookingItems
-      .any((i) => i.packageId == pkg.id || sameName(i.service));
+/// A package name boiled down to what identifies it, so "Team N Royal",
+/// "Royal" and "Team N Royal Package" all read "royal". Lower-case letters and
+/// digits only, without the brand prefix and the word "package". Same rule as
+/// the server's `packageNameRegex` (utils/packageName.js).
+String packageNameKey(String name) {
+  var k = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  k = k.replaceFirst(RegExp(r'^(teamnmakeovers|teamnmakeup|teamn)'), '');
+  k = k.replaceAll(RegExp(r'(package|packge|pcakge|pakage|pkg)$'), '');
+  return k;
 }
 
+/// A line (booking or booking item) is [pkg] when its package id matches; a
+/// line with NO package id (imported / older bookings) falls back to the name.
+/// A line that carries another package's id is never matched by name, so
+/// "Royal" and "Team N Royal" packages kept apart in Services stay apart.
 bool _lineIsPackage(String packageId, String service, ServicePackage pkg) {
-  final name = pkg.name.trim().toLowerCase();
-  return packageId == pkg.id ||
-      (name.isNotEmpty && service.trim().toLowerCase() == name);
+  if (packageId.isNotEmpty) return packageId == pkg.id;
+  final key = packageNameKey(pkg.name);
+  return key.isNotEmpty && packageNameKey(service) == key;
+}
+
+/// True when [booking] uses [pkg] on any of its lines.
+/// Same rule as the server's `packageId` filter (getPaginatedBookings).
+bool bookingUsesPackage(Booking booking, ServicePackage pkg) {
+  if (_lineIsPackage(booking.packageId, booking.service, pkg)) return true;
+  return booking.bookingItems.any((i) => _lineIsPackage(i.packageId, i.service, pkg));
 }
 
 /// How many times [booking] uses [pkg]: one per matching line (a customer can

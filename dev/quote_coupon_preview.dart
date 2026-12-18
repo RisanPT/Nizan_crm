@@ -21,6 +21,7 @@ class _FakeCoupons extends CouponService {
   _FakeCoupons() : super(Dio());
   final _items = <Coupon>[
     const Coupon(id: 'c1', code: 'TEAMN10', percent: 10, description: 'December wedding offer'),
+    const Coupon(id: 'c3', code: 'ROYAL20', percent: 20, packageIds: ['aaaaaaaaaaaaaaaaaaaaaaa1']),
     const Coupon(id: 'c2', code: 'OLDDEAL', percent: 15, status: 'inactive'),
   ];
 
@@ -35,8 +36,9 @@ class _FakeCoupons extends CouponService {
     required double percent,
     required String description,
     required String status,
+    List<String> packageIds = const [],
   }) async {
-    final c = Coupon(id: id ?? 'n${_items.length}', code: code, percent: percent, description: description, status: status);
+    final c = Coupon(id: id ?? 'n${_items.length}', code: code, percent: percent, description: description, status: status, packageIds: packageIds);
     _items.removeWhere((x) => x.id == c.id);
     _items.insert(0, c);
     return c;
