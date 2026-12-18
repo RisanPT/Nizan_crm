@@ -208,6 +208,24 @@ class LmsService {
     }
   }
 
+  /// Sends the "training assigned" WhatsApp to the trainee again (e.g. after their number was fixed on the staff profile).
+  Future<void> resendTrainingWhatsApp(String id) async {
+    try {
+      await _dio.post('/lms/training/$id/whatsapp');
+    } catch (e) {
+      throw AppException(e, action: 'send the WhatsApp');
+    }
+  }
+
+  /// The trainer's "training assigned" WhatsApp again — one message naming every trainee of that course + slot.
+  Future<void> resendTrainerWhatsApp(String id) async {
+    try {
+      await _dio.post('/lms/training/$id/whatsapp-trainer');
+    } catch (e) {
+      throw AppException(e, action: 'send the WhatsApp to the trainer');
+    }
+  }
+
   /// Sends it back to In training; [from] as for [advanceTraining].
   Future<void> reopenTraining(String id, {String from = ''}) async {
     try {

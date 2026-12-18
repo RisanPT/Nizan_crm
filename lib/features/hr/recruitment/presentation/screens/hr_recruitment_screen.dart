@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/features/hr/recruitment/presentation/widgets/offer_responsibilities_editor.dart';
 import 'package:nizan_crm/features/hr/recruitment/data/recruitment_models.dart';
 import 'package:nizan_crm/features/hr/recruitment/service/recruitment_service.dart';
 import 'package:nizan_crm/features/hr/recruitment/utils/recruitment_file_import.dart';
@@ -2506,6 +2507,7 @@ class _JobPostsTab extends ConsumerStatefulWidget {
 class _JobPostsTabState extends ConsumerState<_JobPostsTab> {
   String _filter = 'all';
   String _search = '';
+  final Set<String> _deletedIds = {}; // hidden right after a successful delete
 
   @override
   Widget build(BuildContext context) {
@@ -2518,6 +2520,7 @@ class _JobPostsTabState extends ConsumerState<_JobPostsTab> {
         error: (e, _) => ListView(children: [AppErrorView(error: e, onRetry: () => ref.invalidate(jobPostsProvider))]),
         data: (allPosts) {
           final posts = allPosts.where((p) {
+            if (_deletedIds.contains(p.id)) return false;
             if (_filter != 'all' && p.status != _filter) return false;
             if (_search.isNotEmpty &&
                 !p.title.toLowerCase().contains(_search.toLowerCase()) &&
@@ -2725,6 +2728,22 @@ class _JobPostsTabState extends ConsumerState<_JobPostsTab> {
         minimumSize: Size.zero,
       ),
     );
+    // Delete (2026-12-16; posts with applicants allowed 2026-12-17 — the
+    // applicants stay in Candidates, only unlinked from the post).
+    final deleteBtn = Tooltip(
+      message: 'Delete this job post',
+      child: OutlinedButton.icon(
+        onPressed: () => _confirmDeletePost(p),
+        icon: const Icon(Icons.delete_outline, size: 14),
+        label: const Text('Delete', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFFDC2626),
+          side: BorderSide(color: const Color(0xFFDC2626).withValues(alpha: 0.5)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          minimumSize: Size.zero,
+        ),
+      ),
+    );
     final icon = Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -2756,7 +2775,7 @@ class _JobPostsTabState extends ConsumerState<_JobPostsTab> {
                   spacing: 6,
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [applicants, shareBtn, editBtn],
+                  children: [applicants, shareBtn, editBtn, deleteBtn],
                 ),
               ],
             )
@@ -2774,13 +2793,56 @@ class _JobPostsTabState extends ConsumerState<_JobPostsTab> {
                     const SizedBox(height: 8),
                     Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: [shareBtn, const SizedBox(width: 6), editBtn],
+                      children: [shareBtn, const SizedBox(width: 6), editBtn, const SizedBox(width: 6), deleteBtn],
                     ),
                   ],
                 ),
               ],
             ),
     );
+  }
+
+  Future<void> _confirmDeletePost(JobPost p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete job post?'),
+        content: Text(
+          '"${p.title}" (${p.department}) will be removed. This cannot be undone.'
+          '${p.candidateCount > 0 ? '\n\n${p.candidateCount} applicant(s) will stay in Candidates with their interview '
+              'history and offers — they will just no longer be linked to this post.' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(recruitmentServiceProvider).deleteJobPost(p.id);
+      // Gone from the list at once, then reloaded from the server.
+      setState(() => _deletedIds.add(p.id));
+      ref.invalidate(jobPostsProvider);
+      if (p.candidateCount > 0) ref.invalidate(candidatesProvider);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('"${p.title}" deleted')));
+    } catch (e) {
+      // A refusal (applicants linked, no permission, server error) is shown in a
+      // box that stays until closed — a snackbar was easy to miss.
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Job post not deleted'),
+          content: Text(friendlyErrorMessage(e)),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        ),
+      );
+    }
   }
 }
 
@@ -6555,6 +6617,9 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
   late final TextEditingController _hra;
   late final TextEditingController _incentive;
   late final TextEditingController _incentiveNote;
+  // Probation per offer (2026-12-16): 0 = none. Salary after probation → letter NOTE.
+  int _probationMonths = 3;
+  final TextEditingController _salaryAfterProbation = TextEditingController();
   // Printed on the offer letter (2026-12-03): from the job post's JD, else the job role.
   final TextEditingController _resp = TextEditingController();
   String _respSource = '';
@@ -6586,6 +6651,7 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
     _hra.dispose();
     _incentive.dispose();
     _incentiveNote.dispose();
+    _salaryAfterProbation.dispose();
     _resp.dispose();
     super.dispose();
   }
@@ -6644,6 +6710,8 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
         if (_joining != null) 'joiningDate': _joining!.toIso8601String(),
         'status': _status,
         'responsibilities': _resp.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
+        'probationMonths': _probationMonths,
+        'salaryAfterProbation': _probationMonths > 0 ? (double.tryParse(_salaryAfterProbation.text.trim()) ?? 0) : 0,
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -6890,41 +6958,70 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            initialValue: _probationMonths,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Probation period',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 0, child: Text('No probation', style: TextStyle(fontSize: 13))),
+                              DropdownMenuItem(value: 1, child: Text('1 month', style: TextStyle(fontSize: 13))),
+                              DropdownMenuItem(value: 2, child: Text('2 months', style: TextStyle(fontSize: 13))),
+                              DropdownMenuItem(value: 3, child: Text('3 months', style: TextStyle(fontSize: 13))),
+                              DropdownMenuItem(value: 6, child: Text('6 months', style: TextStyle(fontSize: 13))),
+                            ],
+                            onChanged: (v) => setState(() => _probationMonths = v ?? 3),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _salaryAfterProbation,
+                            enabled: _probationMonths > 0,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Salary after probation (₹, Optional)',
+                              hintText: 'e.g. 18000',
+                              prefixText: '₹ ',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     Builder(builder: (context) {
                       // Fill once the job posts / roles are loaded.
                       ref.watch(jobPostsProvider);
                       ref.watch(jobRolesProvider);
                       if (!_respInitialized) _respInitialized = _fillResponsibilities();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          TextField(
-                            controller: _resp,
-                            minLines: 4,
-                            maxLines: 10,
-                            decoration: const InputDecoration(
-                              labelText: 'Responsibilities on the offer letter (one per line)',
-                              alignLabelWithHint: true,
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                      // Easier editor (2026-12-16): + Heading / + Point, auto bullets,
+                      // Edit/Preview and an Expand view with the letter preview.
+                      return OfferResponsibilitiesEditor(
+                        controller: _resp,
+                        footer: Row(
+                          children: [
+                            Expanded(
+                              child: Text(_respSource, style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(_respSource, style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => setState(() {
-                                  _resp.clear();
-                                  _fillResponsibilities();
-                                }),
-                                icon: const Icon(Icons.refresh, size: 15),
-                                label: const Text('Reload from JD'),
-                              ),
-                            ],
-                          ),
-                        ],
+                            TextButton.icon(
+                              onPressed: () => setState(() {
+                                _resp.clear();
+                                _fillResponsibilities();
+                              }),
+                              icon: const Icon(Icons.refresh, size: 15),
+                              label: const Text('Reload from JD'),
+                            ),
+                          ],
+                        ),
                       );
                     }),
                     const SizedBox(height: 12),

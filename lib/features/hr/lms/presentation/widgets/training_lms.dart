@@ -9,10 +9,13 @@ import 'package:nizan_crm/core/utils/branded_pdf.dart';
 import 'package:nizan_crm/core/models/employee.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/widgets/employee_picker.dart';
 import 'package:nizan_crm/features/hr/lms/data/lms_models.dart';
+import 'package:nizan_crm/features/hr/shared/hr_person_picker.dart';
 import 'package:nizan_crm/features/hr/lms/service/lms_service.dart';
 import 'package:nizan_crm/services/employee_service.dart';
 import 'package:nizan_crm/features/hr/lms/presentation/widgets/course_video_player.dart';
+import 'package:nizan_crm/features/hr/lms/data/youtube_link.dart';
 
 // Training & LMS (2026-12-04) — HR's prototype brought into the ERP: a course
 // catalogue (grouped, cover photos, modules, PPT/PDF), the training assignment
@@ -294,6 +297,10 @@ class _CourseCard extends ConsumerWidget {
               child: Stack(fit: StackFit.expand, children: [
                 if (c.coverUrl.isNotEmpty)
                   Image.network(c.coverUrl, fit: BoxFit.cover, errorBuilder: (_, _, _) => _gradient(colors, c.subject))
+                // No cover photo: the first YouTube video's thumbnail (2026-12-17).
+                else if (c.modules.any((m) => m.youtubeId.isNotEmpty))
+                  Image.network(youtubeThumbnailUrl(c.modules.firstWhere((m) => m.youtubeId.isNotEmpty).youtubeId),
+                      fit: BoxFit.cover, errorBuilder: (_, _, _) => _gradient(colors, c.subject))
                 else
                   _gradient(colors, c.subject),
                 if (c.durationText.isNotEmpty)
@@ -489,8 +496,18 @@ class _CourseDetailState extends ConsumerState<_CourseDetail> {
                         SizedBox(width: 26, child: Text('${i + 1}.', style: TextStyle(color: crm.textSecondary, fontSize: 12.5))),
                         Expanded(child: Text(m.title, style: TextStyle(fontSize: 13, color: crm.textPrimary))),
                         Text(m.duration, style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                        // A YouTube video shows its thumbnail; tap to play (2026-12-17).
+                        if (m.youtubeId.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: YoutubeThumb(
+                              videoId: m.youtubeId,
+                              width: 112,
+                              onTap: () => showCourseVideo(context, courseId: c.id, index: i, title: m.title, dropboxUrl: m.videoUrl),
+                            ),
+                          )
                         // The module's Dropbox video (2026-12-04).
-                        if (m.hasVideo)
+                        else if (m.hasVideo)
                           IconButton(
                             tooltip: 'Play video',
                             onPressed: () => showCourseVideo(context, courseId: c.id, index: i, title: m.title, dropboxUrl: m.videoUrl),
@@ -740,14 +757,39 @@ class _CourseEditorState extends ConsumerState<_CourseEditor> {
                     padding: const EdgeInsets.only(left: 24, top: 6, right: 96),
                     child: TextField(
                       controller: m.video,
-                      decoration: _dec('Video — Dropbox link to the file (optional)', 'https://www.dropbox.com/scl/fi/…/clip.mp4?…')
+                      onChanged: (_) => setState(() {}),
+                      decoration: _dec('Video — YouTube link or Dropbox link to the file (optional)', 'https://youtu.be/… or https://www.dropbox.com/scl/fi/…/clip.mp4')
                           .copyWith(prefixIcon: const Icon(Icons.ondemand_video_outlined, size: 18)),
                     ),
                   ),
+                  // Pasted a YouTube link → its thumbnail at once (2026-12-17).
+                  if (youtubeVideoId(m.video.text).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 24, top: 6),
+                      child: Row(children: [
+                        YoutubeThumb(
+                          videoId: youtubeVideoId(m.video.text),
+                          width: 160,
+                          onTap: () => showCourseVideo(context, courseId: '', index: i, title: m.title.text.isEmpty ? 'Preview' : m.title.text, dropboxUrl: m.video.text),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text('YouTube video ✓ — plays inside the ERP. Tap the picture to check it plays.',
+                              style: TextStyle(fontSize: 12, color: crm.textSecondary)),
+                        ),
+                      ]),
+                    )
+                  else if (isYoutubeLink(m.video.text))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 24, top: 4),
+                      child: Text('This YouTube link is not one video — open the video and use Share → Copy link.',
+                          style: TextStyle(fontSize: 12, color: crm.destructive)),
+                    ),
                   ]),
                 ),
               const SizedBox(height: 8),
-              Text('Videos: in Dropbox, Share → Copy link on the video file itself (mp4, mov, m4v or webm), not a folder. '
+              Text('Videos: on YouTube, Share → Copy link (set the video to Unlisted or Public — Private videos will not play). '
+                  'Or in Dropbox, Share → Copy link on the video file itself (mp4, mov, m4v or webm), not a folder. '
                   'Cover photo and the PPT / PDF are added from the course after saving.',
                   style: TextStyle(fontSize: 12, color: crm.textSecondary)),
             ]),
@@ -854,11 +896,13 @@ class _AssignTrainingState extends ConsumerState<_AssignTraining> {
           Flexible(
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
               if (widget.path == null) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _courseId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Course / syllabus', border: OutlineInputBorder(), isDense: true),
-                  items: [for (final c in courses) DropdownMenuItem(value: c.id, child: Text(c.title, overflow: TextOverflow.ellipsis))],
+                // 2026-12-17: searchable (title / subject), filter chips by subject
+                PersonPickerField(
+                  label: 'Course / syllabus',
+                  icon: Icons.menu_book_outlined,
+                  hint: 'Tap to choose a course',
+                  items: [for (final c in courses) PickerItem(id: c.id, name: c.title, department: c.subject)],
+                  selectedId: _courseId,
                   onChanged: (v) => setState(() => _courseId = v),
                 ),
                 if (course != null && course.modules.isNotEmpty)
@@ -868,17 +912,16 @@ class _AssignTrainingState extends ConsumerState<_AssignTraining> {
                   ),
                 const SizedBox(height: 12),
               ],
-              DropdownButtonFormField<String>(
-                initialValue: _trainerId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Trainer', border: OutlineInputBorder(), isDense: true),
-                items: [
-                  for (final e in staff)
-                    DropdownMenuItem(value: e.id, child: Text('${e.name}${(e.role ?? '').isNotEmpty ? ' (${e.role})' : ''}', overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() {
-                  _trainerId = v;
-                  _trainees.remove(v);
+              // 2026-12-17: searchable (name / role / department) instead of a long plain dropdown
+              EmployeePickerField(
+                employees: staff,
+                selectedId: _trainerId,
+                label: 'Trainer',
+                icon: Icons.person_outline,
+                allowUnassign: false,
+                onChanged: (e) => setState(() {
+                  _trainerId = e?.id;
+                  _trainees.remove(e?.id); // the trainer is not one of the trainees
                 }),
               ),
               const SizedBox(height: 12),
@@ -1066,6 +1109,28 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
     );
   }
 
+  /// One small line under the trainee: did the "training assigned" WhatsApp reach them, and if not, why (HR fixes the number on the profile).
+  Widget _whatsAppLine(String status, String error, CrmTheme crm) {
+    final (String label, Color color) = switch (status) {
+      'sent' => ('WhatsApp sent', _kGreen),
+      'no_number' => ('No WhatsApp number on profile', Colors.orange.shade800),
+      'invalid_number' => ('WhatsApp number invalid', Colors.orange.shade800),
+      'unknown' => ('WhatsApp: no answer, check', Colors.orange.shade800),
+      _ => ('WhatsApp failed', Colors.red.shade700),
+    };
+    return Tooltip(
+      message: error.isEmpty ? label : error,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.chat_outlined, size: 11, color: color),
+          const SizedBox(width: 3),
+          Text(label, style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    );
+  }
+
   DataRow _row(TrainingRow t, CrmTheme crm, String me) {
     final mayRun = widget.canManage || (me.isNotEmpty && t.trainerId == me);
     // 2026-12-08: HR / the Artist Head approves or sends back — never the trainer of that session; 2026-12-17: never its trainee
@@ -1076,7 +1141,10 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
     final busy = _busy.contains(t.id);
     final next = trainingNextAction(t.status);
     return DataRow(cells: [
-      DataCell(Text(t.trainerName, style: const TextStyle(fontSize: 12.5))),
+      DataCell(Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t.trainerName, style: const TextStyle(fontSize: 12.5)),
+        if (widget.canManage && t.trStatus.isNotEmpty) _whatsAppLine(t.trStatus, t.trError, crm),
+      ])),
       DataCell(Text('${_fmtDate(t.date)}\n${_fmtTime(t.time)}', style: const TextStyle(fontSize: 12))),
       DataCell(SizedBox(
         width: 220,
@@ -1085,7 +1153,10 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
           if (t.subject.isNotEmpty) Text(t.subject, style: TextStyle(fontSize: 11, color: crm.textSecondary)),
         ]),
       )),
-      DataCell(Text(t.traineeName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+      DataCell(Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t.traineeName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+        if (widget.canManage && t.waStatus.isNotEmpty) _whatsAppLine(t.waStatus, t.waError, crm),
+      ])),
       DataCell(Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
         _pill(trainingStatusLabel(t.status), _statusColor(t.status, crm)),
         if (t.status == 'approved' && t.approvedByName.isNotEmpty)
@@ -1138,6 +1209,8 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
               icon: Icon(Icons.more_vert, size: 18, color: crm.textSecondary),
               onSelected: (v) async {
                 if (v == 'reopen') await _run(t.id, () => ref.read(lmsServiceProvider).reopenTraining(t.id, from: t.status));
+                if (v == 'whatsapp') await _run(t.id, () => ref.read(lmsServiceProvider).resendTrainingWhatsApp(t.id));
+                if (v == 'whatsapp_trainer') await _run(t.id, () => ref.read(lmsServiceProvider).resendTrainerWhatsApp(t.id));
                 if (v == 'delete' && mounted) {
                   final ok = await showDialog<bool>(
                     context: context,
@@ -1155,6 +1228,16 @@ class _TrainingSheetTabState extends ConsumerState<TrainingSheetTab> {
               },
               itemBuilder: (_) => [
                 if (mayApprove && (t.status == 'submitted' || t.status == 'approved')) const PopupMenuItem(value: 'reopen', child: Text('Send back to In training')),
+                if (t.status != 'approved')
+                  PopupMenuItem(
+                    value: 'whatsapp',
+                    child: Text(t.waStatus.isEmpty ? 'Send WhatsApp to trainee' : t.waStatus == 'sent' ? 'Resend WhatsApp' : 'Send WhatsApp again'),
+                  ),
+                if (t.status != 'approved' && t.trainerId != t.traineeId)
+                  PopupMenuItem(
+                    value: 'whatsapp_trainer',
+                    child: Text(t.trStatus.isEmpty ? 'Send WhatsApp to trainer' : t.trStatus == 'sent' ? 'Resend WhatsApp to trainer' : 'Send WhatsApp to trainer again'),
+                  ),
                 if (widget.canManage) const PopupMenuItem(value: 'delete', child: Text('Delete training')),
               ],
             )
@@ -1553,4 +1636,41 @@ class FullWidthTable extends StatelessWidget {
           child: ConstrainedBox(constraints: BoxConstraints(minWidth: box.maxWidth), child: child),
         ),
       );
+}
+
+/// A YouTube video's thumbnail with a play mark (2026-12-17).
+class YoutubeThumb extends StatelessWidget {
+  const YoutubeThumb({super.key, required this.videoId, required this.width, this.onTap});
+  final String videoId;
+  final double width;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Play video',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            width: width,
+            height: width * 9 / 16,
+            child: Stack(fit: StackFit.expand, children: [
+              Image.network(youtubeThumbnailUrl(videoId), fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black12, child: Icon(Icons.smart_display_rounded))),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: const Color(0xE6FF0000), borderRadius: BorderRadius.circular(7)),
+                  child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: width < 130 ? 16 : 22),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

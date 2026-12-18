@@ -12,13 +12,20 @@ class Coupon {
   final String description;
   final String status;
 
+  /// Services package ids the coupon works on; empty = every package.
+  final List<String> packageIds;
+
   const Coupon({
     required this.id,
     required this.code,
     required this.percent,
     this.description = '',
     this.status = 'active',
+    this.packageIds = const [],
   });
+
+  /// Whether the coupon works on this package.
+  bool covers(String? packageId) => packageIds.isEmpty || (packageId != null && packageIds.contains(packageId));
 
   bool get active => status == 'active';
 
@@ -32,6 +39,7 @@ class Coupon {
         percent: (j['percent'] as num?)?.toDouble() ?? 0,
         description: (j['description'] ?? '').toString(),
         status: (j['status'] ?? 'active').toString(),
+        packageIds: [for (final x in (j['packageIds'] as List? ?? const [])) x.toString()],
       );
 }
 
@@ -68,9 +76,16 @@ class CouponService {
     required double percent,
     required String description,
     required String status,
+    List<String> packageIds = const [],
   }) async {
     try {
-      final data = {'code': code, 'percent': percent, 'description': description, 'status': status};
+      final data = {
+        'code': code,
+        'percent': percent,
+        'description': description,
+        'status': status,
+        'packageIds': packageIds,
+      };
       final res = id == null || id.isEmpty
           ? await _dio.post('/coupons', data: data)
           : await _dio.put('/coupons/$id', data: data);

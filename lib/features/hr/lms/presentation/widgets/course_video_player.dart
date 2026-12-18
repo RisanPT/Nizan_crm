@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:nizan_crm/features/hr/lms/data/youtube_link.dart';
+import 'package:nizan_crm/features/hr/lms/presentation/widgets/youtube_video_dialog.dart';
 import 'package:nizan_crm/features/hr/lms/service/lms_service.dart';
 import 'package:nizan_crm/features/marketing/presentation/media/clip_player.dart';
 
@@ -18,11 +20,16 @@ Future<void> showCourseVideo(
   required int index,
   required String title,
   required String dropboxUrl,
-}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => CourseVideoDialog(courseId: courseId, index: index, title: title, dropboxUrl: dropboxUrl),
-    );
+}) {
+  // A YouTube link (2026-12-17) plays in YouTube's own player; a Dropbox file as before.
+  final yt = youtubeVideoId(dropboxUrl);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => yt.isNotEmpty
+        ? YoutubeVideoDialog(videoId: yt, title: title)
+        : CourseVideoDialog(courseId: courseId, index: index, title: title, dropboxUrl: dropboxUrl),
+  );
+}
 
 class CourseVideoDialog extends ConsumerStatefulWidget {
   const CourseVideoDialog({super.key, required this.courseId, required this.index, required this.title, required this.dropboxUrl});

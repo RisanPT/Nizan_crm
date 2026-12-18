@@ -6,7 +6,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../core/error/errors.dart';
 import '../../core/extensions/space_extension.dart';
 import '../../core/theme/crm_theme.dart';
+import '../../core/models/service_package.dart';
 import '../../services/coupon_service.dart';
+import '../../services/package_service.dart';
 
 /// Services → Coupons: codes Sales apply in Quotes, each a % off the package
 /// price (add-ons and travel stay full price). Quotes already saved keep
@@ -111,7 +113,7 @@ class CouponsManagementScreen extends ConsumerWidget {
                       ),
                       title: Text(c.code, style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5)),
                       subtitle: Text([
-                        '${c.percentText} off the package',
+                        '${c.percentText} off ${_pkgText(c, ref.watch(packagesProvider).value ?? const <ServicePackage>[])}',
                         if (c.description.isNotEmpty) c.description,
                         if (!c.active) 'Inactive',
                       ].join(' · ')),
@@ -138,6 +140,13 @@ class CouponsManagementScreen extends ConsumerWidget {
   }
 }
 
+/// "every package", else the package names.
+String _pkgText(Coupon c, List<ServicePackage> all) {
+  if (c.packageIds.isEmpty) return 'every package';
+  final names = [for (final p in all) if (c.packageIds.contains(p.id)) p.name.trim()];
+  return names.isEmpty ? '${c.packageIds.length} package(s)' : names.join(', ');
+}
+
 class _CouponDialog extends ConsumerStatefulWidget {
   const _CouponDialog({this.coupon});
   final Coupon? coupon;
@@ -152,6 +161,8 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
       text: widget.coupon == null ? '' : widget.coupon!.percentText.replaceAll('%', ''));
   late final _description = TextEditingController(text: widget.coupon?.description ?? '');
   late String _status = widget.coupon?.status ?? 'active';
+  late final Set<String> _pkgIds = {...?widget.coupon?.packageIds};
+  late bool _onlySome = _pkgIds.isNotEmpty;
   bool _saving = false;
   String? _error;
 
@@ -174,6 +185,10 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
       setState(() => _error = 'The % off must be between 1 and 100.');
       return;
     }
+    if (_onlySome && _pkgIds.isEmpty) {
+      setState(() => _error = 'Tick at least one package, or choose "All packages".');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -185,6 +200,7 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
             percent: percent,
             description: _description.text.trim(),
             status: _status,
+            packageIds: _onlySome ? _pkgIds.toList() : const [],
           );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -194,13 +210,68 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
     }
   }
 
+  /// Which packages the coupon works on: all, or the ticked ones.
+  Widget _packagePicker() {
+    final async = ref.watch(packagesProvider);
+    final pkgs = [...(async.value ?? const <ServicePackage>[])]..sort((a, b) => a.name.compareTo(b.name));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Works on', style: Theme.of(context).textTheme.labelLarge),
+        RadioGroup<bool>(
+          groupValue: _onlySome,
+          onChanged: (v) => setState(() => _onlySome = v ?? false),
+          child: const Column(children: [
+            RadioListTile<bool>(
+              key: Key('couponAllPackages'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: false,
+              title: Text('All packages'),
+            ),
+            RadioListTile<bool>(
+              key: Key('couponSomePackages'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: true,
+              title: Text('Only the packages I tick'),
+            ),
+          ]),
+        ),
+        if (_onlySome)
+          if (async.isLoading && pkgs.isEmpty)
+            const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
+          else if (pkgs.isEmpty)
+            const Text('No packages found in Services.')
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: SingleChildScrollView(
+                child: Column(children: [
+                  for (final p in pkgs)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _pkgIds.contains(p.id),
+                      title: Text(p.name.trim()),
+                      onChanged: (v) => setState(() => v == true ? _pkgIds.add(p.id) : _pkgIds.remove(p.id)),
+                    ),
+                ]),
+              ),
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.coupon == null ? 'Add coupon' : 'Edit coupon'),
       content: SizedBox(
         width: 420,
-        child: Column(
+        child: SingleChildScrollView(
+         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
@@ -223,6 +294,8 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
               maxLength: 200,
               decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'e.g. December wedding offer'),
             ),
+            _packagePicker(),
+            12.h,
             DropdownButtonFormField<String>(
               initialValue: _status,
               items: const [
@@ -237,6 +310,7 @@ class _CouponDialogState extends ConsumerState<_CouponDialog> {
               Text(_error!, style: TextStyle(color: context.crmColors.destructive)),
             ],
           ],
+         ),
         ),
       ),
       actions: [
