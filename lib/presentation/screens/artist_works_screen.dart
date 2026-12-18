@@ -1333,8 +1333,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                             ],
                             if (booking.phone.trim().isNotEmpty || booking.mapUrl.isNotEmpty || booking.outfitLooks.any((l) => l.mapUrl.isNotEmpty)) ...[
                               8.h,
-                              Row(
-                                children: [
+                              // phones: MAP goes to a second line when it doesn't fit (the row overflowed by 2-23 px)
+                              _phoneWrapRow(context, [
                                   if (booking.phone.trim().isNotEmpty) ...[
                                     Material(
                                       color: Colors.transparent,
@@ -1349,7 +1349,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _makePhoneCall(primary, context);
                                           }
                                         },
-                                        child: Container(
+                                        // phones: a 44 px tap area around the same circle (it was ~29 px)
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(
                                             color: crm.primary.withValues(alpha: 0.1),
@@ -1360,7 +1361,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             size: 15,
                                             color: crm.primary,
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ),
                                     6.w,
@@ -1377,7 +1378,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _openWhatsApp(primary, context);
                                           }
                                         },
-                                        child: Container(
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(
                                             color: const Color(0xFF25D366).withValues(alpha: 0.1),
@@ -1388,7 +1389,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             size: 15,
                                             color: Color(0xFF25D366),
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ),
                                   ],
@@ -1411,6 +1412,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                     return <Widget>[
                                       if (booking.phone.trim().isNotEmpty) 8.w,
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onTap: () {
                                           if (mapLooks.length == 1) {
                                             _openMapUrl(mapLooks.first.mapUrl, context);
@@ -1418,7 +1420,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _showMapSelectionBottomSheet(context, booking, mapLooks);
                                           }
                                         },
-                                        child: Container(
+                                        // phones: a 44 px tall tap area around the same chip (it was ~20 px)
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 8,
                                             vertical: 4,
@@ -1450,12 +1453,11 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                               ),
                                             ],
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ];
                                   }(),
-                                ],
-                              ),
+                              ]),
                             ],
                           ],
                         ),
@@ -4154,3 +4156,16 @@ Future<void> _openMonthPickerDialog(
     selectedMonth.value = pickedMonth;
   }
 }
+
+/// Phones: [child] looks the same but its tap area grows to at least 44 x 44; desktop: [child] as is.
+Widget _phoneTapArea(BuildContext context, Widget child) => context.isPhone
+    ? ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      )
+    : child;
+
+/// Phones: [children] in a Wrap (what doesn't fit goes to the next line); desktop: the Row as before.
+Widget _phoneWrapRow(BuildContext context, List<Widget> children) => context.isPhone
+    ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: children)
+    : Row(children: children);

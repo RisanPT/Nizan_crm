@@ -120,6 +120,7 @@ Map<String, dynamic> booking(int i, {int dayOffset = 0, String? status}) {
     'serviceEnd': iso(dayOffset, hour: 11),
     'createdAt': iso(-10 - i),
     'address': places[i % places.length],
+    'mapUrl': 'https://maps.app.goo.gl/teamNvenue$i',
     'district': 'Thiruvananthapuram',
     'districtId': 'd1',
     'region': 'South Kerala (Thiruvananthapuram – Kollam)',
