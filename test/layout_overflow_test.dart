@@ -226,9 +226,6 @@ const _knownPhoneOverflows = <String, List<String>>{
     'A RenderFlex overflowed by 17 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
     'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
   ],
-  'manage booking @ 360x800': [
-    'A RenderFlex overflowed by 14 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
-  ],
   'calendar @ 360x800': [
     'A RenderFlex overflowed by 60 pixels on the right. — lib/features/bookings/presentation/screens/calendar_screen.dart:1564',
   ],
@@ -248,12 +245,6 @@ const _knownPhoneOverflows = <String, List<String>>{
     'A RenderFlex overflowed by 195 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
     'A RenderFlex overflowed by 90 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
     'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
-  ],
-  'manage booking @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 12 pixels on the bottom. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:4631',
-    'A RenderFlex overflowed by 12 pixels on the bottom. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:4052 (x7)',
-    'A RenderFlex overflowed by 71 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
-    'A RenderFlex overflowed by 92 pixels on the right. — lib/features/bookings/presentation/screens/manage_booking_screen.dart:3633',
   ],
   'calendar @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 115 pixels on the right. — lib/features/bookings/presentation/screens/calendar_screen.dart:1564',

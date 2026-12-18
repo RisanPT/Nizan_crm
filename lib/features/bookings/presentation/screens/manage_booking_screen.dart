@@ -1626,6 +1626,111 @@ class ManageBookingScreen extends HookConsumerWidget {
                       LayoutBuilder(
                         builder: (ctx, constraints) {
                           final narrow = constraints.maxWidth < 600;
+                          final coreFields = <Widget>[
+                            _buildDropdown(
+                              context,
+                              'STATUS',
+                              [
+                                'pending',
+                                'confirmed',
+                                'completed',
+                                // its shoot postpones or cancels it (Shoot Planner)
+                                if (!shootLocked || statusState.value == 'postponed') 'postponed',
+                                if (!shootLocked) 'cancelled',
+                              ],
+                              statusState.value,
+                              (v) =>
+                                  statusState.value = v ?? statusState.value,
+                            ),
+                            _buildField(context, 'CUSTOMER NAME', nameCtrl),
+                            _buildField(
+                              context,
+                              'CONTACT NUMBER',
+                              phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                            ),
+                            _buildField(
+                              context,
+                              'EMAIL',
+                              emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                            ),
+                            _lockedByShoot(shootLocked, _buildField(context, 'ADDRESS', addressCtrl)),
+                            _buildField(
+                              context,
+                              'PINCODE',
+                              pincodeCtrl,
+                              keyboardType: TextInputType.number,
+                            ),
+                            _lockedByShoot(shootLocked, _buildField(
+                              context,
+                              'EVENT DATE',
+                              bookingDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                final initialDate =
+                                    _parseDateInput(
+                                      bookingDateCtrl.text.trim(),
+                                    ) ??
+                                    canonicalBookingDate ??
+                                    booking.bookingDate;
+                                final picked = await showWorkDatePicker(
+                                  context,
+                                  ref,
+                                  initialDate: initialDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked != null) {
+                                  bookingDateCtrl.text = _formatDateOnly(
+                                    picked,
+                                  );
+                                }
+                              },
+                              suffixIcon: const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 18,
+                              ),
+                            )),
+                            _buildField(
+                              context,
+                              'BOOKED DATE',
+                              bookedDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                final initialDate =
+                                    _parseDateInput(
+                                      bookedDateCtrl.text.trim(),
+                                    ) ??
+                                    booking.createdAt ??
+                                    DateTime.now();
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: initialDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked != null) {
+                                  bookedDateCtrl.text = _formatDateOnly(
+                                    picked,
+                                  );
+                                }
+                              },
+                              suffixIcon: const Icon(
+                                Icons.bookmark_added_outlined,
+                                size: 18,
+                              ),
+                            ),
+                          ];
+                          // phones: the fields stack at their own height (1-column tiles were a fixed ~66 px: an error
+                          // line or 1.3x text overflowed); desktop and tablets: the grid as before
+                          if (narrow && context.isPhone) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 16,
+                              children: coreFields,
+                            );
+                          }
                           return GridView.count(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
@@ -1633,102 +1738,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                             mainAxisSpacing: 16,
                             crossAxisSpacing: 16,
                             childAspectRatio: narrow ? 5 : 2.5,
-                            children: [
-                              _buildDropdown(
-                                context,
-                                'STATUS',
-                                [
-                                  'pending',
-                                  'confirmed',
-                                  'completed',
-                                  // its shoot postpones or cancels it (Shoot Planner)
-                                  if (!shootLocked || statusState.value == 'postponed') 'postponed',
-                                  if (!shootLocked) 'cancelled',
-                                ],
-                                statusState.value,
-                                (v) =>
-                                    statusState.value = v ?? statusState.value,
-                              ),
-                              _buildField(context, 'CUSTOMER NAME', nameCtrl),
-                              _buildField(
-                                context,
-                                'CONTACT NUMBER',
-                                phoneCtrl,
-                                keyboardType: TextInputType.phone,
-                              ),
-                              _buildField(
-                                context,
-                                'EMAIL',
-                                emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                              ),
-                              _lockedByShoot(shootLocked, _buildField(context, 'ADDRESS', addressCtrl)),
-                              _buildField(
-                                context,
-                                'PINCODE',
-                                pincodeCtrl,
-                                keyboardType: TextInputType.number,
-                              ),
-                              _lockedByShoot(shootLocked, _buildField(
-                                context,
-                                'EVENT DATE',
-                                bookingDateCtrl,
-                                readOnly: true,
-                                onTap: () async {
-                                  final initialDate =
-                                      _parseDateInput(
-                                        bookingDateCtrl.text.trim(),
-                                      ) ??
-                                      canonicalBookingDate ??
-                                      booking.bookingDate;
-                                  final picked = await showWorkDatePicker(
-                                    context,
-                                    ref,
-                                    initialDate: initialDate,
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    bookingDateCtrl.text = _formatDateOnly(
-                                      picked,
-                                    );
-                                  }
-                                },
-                                suffixIcon: const Icon(
-                                  Icons.calendar_today_outlined,
-                                  size: 18,
-                                ),
-                              )),
-                              _buildField(
-                                context,
-                                'BOOKED DATE',
-                                bookedDateCtrl,
-                                readOnly: true,
-                                onTap: () async {
-                                  final initialDate =
-                                      _parseDateInput(
-                                        bookedDateCtrl.text.trim(),
-                                      ) ??
-                                      booking.createdAt ??
-                                      DateTime.now();
-                                  final picked = await showDatePicker(
-                                    context: context,
-                                    initialDate: initialDate,
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    bookedDateCtrl.text = _formatDateOnly(
-                                      picked,
-                                    );
-                                  }
-                                },
-                                suffixIcon: const Icon(
-                                  Icons.bookmark_added_outlined,
-                                  size: 18,
-                                ),
-                              ),
-                            ],
+                            children: coreFields,
                           );
                         },
                       ),
@@ -2362,7 +2372,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ],
                   ),
                 ),
-                48.h,
+                // phones: room under the form for the floating Save, which covered the form's own SAVE CHANGES (24 + 48 + 24)
+                (context.isPhone ? 96 : 48).h,
               ],
             ),
           ),
@@ -3630,18 +3641,21 @@ class ManageBookingScreen extends HookConsumerWidget {
               ),
             ),
           ),
-          child: Row(
+          // phones: the name shortens with … instead of pushing REMOVE off (it overflowed 14 px, 92 at 1.3x); desktop as before
+          child: Builder(builder: (context) => Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
+              _phoneExpanded(context, Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(
+                      _phoneFlexible(context, Text(
                         lead.artistName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                      )),
                       8.w,
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -3686,7 +3700,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ),
                   ),
                 ],
-              ),
+              )),
               if (!artistsLocked || isDriver)
               TextButton(
                 onPressed: () {
@@ -3704,7 +3718,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                 ),
               ),
             ],
-          ),
+          )),
         ),
         8.h,
       ],
@@ -6466,3 +6480,9 @@ class _ShootMakeupBanner extends StatelessWidget {
     );
   }
 }
+
+/// Phones: [child] takes the room left in its Row, so long text can shorten instead of overflowing; desktop: [child] as is.
+Widget _phoneExpanded(BuildContext context, Widget child) => context.isPhone ? Expanded(child: child) : child;
+
+/// Phones: [child] may shrink to the room left in its Row; desktop: [child] as is.
+Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;
