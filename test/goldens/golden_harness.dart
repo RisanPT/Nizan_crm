@@ -17,15 +17,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nizan_crm/core/models/auth_session.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
-import 'package:nizan_crm/features/ceo/services/decision_service.dart' show leadershipOpenCountProvider;
-import 'package:nizan_crm/features/client_chat/controllers/live_client_chat.dart' show clientChatUnreadProvider;
-import 'package:nizan_crm/features/crm/services/crm_service.dart' show crmOverdueCasesProvider;
+import 'package:nizan_crm/features/ceo/services/decision_service.dart'
+    show leadershipOpenCountProvider;
+import 'package:nizan_crm/features/client_chat/controllers/live_client_chat.dart'
+    show clientChatUnreadProvider;
+import 'package:nizan_crm/features/crm/services/crm_service.dart'
+    show crmOverdueCasesProvider;
 import 'package:nizan_crm/features/hr/approvals/data/approval_models.dart';
-import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart' show approvalInboxProvider;
-import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart' show mailUnreadProvider;
-import 'package:nizan_crm/features/notifications/controllers/live_notifications.dart' show liveNotificationsProvider;
-import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart' show unreadCountProvider;
-import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart' show reelReviewCountProvider;
+import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart'
+    show approvalInboxProvider;
+import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart'
+    show mailUnreadProvider;
+import 'package:nizan_crm/features/notifications/controllers/live_notifications.dart'
+    show liveNotificationsProvider;
+import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart'
+    show unreadCountProvider;
+import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart'
+    show reelReviewCountProvider;
 import 'package:nizan_crm/presentation/common_widgets/main_layout.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 
@@ -54,7 +62,11 @@ Future<void> pumpDesktopRouter(
       key: _goldenKey,
       child: ProviderScope(
         overrides: overrides,
-        child: MaterialApp.router(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, routerConfig: router),
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          routerConfig: router,
+        ),
       ),
     ),
   );
@@ -80,7 +92,12 @@ Future<void> pumpInShell(
     routes: [
       ShellRoute(
         builder: (_, _, child) => MainLayout(title: 'Team N', child: child),
-        routes: [GoRoute(path: pattern ?? Uri.parse(location).path, builder: (_, state) => screen(state))],
+        routes: [
+          GoRoute(
+            path: pattern ?? Uri.parse(location).path,
+            builder: (_, state) => screen(state),
+          ),
+        ],
       ),
     ],
   );
@@ -91,7 +108,10 @@ Future<void> pumpInShell(
     prefs: prefs,
     overrides: [
       // anything not stood in for below gets an empty answer from no server at all (never the network)
-      dioProvider.overrideWithValue(Dio(BaseOptions(baseUrl: 'http://golden.test/api'))..httpClientAdapter = _NoServer()),
+      dioProvider.overrideWithValue(
+        Dio(BaseOptions(baseUrl: 'http://golden.test/api'))
+          ..httpClientAdapter = _NoServer(),
+      ),
       authSessionProvider.overrideWithValue(session),
       unreadCountProvider.overrideWith((ref) async => 3),
       mailUnreadProvider.overrideWith((ref) => Stream.value(1)),
@@ -109,14 +129,17 @@ Future<void> pumpInShell(
 /// Answers every request with an empty JSON object, at once.
 class _NoServer implements HttpClientAdapter {
   @override
-  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
-      ResponseBody.fromString(
-        jsonEncode(<String, dynamic>{}),
-        200,
-        headers: {
-          Headers.contentTypeHeader: [Headers.jsonContentType],
-        },
-      );
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode(<String, dynamic>{}),
+    200,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
 
   @override
   void close({bool force = false}) {}
@@ -138,7 +161,11 @@ void _tolerateTestFontOverflow() {
 /// settle: it then gets a fixed number of fake-clock frames, which is just as repeatable.
 Future<void> settle(WidgetTester tester) async {
   try {
-    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 10),
+    );
   } on FlutterError {
     // A screen with an endless animation never settles: give it a fixed second of frames instead (fake time,
     // so the frame captured is the same on every run).
@@ -151,7 +178,11 @@ Future<void> settle(WidgetTester tester) async {
 /// Compares the whole window with test/goldens/desktop/[name].png — after checking that no text on screen was made from the real
 /// clock (today's date, this month, the time of day), which would make the golden change by itself.
 Future<void> expectDesktopGolden(WidgetTester tester, String name) async {
-  expect(tester.takeException(), isNull, reason: 'the screen drew without an error');
+  expect(
+    tester.takeException(),
+    isNull,
+    reason: 'the screen drew without an error',
+  );
   // Pictures (the logo) decode outside the fake clock: wait for every one on screen, so none is caught half-loaded.
   await tester.runAsync(() async {
     for (final element in find.byType(Image).evaluate().toList()) {
@@ -160,8 +191,16 @@ Future<void> expectDesktopGolden(WidgetTester tester, String name) async {
   });
   await tester.pump();
   final leaks = clockTextOnScreen(tester);
-  expect(leaks, isEmpty, reason: 'text from the real clock would make "$name" change by itself: $leaks');
-  await expectLater(find.byKey(_goldenKey), matchesGoldenFile('desktop/$name.png'));
+  expect(
+    leaks,
+    isEmpty,
+    reason:
+        'text from the real clock would make "$name" change by itself: $leaks',
+  );
+  await expectLater(
+    find.byKey(_goldenKey),
+    matchesGoldenFile('desktop/$name.png'),
+  );
 }
 
 /// Every text on screen that shows the real today: its date in the app's usual formats, this month with its year, or a
@@ -216,29 +255,48 @@ List<String> clockTextOnScreen(WidgetTester tester) {
     for (final e in find.byType(EditableText, skipOffstage: false).evaluate())
       if (painted(e)) (e.widget as EditableText).controller.text,
   ];
+  // A pattern counts only as a whole token: on 20 Dec, "Dec 20" must not match inside a fixed "6 Dec 2025". A day and month
+  // followed by a year ("21 Dec 2025") is a fixed full date; today's full date is caught by the patterns with the year.
+  final matchers = {
+    for (final p in patterns)
+      p: RegExp(
+        "(?<![0-9A-Za-z])${RegExp.escape(p)}(?![0-9])(?!,? ?(?:[0-9]{4}|'[0-9]{2}))",
+      ),
+  };
   return [
     for (final t in texts)
       for (final p in patterns)
-        if (t.contains(p)) '"$t" shows "$p"',
+        if (matchers[p]!.hasMatch(t)) '"$t" shows "$p"',
   ];
 }
 
 /// Sets a date field that starts at today to [day] through the Material date picker it opens on tap — typed in
 /// the picker's input mode (US format, as the tests run in en_US), so the result never depends on today.
-Future<void> typeDateInPicker(WidgetTester tester, Finder opener, DateTime day) async {
+Future<void> typeDateInPicker(
+  WidgetTester tester,
+  Finder opener,
+  DateTime day,
+) async {
   await tester.ensureVisible(opener);
   await tester.tap(opener);
   await settle(tester);
   await tester.tap(find.byTooltip('Switch to input'));
   await settle(tester);
-  await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)), DateFormat('MM/dd/yyyy').format(day));
-  await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('OK')));
+  await tester.enterText(
+    find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+    DateFormat('MM/dd/yyyy').format(day),
+  );
+  await tester.tap(
+    find.descendant(of: find.byType(Dialog), matching: find.text('OK')),
+  );
   await settle(tester);
 }
 
 /// Scrolls the page that holds [inside] back to its top.
 Future<void> scrollPageToTop(WidgetTester tester, Finder inside) async {
-  final page = find.ancestor(of: inside, matching: find.byType(Scrollable)).first;
+  final page = find
+      .ancestor(of: inside, matching: find.byType(Scrollable))
+      .first;
   tester.state<ScrollableState>(page).position.jumpTo(0);
   await settle(tester);
 }
