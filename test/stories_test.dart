@@ -753,17 +753,24 @@ void main() {
       expect(progress.last, 1.0);
     });
 
-    test('a story that fails half-way is dropped (not left "sending"); her photo comes back as its address', () async {
+    test('a story that fails half-way is dropped (not left "sending"); her photo goes in one form and comes back as its address', () async {
       final api = _Api({
         'POST /artist-portfolio/stories/upload': (_) => {'id': 'u2', 'size': 3, 'offset': 0, 'chunkBytes': 4, 'storyId': 's2'},
         'PUT /artist-portfolio/uploads/u2': (_) => throw _Status(415, 'That file is not a video.'),
         'DELETE /artist-portfolio/stories/s2': (_) => {'ok': true},
-        'POST /artist-portfolio/me/photo/upload': (_) => {'id': 'p1', 'size': 3, 'offset': 0, 'chunkBytes': 4},
-        'PUT /artist-portfolio/uploads/p1': (_) => {'id': 'p1', 'offset': 3},
-        'POST /artist-portfolio/uploads/p1/finish': (_) => {
-          'kind': 'profile',
-          'photo': 'https://api.test/api/artist-portfolio/photos/abc',
-          'photoMine': true,
+        'POST /artist-portfolio/me/photo': (o) {
+          // one file, field `photo`, with its type — the server keeps it in Cloudinary
+          final form = o.data as FormData;
+          final file = form.files.single;
+          expect(file.key, 'photo');
+          expect(file.value.filename, 'me.jpg');
+          expect(file.value.contentType.toString(), 'image/jpeg');
+          expect(file.value.length, 3);
+          return {
+            'kind': 'profile',
+            'photo': 'https://res.cloudinary.com/t/image/upload/v1/team_n_profile_photos/artist_1.jpg',
+            'photoMine': true,
+          };
         },
       });
       final svc = StoryService(api.dio, PortfolioService(api.dio));
@@ -771,8 +778,10 @@ void main() {
           (name: name, size: 3, mediaType: 'photo', bytes: () async => Uint8List(3), read: () => Stream.value(const [1, 2, 3]));
       await expectLater(svc.post(pick('x.mp4')), throwsA(anything));
       expect(api.asked, contains('DELETE /artist-portfolio/stories/s2'));
-      expect(await svc.setProfilePhoto(pick('me.jpg')), 'https://api.test/api/artist-portfolio/photos/abc');
-      expect(api.asked, contains('POST /artist-portfolio/me/photo/upload {"fileName":"me.jpg","size":3}'));
+      expect(await svc.setProfilePhoto(pick('me.jpg')), 'https://res.cloudinary.com/t/image/upload/v1/team_n_profile_photos/artist_1.jpg');
+      // to Cloudinary through the server in one go — never in pieces to Dropbox
+      expect(api.asked, contains('POST /artist-portfolio/me/photo'));
+      expect(api.asked.where((a) => a.contains('/me/photo/upload') || a.contains('/uploads/p')), isEmpty);
     });
   });
 }

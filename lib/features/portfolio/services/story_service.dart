@@ -169,19 +169,21 @@ class StoryService {
     }
   }
 
-  /// Her profile photo: the file to Dropbox in pieces, then it is her photo everywhere → its address.
+  /// Her profile photo: one small file (picked at most 800 px) sent in a form; the server keeps it in Cloudinary and it is her photo
+  /// everywhere → its address.
   Future<String> setProfilePhoto(StoryPick pick, {void Function(double)? onProgress}) async {
-    final done = await sendInPieces(
-      _pieces,
-      file: _file(pick),
-      start: () => _call(
-        'send your photo',
-        () => _dio.post('/artist-portfolio/me/photo/upload', data: {'fileName': pick.name, 'size': pick.size}),
-        UploadTicket.fromJson,
+    final bytes = await pick.bytes();
+    return _call(
+      'send your photo',
+      () => _dio.post(
+        '/artist-portfolio/me/photo',
+        data: FormData.fromMap({
+          'photo': MultipartFile.fromBytes(bytes, filename: pick.name, contentType: DioMediaType.parse(_photoMime(pick.name))),
+        }),
+        onSendProgress: onProgress == null ? null : (sent, total) => total > 0 ? onProgress(sent / total) : null,
       ),
-      onProgress: onProgress,
+      (j) => j['photo']?.toString() ?? '',
     );
-    return done['photo']?.toString() ?? '';
   }
 
   Future<void> removeProfilePhoto() => _call('take off your photo', () => _dio.delete('/artist-portfolio/me/photo'), (_) {});
@@ -226,3 +228,10 @@ void refreshStories(WidgetRef ref) {
   ref.invalidate(highlightProvider);
   ref.invalidate(storyArchiveProvider);
 }
+
+/// A photo's type by its name (the server checks its bytes; a name without a known ending is sent as a JPEG — what the picker makes).
+String _photoMime(String name) => switch (name.split('.').last.toLowerCase()) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
