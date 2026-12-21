@@ -611,6 +611,25 @@ class _InventoryStockScreenState extends ConsumerState<InventoryStockScreen> {
                       ),
                     )
                   else ...[
+                    // phones: one card a row, each as tall as its text needs (large text included)
+                    if (context.isPhone)
+                      SliverList.separated(
+                        itemCount: pageItems.length,
+                        separatorBuilder: (_, _) => 12.h,
+                        itemBuilder: (context, i) {
+                          final p = pageItems[i];
+                          return _StockCard(
+                            key: ValueKey(p.id),
+                            product: p,
+                            view: _view,
+                            allocated: allocatedFor(p),
+                            onEdit: () =>
+                                showProductDialog(context, ref, product: p),
+                            onDelete: () => _delete(p),
+                          );
+                        },
+                      )
+                    else
                     SliverGrid(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
@@ -1542,7 +1561,8 @@ class _StockCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const Spacer(),
+              // phones: the card is as tall as its content (a list); wider screens: a fixed-height grid cell
+              if (context.isPhone) 10.h else const Spacer(),
               // ── Gauge / allocation bar ──
               Padding(
                 padding: const EdgeInsets.only(right: 6),
