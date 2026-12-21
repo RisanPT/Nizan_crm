@@ -24,7 +24,14 @@ import '../../features/notifications/presentation/widgets/notification_watcher.d
 /// suppressed for these so they don't show two stacked bars.
 // screens with their own top bar on a phone (one bar, not two stacked titles)
 // (/works is NOT one: on a phone it shows the app's bar — menu, title, notifications — with only its tabs under it)
-const _mobileOwnAppBarRoutes = {'/hr/slots', '/sales/home', '/hr/my-payslips'};
+const _mobileOwnAppBarRoutes = {
+  '/hr/slots',
+  '/sales/home',
+  '/hr/my-payslips',
+  // the driver's Home and Works draw their own purple header, with the menu and bell (shell_header_buttons.dart)
+  '/driver/jobs',
+  '/driver/works',
+};
 
 /// Which bottom tab the CEO / Executive Director shows as selected on [location]: Home, Decisions, Money — and for every other
 /// screen (projects, people, reports, the rules…) More, the tab that opens the full menu, so no tab claims a screen it does not own.

@@ -180,6 +180,8 @@ List<PhoneScreen> phoneScreens() => [
     route: '/driver/jobs',
     session: session('driver'),
     api: fakeApi,
+    // the shell bar steps aside on phones; the screen's own header has the menu and bell (audit row 17)
+    shellAppBar: false,
     build: (_) => const DriverDashboard(),
   ),
   PhoneScreen(
@@ -189,6 +191,8 @@ List<PhoneScreen> phoneScreens() => [
     route: '/driver/works',
     session: session('driver'),
     api: fakeApi,
+    // the shell bar steps aside on phones; the screen's own header has the menu and bell (audit row 17)
+    shellAppBar: false,
     build: (_) => const DriverWorksScreen(),
   ),
   PhoneScreen(
