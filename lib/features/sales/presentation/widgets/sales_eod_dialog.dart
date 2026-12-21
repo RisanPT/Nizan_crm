@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:nizan_crm/core/widgets/side_scroll_hint.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
@@ -1599,108 +1601,117 @@ class _TeamLedgerTableView extends StatelessWidget {
       'Comment',
     ];
 
+    final header = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: const BoxDecoration(
+        color: Color(0xFF601A29),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+      ),
+      child: const Text(
+        'TEAM DAILY SALES LEDGER',
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5),
+      ),
+    );
+    final table = DataTable(
+      headingRowColor: WidgetStateProperty.all(const Color(0xFF601A29)),
+      headingTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+      dataRowMinHeight: 38,
+      dataRowMaxHeight: 44,
+      columnSpacing: 14,
+      horizontalMargin: 12,
+      border: TableBorder.all(color: crm.border, width: 0.6),
+      columns: headers.map((h) => DataColumn(label: Text(h, textAlign: TextAlign.center))).toList(),
+      rows: [
+        // Top TOTAL Row (matching Screenshot 1)
+        if (report.ledgerTotals != null)
+          DataRow(
+            color: WidgetStateProperty.all(const Color(0xFFFBEFEF)),
+            cells: [
+              const DataCell(Text('TOTAL', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF601A29)))),
+              const DataCell(Text('All Team', style: TextStyle(fontWeight: FontWeight.bold))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.whatsappLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.igMainLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.igKeralaLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.paidAdsLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.trialCampaignLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.leadsContacted}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.followUpsDone}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.organicBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.paidAdsBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Center(child: Text('${report.ledgerTotals!.trialBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+              DataCell(Align(
+                alignment: Alignment.centerRight,
+                child: Text(_currFmt.format(report.ledgerTotals!.totalOrderValue),
+                    style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF16A34A))),
+              )),
+              DataCell(Align(
+                alignment: Alignment.centerRight,
+                child: Text(_currFmt.format(report.ledgerTotals!.advancePaid),
+                    style: const TextStyle(fontWeight: FontWeight.w900)),
+              )),
+              const DataCell(Text('')),
+            ],
+          ),
+
+        // Rep Rows (plus one "Team — manual lead count" row on days
+        // with a manual count; salesperson rows then show "—" for
+        // leads, since the count is a team number).
+        for (final (idx, r) in report.ledgerRows.indexed)
+          DataRow(
+            color: WidgetStateProperty.all(r.isTeamCount
+                ? const Color(0xFFFFF7E6)
+                : (idx.isEven ? crm.surface : crm.background)),
+            cells: [
+              DataCell(Text(r.date, style: const TextStyle(fontSize: 11.5))),
+              DataCell(Text(r.salesPersonName,
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      fontStyle: r.isTeamCount ? FontStyle.italic : FontStyle.normal))),
+              for (final n in [r.whatsappLeads, r.igMainLeads, r.igKeralaLeads, r.paidAdsLeads, r.trialCampaignLeads])
+                DataCell(Center(
+                    child: Text(
+                        !r.isTeamCount && teamCountDates.contains(r.date) ? '—' : '$n',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: r.isTeamCount ? FontWeight.w800 : FontWeight.normal)))),
+              DataCell(Center(child: Text('${r.leadsContacted}', style: const TextStyle(fontSize: 12)))),
+              DataCell(Center(child: Text('${r.followUpsDone}', style: const TextStyle(fontSize: 12)))),
+              DataCell(Center(child: Text('${r.organicBookings}', style: const TextStyle(fontSize: 12)))),
+              DataCell(Center(child: Text('${r.paidAdsBookings}', style: const TextStyle(fontSize: 12)))),
+              DataCell(Center(child: Text('${r.trialBookings}', style: const TextStyle(fontSize: 12)))),
+              DataCell(Align(
+                alignment: Alignment.centerRight,
+                child: Text(_currFmt.format(r.totalOrderValue),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF16A34A))),
+              )),
+              DataCell(Align(
+                alignment: Alignment.centerRight,
+                child: Text(_currFmt.format(r.advancePaid),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              )),
+              DataCell(Text(r.comment, style: const TextStyle(fontSize: 11))),
+            ],
+          ),
+      ],
+    );
+    // phones: only the table scrolls sideways, with "Swipe for more →" (decided 18 Dec 2026); the tab scrolls down
+    if (context.isPhone) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [header, SideScrollHint(child: table)],
+        ),
+      );
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: const BoxDecoration(
-                color: Color(0xFF601A29),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
-              ),
-              child: const Text(
-                'TEAM DAILY SALES LEDGER',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5),
-              ),
-            ),
-            DataTable(
-              headingRowColor: WidgetStateProperty.all(const Color(0xFF601A29)),
-              headingTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
-              dataRowMinHeight: 38,
-              dataRowMaxHeight: 44,
-              columnSpacing: 14,
-              horizontalMargin: 12,
-              border: TableBorder.all(color: crm.border, width: 0.6),
-              columns: headers.map((h) => DataColumn(label: Text(h, textAlign: TextAlign.center))).toList(),
-              rows: [
-                // Top TOTAL Row (matching Screenshot 1)
-                if (report.ledgerTotals != null)
-                  DataRow(
-                    color: WidgetStateProperty.all(const Color(0xFFFBEFEF)),
-                    cells: [
-                      const DataCell(Text('TOTAL', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF601A29)))),
-                      const DataCell(Text('All Team', style: TextStyle(fontWeight: FontWeight.bold))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.whatsappLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.igMainLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.igKeralaLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.paidAdsLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.trialCampaignLeads}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.leadsContacted}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.followUpsDone}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.organicBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.paidAdsBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Center(child: Text('${report.ledgerTotals!.trialBookings}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                      DataCell(Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_currFmt.format(report.ledgerTotals!.totalOrderValue),
-                            style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF16A34A))),
-                      )),
-                      DataCell(Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_currFmt.format(report.ledgerTotals!.advancePaid),
-                            style: const TextStyle(fontWeight: FontWeight.w900)),
-                      )),
-                      const DataCell(Text('')),
-                    ],
-                  ),
-
-                // Rep Rows (plus one "Team — manual lead count" row on days
-                // with a manual count; salesperson rows then show "—" for
-                // leads, since the count is a team number).
-                for (final (idx, r) in report.ledgerRows.indexed)
-                  DataRow(
-                    color: WidgetStateProperty.all(r.isTeamCount
-                        ? const Color(0xFFFFF7E6)
-                        : (idx.isEven ? crm.surface : crm.background)),
-                    cells: [
-                      DataCell(Text(r.date, style: const TextStyle(fontSize: 11.5))),
-                      DataCell(Text(r.salesPersonName,
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              fontStyle: r.isTeamCount ? FontStyle.italic : FontStyle.normal))),
-                      for (final n in [r.whatsappLeads, r.igMainLeads, r.igKeralaLeads, r.paidAdsLeads, r.trialCampaignLeads])
-                        DataCell(Center(
-                            child: Text(
-                                !r.isTeamCount && teamCountDates.contains(r.date) ? '—' : '$n',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: r.isTeamCount ? FontWeight.w800 : FontWeight.normal)))),
-                      DataCell(Center(child: Text('${r.leadsContacted}', style: const TextStyle(fontSize: 12)))),
-                      DataCell(Center(child: Text('${r.followUpsDone}', style: const TextStyle(fontSize: 12)))),
-                      DataCell(Center(child: Text('${r.organicBookings}', style: const TextStyle(fontSize: 12)))),
-                      DataCell(Center(child: Text('${r.paidAdsBookings}', style: const TextStyle(fontSize: 12)))),
-                      DataCell(Center(child: Text('${r.trialBookings}', style: const TextStyle(fontSize: 12)))),
-                      DataCell(Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_currFmt.format(r.totalOrderValue),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF16A34A))),
-                      )),
-                      DataCell(Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_currFmt.format(r.advancePaid),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      )),
-                      DataCell(Text(r.comment, style: const TextStyle(fontSize: 11))),
-                    ],
-                  ),
-              ],
-            ),
-          ],
+          children: [header, table],
         ),
       ),
     );
