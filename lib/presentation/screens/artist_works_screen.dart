@@ -1148,7 +1148,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                     ? crm.textSecondary
                                     : crm.textPrimary,
                               ),
-                              maxLines: 1,
+                              // phones: two lines; beside the time and status the name was cut to ~12 letters (audit row 29)
+                              maxLines: context.isPhone ? 2 : 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             4.h,
@@ -1162,6 +1163,11 @@ class _AnimatedWorkCard extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            // phones: the status sits here, so the name gets the width it had beside it (audit row 29)
+                            if (context.isPhone) ...[
+                              6.h,
+                              _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
+                            ],
                             if (row != null && (isNext || row!.isMultiDay || row!.autoDone)) ...[
                               6.h,
                               Wrap(spacing: 6, runSpacing: 4, children: [
@@ -1201,14 +1207,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             color: crm.primary,
                                           ),
                                           4.w,
-                                          Text(
+                                          _phoneFlexibleLine(context, Text(
                                             'POC: ${booking.pocName}',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w700,
                                               color: crm.primary,
                                             ),
-                                          ),
+                                          )),
                                         ],
                                       ),
                                     ),
@@ -1234,14 +1240,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             color: Colors.orange,
                                           ),
                                           4.w,
-                                          Text(
+                                          _phoneFlexibleLine(context, Text(
                                             'CAPTURE: ${booking.captureStaffDetails}',
                                             style: const TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w700,
                                               color: Colors.orange,
                                             ),
-                                          ),
+                                          )),
                                         ],
                                       ),
                                     ),
@@ -1468,8 +1474,10 @@ class _AnimatedWorkCard extends ConsumerWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
-                          12.h,
+                          if (!context.isPhone) ...[
+                            _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
+                            12.h,
+                          ],
                           Icon(
                             isExpanded
                                 ? Icons.keyboard_arrow_up_rounded
@@ -4164,6 +4172,12 @@ Widget _phoneTapArea(BuildContext context, Widget child) => context.isPhone
         child: Center(widthFactor: 1, heightFactor: 1, child: child),
       )
     : child;
+
+/// Phones: [text] takes what is left of its Row and ends with "…" on one line (the POC / CAPTURE chips ran past the card,
+/// audit row 28); desktop: the text as before.
+Widget _phoneFlexibleLine(BuildContext context, Widget text) => context.isPhone
+    ? Flexible(child: DefaultTextStyle.merge(maxLines: 1, overflow: TextOverflow.ellipsis, child: text))
+    : text;
 
 /// Phones: [children] in a Wrap (what doesn't fit goes to the next line); desktop: the Row as before.
 Widget _phoneWrapRow(BuildContext context, List<Widget> children) => context.isPhone
