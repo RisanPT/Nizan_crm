@@ -13,6 +13,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart' show notificationsProvider;
+import 'package:nizan_crm/features/notifications/data/app_notification.dart' show NotificationPage;
+import 'package:nizan_crm/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/sales_invoices_screen.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/sales_person_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/dashboard_screen.dart';
@@ -50,7 +53,7 @@ import 'fakes/ops_fakes.dart';
 import 'fakes/portfolio_fakes.dart';
 import 'fakes/sales_fakes.dart';
 import 'golden_harness.dart';
-import '../layout_overflow/fixtures.dart' show driverJobs, employee;
+import '../layout_overflow/fixtures.dart' show driverJobs, employee, notifications;
 
 /// Desktop goldens run as the macOS target platform (desktop scroll bars and density), and only on macOS hosts.
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -583,6 +586,28 @@ void main() {
         ],
       );
       await expectSameDayDesktopGolden(tester, 'driver_works_jobs');
+    },
+  );
+
+  // The Notifications inbox with unread items, so its header shows "Mark all read" and "Clear all" (row 32): the phone
+  // fixtures' 8 notifications, dated from now.
+  testWidgets(
+    'notifications (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/notifications',
+        screen: (_) => const NotificationsScreen(),
+        session: adminSession,
+        overrides: [
+          notificationsProvider.overrideWith(
+            (ref) async => NotificationPage.fromJson(notifications()),
+          ),
+        ],
+      );
+      await expectSameDayDesktopGolden(tester, 'notifications');
     },
   );
 }
