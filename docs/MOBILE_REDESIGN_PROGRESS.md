@@ -75,8 +75,39 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - Seen in the after-shots, for Phase 4: Clients' filter block (status, event date, date added) still fills most of the first
   screen before the first client.
 
+### Phase 3 — Portfolio on phones (21 Dec 2026, 5864f6f; pull test and docs after it)
+- `/portfolio` on a phone is an Instagram-style profile; tablets and desktop are as before (golden 'artist portfolio' unchanged,
+  700 px test unchanged). Built as decided (see "Decisions"):
+  - top bar: her name; search (opens today's view as "Explore"), ＋ (only with Dropbox), the bell, a menu (Saved works, Filter,
+    Autoplay, Instagram handle, Full menu). The shell's own bar steps aside on `/portfolio` (`_mobileOwnAppBarRoutes`).
+  - header: photo with her story ring, Works · Posts · Rating, name, role and skills, Instagram handle (tap to change); buttons
+    Add work (maroon, only with Dropbox), Edit profile (photo + handle), Share (`instagram.com/<handle>`, only with a handle);
+    then her Highlights.
+  - a tab strip that stays when the header scrolls away (one `NestedScrollView`): her works, her videos, To add (sent back,
+    rejected, still to add, with a red count), Reviews. A light tap feel on change.
+- How: `lib/features/portfolio/presentation/mobile/phone_portfolio.dart` is a `part` of `portfolio_screen.dart`, so it reuses
+  that screen's grid, lists, sheets and dialogs unchanged. `_Feed` gains `nested` and `videosOnly`, `ReviewsList` gains
+  `nested` (all off by default, so the wide screen builds exactly what it did). Colours and sizes: `mobile/tokens.dart`;
+  `tool/check_mobile_tokens.sh` is clean. No new package (`share_plus` was already in).
+- Tests changed, and why (each only checked the old phone look; their wide-screen halves are untouched):
+  - `artist_portfolio_test` 'no overflow at 390 px: two video tiles and the "Still to add" list': "Still to add" is in the To
+    add tab now, not a pill.
+  - `artist_portfolio_test` 'no overflow at 390 px: every view, the profile and a work': on a phone it walks the profile's tabs,
+    then checks the pills in Explore; the profile sheet is the page itself now.
+  - `portfolio_rejection_test` 'her grid at 390: … the pill lists it with why': opens the To add tab first; the "Rejected (1)"
+    row has the same key.
+  - `portfolio_submission_test` '"Add raw + edited" is the first pill…': now "the first button of her profile", above the tabs;
+    the same key, the same sheet.
+- New test: `test/mobile/portfolio_profile_phone_test.dart` (360 at 1.0 and 1.3 text: top bar, header, 44 px tabs in one row,
+  the strip stays when scrolled, each tab, the menu, Edit profile, Explore; no handle / no Dropbox; the shell's pull spinner
+  shows; a 700 px tablet keeps today's layout). It fails without the change. A reviews answer was added to the phone fixtures.
+- After-shots: `.ux/p3_after/artist/portfolio__{360x800,390x844,430x932,560x900,1440x900}.png` (+ `__bottom` = scrolled: the
+  strip pinned under the top bar).
+- For Phase 4: the grid still builds every tile at once (today's `FeedGrid`, a `Wrap`), as the desktop does; a lazy
+  `SliverGrid` would be faster for artists with many posts.
+
 ## In progress
-- Phase 3: Portfolio.
+- Phase 4: severity 2 and 1 rows, performance, text scale.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -89,7 +120,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - The goldens' real-clock check matches whole dates only (60bd536): "Dec 20" inside a fixed "6 Dec 2025" no longer counts.
 
 ## Next
-- **Phase 3** Portfolio, as decided below.
 - **Phase 4** severity 2 and 1, performance, text scale. **Phase 5** final check.
 
 ## Decisions (you, 18 Dec 2026: "all your proposals are fine")
@@ -127,5 +157,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 2 | Collections, Invoice Balances (#12–#15) | wide tables, pager buttons in the sideways scroll, no side margin | cards + TOTAL card, pager under the count at 44 px, 16 px margin | 92ec637 |
 | 2 | Clients (#16) | no side margin; 6 stat cards in 3 rows (~350 px); 7–8 px overflow at 1.3× | 16 px margin; one swiped row of cards; cards grow with text | 54bfd40 |
 | 2 | Driver Home, Works (#17, S4) | shell bar above the screen's own 120–160 px header | one header with the menu and bell | 23f514e |
+| 3 | Portfolio (360–560) | search bar + 8 pills + stories above the grid; profile in a sheet behind the avatar | Instagram-style profile: name bar, photo + 3 numbers, buttons, Highlights, pinned 4-tab strip; search opens Explore (today's view) | 5864f6f |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
