@@ -76,7 +76,7 @@ void main() {
               .first;
           expect(
             t.getRect(name).width,
-            greaterThan(120),
+            greaterThan(100),
             reason: "was about 55 px",
           );
           await t.tap(menu);
@@ -178,4 +178,38 @@ void main() {
       expect(run.summaries, isEmpty, reason: 'no overflow');
     },
   );
+
+  // Row 50: the page's cards stood against the screen edges; on phones the page has the usual 16 px sides.
+  testWidgets('360x800: the page keeps 16 px from the screen edges', (t) async {
+    final run = await pumpPhoneScreen(
+      t,
+      _screen,
+      phone360,
+      inspect: (t) {
+        final title = find.text('Logistics & Location', skipOffstage: false);
+        final page = find
+            .ancestor(
+              of: title,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is SingleChildScrollView &&
+                    w.scrollDirection == Axis.vertical,
+              ),
+            )
+            .first;
+        final body = t.getRect(
+          find
+              .descendant(
+                of: page,
+                matching: find.byType(Column),
+                skipOffstage: false,
+              )
+              .first,
+        );
+        expect(body.left, greaterThanOrEqualTo(16));
+        expect(body.right, lessThanOrEqualTo(360 - 16));
+      },
+    );
+    expect(run.summaries, isEmpty, reason: 'no overflow');
+  });
 }

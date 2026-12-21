@@ -1411,6 +1411,8 @@ class ManageBookingScreen extends HookConsumerWidget {
       child: Stack(
         children: [
           SingleChildScrollView(
+            // phones: the cards stood against the screen edges (audit row 50)
+            padding: context.isPhone ? const EdgeInsets.symmetric(horizontal: kPhonePageGutter) : null,
             child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
