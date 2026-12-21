@@ -727,7 +727,11 @@ class _DashboardHeader extends StatelessWidget {
                 children: [
                   const Icon(Icons.calendar_today_outlined, size: 14, color: Color(0xFFC59B27)),
                   8.w,
-                  Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
+                  // phones: the label shrinks to the room the dropdown has (ends in "…")
+                  if (isMobile)
+                    Flexible(child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1))
+                  else
+                    Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
                 ],
               ),
             );

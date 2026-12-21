@@ -226,9 +226,6 @@ const _knownPhoneOverflows = <String, List<String>>{
     'A RenderFlex overflowed by 17 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
     'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
   ],
-  'admin dashboard @ 360x800': [
-    'A RenderFlex overflowed by 22 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
-  ],
   'sales home @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 130 pixels on the right. — lib/features/sales/presentation/screens/sales_person_dashboard_screen.dart:827',
   ],
@@ -236,9 +233,6 @@ const _knownPhoneOverflows = <String, List<String>>{
     'A RenderFlex overflowed by 195 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
     'A RenderFlex overflowed by 90 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
     'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
-  ],
-  'admin dashboard @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 81 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
   ],
   'accounts dashboard @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart:677 (x3)',
