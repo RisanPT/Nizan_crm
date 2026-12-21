@@ -11,6 +11,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/core/providers/auth_provider.dart'
+    show currentEmployeeProvider;
+import 'package:nizan_crm/presentation/screens/profile_screen.dart';
+import 'package:nizan_crm/core/models/employee.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/accounts_invoices_screen.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/accounts_collections_screen.dart';
 import 'package:nizan_crm/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart';
@@ -41,7 +45,7 @@ import 'fakes/ops_fakes.dart';
 import 'fakes/portfolio_fakes.dart';
 import 'fakes/sales_fakes.dart';
 import 'golden_harness.dart';
-import '../layout_overflow/fixtures.dart' show driverJobs;
+import '../layout_overflow/fixtures.dart' show driverJobs, employee;
 
 /// Desktop goldens run as the macOS target platform (desktop scroll bars and density), and only on macOS hosts.
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -440,6 +444,35 @@ void main() {
       },
     );
   }
+
+  // Profile shows how long she has been with Team N from the real clock: compared before and after a phone change on the
+  // same day. Her specialty is the phone fixtures' long one.
+  testWidgets(
+    'profile (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/profile',
+        screen: (_) => const ProfileScreen(),
+        session: const AuthSession(
+          token: 't',
+          userId: 'u1',
+          name: 'Sreelakshmi Unnikrishnan Nair',
+          email: 'artist1.longaddress@teamnmakeovers.com',
+          role: 'artist',
+          employeeId: 'e1',
+        ),
+        overrides: [
+          currentEmployeeProvider.overrideWith(
+            (ref) async => Employee.fromJson(employee(1)),
+          ),
+        ],
+      );
+      await expectSameDayDesktopGolden(tester, 'profile');
+    },
+  );
 
   // The same Works list with jobs on it (their cards, the POC row): the phone fixtures' 3 jobs of today.
   testWidgets(
