@@ -435,7 +435,8 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                           const Icon(Icons.contact_phone_outlined,
                               size: 15, color: Color(0xFF1565C0)),
                           const SizedBox(width: 8),
-                          Column(
+                          // phones: a long name ends in "…" before the Call button
+                          _phoneExpanded(context, Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
@@ -448,6 +449,8 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                               ),
                               Text(
                                 job.pocName!,
+                                maxLines: context.isPhone ? 1 : null,
+                                overflow: context.isPhone ? TextOverflow.ellipsis : null,
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: Color(0xFF0D47A1),
@@ -455,8 +458,9 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                                 ),
                               ),
                             ],
-                          ),
-                          const Spacer(),
+                          )),
+                          if (!context.isPhone) const Spacer(),
+                          if (context.isPhone) const SizedBox(width: 8),
                           if (job.pocPhone != null && job.pocPhone!.isNotEmpty)
                             Container(
                               padding: const EdgeInsets.symmetric(

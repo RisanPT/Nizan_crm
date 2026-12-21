@@ -229,9 +229,6 @@ const _knownPhoneOverflows = <String, List<String>>{
   'admin dashboard @ 360x800': [
     'A RenderFlex overflowed by 22 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
   ],
-  'driver works @ 360x800': [
-    'A RenderFlex overflowed by 18 pixels on the right. — lib/features/fleet/presentation/screens/driver/driver_works_screen.dart:427 (x2)',
-  ],
   'profile @ 360x800': [
     'A RenderFlex overflowed by 33 pixels on the right. — lib/presentation/screens/profile_screen.dart:255',
   ],
@@ -248,9 +245,6 @@ const _knownPhoneOverflows = <String, List<String>>{
   ],
   'accounts dashboard @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart:677 (x3)',
-  ],
-  'driver works @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 84 pixels on the right. — lib/features/fleet/presentation/screens/driver/driver_works_screen.dart:427 (x2)',
   ],
   'HR home @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 16 pixels on the bottom. — lib/features/hr/home/presentation/screens/hr_home_screen.dart:149',
