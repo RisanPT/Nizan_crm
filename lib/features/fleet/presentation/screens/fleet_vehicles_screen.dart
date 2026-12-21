@@ -555,21 +555,27 @@ class FleetVehiclesScreen extends HookConsumerWidget {
                           ),
                         ],
                         12.h,
+                        // the tags wrap in the room left of the status (this phone card's row ran 45 px past a
+                        // 360 px screen with a category and the fuel efficiency)
                         Row(
                           children: [
-                            _tag(isRented ? 'RENTED' : 'IN-HOUSE',
-                                isRented ? crmColors.warning : crmColors.primary),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _tag(isRented ? 'RENTED' : 'IN-HOUSE',
+                                      isRented ? crmColors.warning : crmColors.primary),
+                                  _tag(v.fuelType.toUpperCase(), crmColors.textSecondary),
+                                  if (v.category.isNotEmpty)
+                                    _tag(vehicleCategoryShortLabel(v.category).toUpperCase(), crmColors.primary),
+                                  if (efficiencyOf(v)?.actual != null)
+                                    VehicleEfficiencyChip(efficiency: efficiencyOf(v)),
+                                ],
+                              ),
+                            ),
                             8.w,
-                            _tag(v.fuelType.toUpperCase(), crmColors.textSecondary),
-                            if (v.category.isNotEmpty) ...[
-                              8.w,
-                              _tag(vehicleCategoryShortLabel(v.category).toUpperCase(), crmColors.primary),
-                            ],
-                            if (efficiencyOf(v)?.actual != null) ...[
-                              8.w,
-                              VehicleEfficiencyChip(efficiency: efficiencyOf(v)),
-                            ],
-                            const Spacer(),
                             statusPill(v, accent),
                           ],
                         ),
