@@ -664,9 +664,11 @@ class _BigKpi extends StatelessWidget {
     return _Card(
       tint: color,
       padding: EdgeInsets.zero,
-      child: SizedBox(
-        height: 104,
-        child: Stack(children: [
+      // phones: at least 104 px, taller with large text; wider screens: 104 px as before
+      child: _phoneMinHeight(
+        context,
+        104,
+        Stack(children: [
           Positioned(right: 0, bottom: 0, width: 150, height: 52, child: Sparkline(values: spark, color: color)),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
@@ -1258,3 +1260,8 @@ class _AwaitingCard extends StatelessWidget {
     );
   }
 }
+
+/// Phones: [child] at least [height] tall (it grows with large text); wider screens: exactly [height], as before.
+Widget _phoneMinHeight(BuildContext context, double height, Widget child) => context.isPhone
+    ? ConstrainedBox(constraints: BoxConstraints(minHeight: height), child: child)
+    : SizedBox(height: height, child: child);
