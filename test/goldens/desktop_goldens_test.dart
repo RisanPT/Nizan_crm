@@ -41,6 +41,7 @@ import 'fakes/ops_fakes.dart';
 import 'fakes/portfolio_fakes.dart';
 import 'fakes/sales_fakes.dart';
 import 'golden_harness.dart';
+import '../layout_overflow/fixtures.dart' show driverJobs;
 
 /// Desktop goldens run as the macOS target platform (desktop scroll bars and density), and only on macOS hosts.
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -439,4 +440,25 @@ void main() {
       },
     );
   }
+
+  // The same Works list with jobs on it (their cards, the POC row): the phone fixtures' 3 jobs of today.
+  testWidgets(
+    'driver works with jobs (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/driver/works',
+        screen: (_) => const DriverWorksScreen(),
+        session: driverSession,
+        overrides: [
+          driverJobsProvider.overrideWith(
+            (ref) async => [for (final j in driverJobs()) FleetJob.fromJson(j)],
+          ),
+        ],
+      );
+      await expectSameDayDesktopGolden(tester, 'driver_works_jobs');
+    },
+  );
 }
