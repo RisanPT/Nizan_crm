@@ -22,6 +22,12 @@ import 'package:nizan_crm/features/fleet/presentation/screens/fleet_assignments_
 import 'package:nizan_crm/features/hr/home/presentation/screens/hr_home_screen.dart';
 import 'package:nizan_crm/features/inventory/presentation/screens/inventory_stock_screen.dart';
 import 'package:nizan_crm/features/marketing/presentation/screens/marketing_dashboard_screen.dart';
+import 'package:nizan_crm/core/models/auth_session.dart';
+import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart'
+    show driverJobsProvider;
+import 'package:nizan_crm/features/fleet/data/fleet_models.dart' show FleetJob;
+import 'package:nizan_crm/features/fleet/presentation/screens/driver/driver_dashboard.dart';
+import 'package:nizan_crm/features/fleet/presentation/screens/driver/driver_works_screen.dart';
 import 'package:nizan_crm/features/portfolio/presentation/portfolio_screen.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/sales_workspace_screen.dart';
 import 'package:nizan_crm/presentation/screens/artist_head_dashboard_screen.dart';
@@ -401,4 +407,36 @@ void main() {
       await expectSameDayDesktopGolden(tester, 'clients_directory');
     },
   );
+
+  // The driver's Home and Works show today's jobs from the real clock: compared before and after a phone change on the same day.
+  const driverSession = AuthSession(
+    token: 't',
+    userId: 'u7',
+    name: 'Ravi Kumar',
+    email: 'driver@example.com',
+    role: 'driver',
+    employeeId: 'd1',
+  );
+  for (final (name, location, screen) in [
+    ('driver_jobs', '/driver/jobs', const DriverDashboard()),
+    ('driver_works', '/driver/works', const DriverWorksScreen()),
+  ]) {
+    testWidgets(
+      '$name (same day)',
+      skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+      variant: _macOS,
+      (tester) async {
+        await pumpInShell(
+          tester,
+          location: location,
+          screen: (_) => screen,
+          session: driverSession,
+          overrides: [
+            driverJobsProvider.overrideWith((ref) async => const <FleetJob>[]),
+          ],
+        );
+        await expectSameDayDesktopGolden(tester, name);
+      },
+    );
+  }
 }
