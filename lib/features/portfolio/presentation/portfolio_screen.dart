@@ -752,6 +752,9 @@ class _Feed extends ConsumerWidget {
                   title: p.title.isNotEmpty ? p.title : (w.services.isEmpty ? 'Video' : w.services.first),
                   byline: w.client,
                   who: team,
+                  // her own work, on her own Portfolio: her photo (it showed the team's initials only)
+                  avatarName: m!.name,
+                  avatarPhoto: m.photo,
                   tag: p.title.isNotEmpty && w.services.isNotEmpty ? w.services.first : '',
                   place: w.place,
                   day: _shortDay(w.firstDay),

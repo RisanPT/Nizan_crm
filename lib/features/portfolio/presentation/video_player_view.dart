@@ -54,6 +54,7 @@ class PlayItem {
     this.byline = '',
     this.who = '',
     this.avatarName = '',
+    this.avatarPhoto = '',
     this.tag = '',
     this.place = '',
     this.day = '',
@@ -114,6 +115,7 @@ class PlayItem {
         byline: byline,
         who: who,
         avatarName: avatarName,
+        avatarPhoto: avatarPhoto,
         tag: tag,
         place: place,
         day: day,
@@ -136,6 +138,7 @@ class PlayItem {
         byline: byline,
         who: who,
         avatarName: avatarName,
+        avatarPhoto: avatarPhoto,
         tag: tag,
         place: place,
         day: day,
@@ -168,6 +171,9 @@ class PlayItem {
 
   /// The name the round avatar takes its letters from, when [who] is not a plain list of names ("Makeup · Nihala   Hair · Sana").
   final String avatarName;
+
+  /// That artist's profile photo ('' = none: her initials show).
+  final String avatarPhoto;
 
   /// The look ("Bridal").
   final String tag;
@@ -770,7 +776,7 @@ class _VideoPlayerViewState extends ConsumerState<VideoPlayerView> {
         children: [
           Row(
             children: [
-              ReelAvatar(name: it.avatarName.isNotEmpty ? it.avatarName : it.who, size: 34),
+              ReelAvatar(photo: it.avatarPhoto, name: it.avatarName.isNotEmpty ? it.avatarName : it.who, size: 34),
               const SizedBox(width: 9),
               Flexible(
                 child: Text(

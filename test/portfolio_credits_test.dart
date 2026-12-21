@@ -120,6 +120,34 @@ void main() {
     expect(leadCredit(const []), '');
   });
 
+  test('the player\'s avatar photo: the lead person\'s (no credits: the first artist\'s); none → \'\'', () {
+    final p = OthersPost.fromJson({
+      'id': 'x',
+      'artists': [
+        {'id': 'b', 'name': 'Anu'},
+        {'id': 'a', 'name': 'Nihala'},
+      ],
+      'credits': [
+        {'id': 'b', 'name': 'Anu', 'part': 'hair'},
+        {'id': 'a', 'name': 'Nihala', 'part': 'makeup'},
+      ],
+      'photos': {'a': 'https://api.test/photos/nihala', 'b': ''},
+    });
+    expect(p.photos, {'a': 'https://api.test/photos/nihala'}, reason: 'an empty one is left out');
+    expect(leadCreditOf(p.credits)?.id, 'a');
+    expect(p.avatarPhoto, 'https://api.test/photos/nihala', reason: 'makeup leads');
+    final noCredits = OthersPost.fromJson({
+      'id': 'y',
+      'artists': [
+        {'id': 'b', 'name': 'Anu'},
+      ],
+      'photos': {'b': 'https://api.test/photos/anu'},
+    });
+    expect(noCredits.avatarPhoto, 'https://api.test/photos/anu');
+    expect(OthersPost.fromJson({'id': 'z'}).avatarPhoto, '', reason: 'an older server: no photos');
+    expect(leadCreditOf(const []), isNull);
+  });
+
   test('the editor\'s people: from a work day, from credits (one person on two parts is one row); what they credit', () {
     final people = CreditPerson.ofCredits([
       (id: 'a', name: 'Nihala', part: 'makeup'),
