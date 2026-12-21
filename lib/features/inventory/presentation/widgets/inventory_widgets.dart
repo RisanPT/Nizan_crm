@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:nizan_crm/core/extensions/space_extension.dart';
 import 'package:nizan_crm/features/inventory/data/inventory_product.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 // ── Formatting helpers ──────────────────────────────────────────────────────
 
@@ -115,9 +116,7 @@ class InvHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
+    final children = [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,7 +159,24 @@ class InvHeader extends StatelessWidget {
             ),
           ),
         ],
-      ],
+      ];
+    // phones: the title and subtitle get the width and the actions go on a second row, at the right ("Stock / List" was
+    // one word per line beside three icons and Add, audit row 37); wider screens: one Row, as before
+    if (context.isPhone && children.length > 1) {
+      final actions = children.skip(1).toList();
+      if (actions.first is SizedBox) actions.removeAt(0);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          (children.first as Expanded).child,
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: children,
     );
   }
 }
