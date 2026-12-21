@@ -8,9 +8,12 @@
 // Each screen sits in the app's real desktop shell (MainLayout + sidebar) at its real route, on the macOS target platform, with fixed
 // stand-in data (no network, no backend) dated 2025 – Nov 2026, so nothing depends on the real today; every golden first checks that
 // no text on screen came from the real clock. Text uses Flutter's test font (see flutter_test_config.dart).
+import 'package:flutter/services.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/presentation/screens/dashboard_screen.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart'
     show currentEmployeeProvider;
 import 'package:nizan_crm/presentation/screens/profile_screen.dart';
@@ -471,6 +474,44 @@ void main() {
         ],
       );
       await expectSameDayDesktopGolden(tester, 'profile');
+    },
+  );
+
+  // The admin Dashboard shows this month from the real clock (its month picker, the header): compared before and after a
+  // phone change on the same day. Every number is the empty answer.
+  testWidgets(
+    'admin dashboard (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      // its map keeps tiles in the app's cache folder: a temporary one here (no tiles load in tests)
+      final cache = Directory.systemTemp.createTempSync('golden_cache');
+      addTearDown(() => cache.deleteSync(recursive: true));
+      const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pathProvider,
+        (_) async => cache.path,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          pathProvider,
+          null,
+        ),
+      );
+      await pumpInShell(
+        tester,
+        location: '/',
+        screen: (_) => const DashboardScreen(),
+        session: const AuthSession(
+          token: 't',
+          userId: 'u1',
+          name: 'Admin',
+          email: 'admin@example.com',
+          role: 'admin',
+          employeeId: 'a1',
+        ),
+      );
+      await expectSameDayDesktopGolden(tester, 'admin_dashboard');
     },
   );
 
