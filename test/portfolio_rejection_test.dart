@@ -249,6 +249,11 @@ void main() {
       await _pump(tester, const ArtistPortfolioScreen(), size: size, fake: fake);
       expect(tester.takeException(), isNull);
       expect(find.text('Rejected'), findsWidgets, reason: 'the badge on her tile');
+      if (size.width < 600) {
+        // a phone: her profile's To add tab lists it (the pill row is the wide screen's)
+        await tester.tap(find.byKey(const Key('portfolio_tab_to_add')));
+        await tester.pumpAndSettle();
+      }
       final pill = find.byKey(const Key('portfolio_rejected_pill'));
       expect(pill, findsOneWidget);
       expect(find.descendant(of: pill, matching: find.text('Rejected (1)')), findsOneWidget, reason: 'one to redo; the other waits for the head');

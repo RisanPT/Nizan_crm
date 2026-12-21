@@ -667,9 +667,8 @@ void main() {
   group('the layout', () {
     testWidgets('no overflow at 390 px: two video tiles and the "Still to add" list', (tester) async {
       await _pump(tester, const ArtistPortfolioScreen(), size: const Size(390, 900), service: _twoVideosAndOneToAdd());
-      await tester.ensureVisible(find.byKey(const Key('portfolio_still_to_add_pill')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('portfolio_still_to_add_pill')));
+      // a phone: "Still to add" is in her profile's To add tab
+      await tester.tap(find.byKey(const Key('portfolio_tab_to_add')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('portfolio_work_b8')));
       await tester.pumpAndSettle();
@@ -679,18 +678,42 @@ void main() {
     for (final size in const [Size(390, 900), Size(1024, 1300), Size(1440, 1800)]) {
       testWidgets('no overflow at ${size.width.toInt()} px: every view, the profile and a work', (tester) async {
         await _pump(tester, const ArtistPortfolioScreen(), size: size);
-        for (final tab in ['portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_all', 'portfolio_tab_works']) {
-          await tester.ensureVisible(find.byKey(Key(tab)));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(Key(tab)));
-          await tester.pumpAndSettle();
-          expect(tester.widget<ReelPill>(find.byKey(Key(tab))).selected, isTrue, reason: tab);
+        Future<void> pills() async {
+          for (final tab in ['portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_all', 'portfolio_tab_works']) {
+            await tester.ensureVisible(find.byKey(Key(tab)));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(Key(tab)));
+            await tester.pumpAndSettle();
+            expect(tester.widget<ReelPill>(find.byKey(Key(tab))).selected, isTrue, reason: tab);
+          }
         }
-        await tester.tap(find.byKey(const Key('portfolio_profile')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('portfolio_name')), findsOneWidget);
-        await tester.tapAt(const Offset(10, 10));
-        await tester.pumpAndSettle();
+        if (size.width < 600) {
+          // a phone: her profile is the page (header, then the Videos, To add, Reviews and works tabs); the search icon opens
+          // today's view (Explore) with its pills
+          expect(find.byKey(const Key('portfolio_name')), findsOneWidget);
+          for (final (tab, body) in const [
+            ('portfolio_tab_videos', null),
+            ('portfolio_tab_to_add', 'portfolio_to_add_tab'),
+            ('portfolio_tab_reviews', 'reviews_list'),
+            ('portfolio_tab_works', 'portfolio_post_p1'),
+          ]) {
+            await tester.tap(find.byKey(Key(tab)));
+            await tester.pumpAndSettle();
+            if (body != null) expect(find.byKey(Key(body)), findsOneWidget, reason: tab);
+          }
+          await tester.tap(find.byKey(const Key('portfolio_explore')));
+          await tester.pumpAndSettle();
+          await pills();
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        } else {
+          await pills();
+          await tester.tap(find.byKey(const Key('portfolio_profile')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('portfolio_name')), findsOneWidget);
+          await tester.tapAt(const Offset(10, 10));
+          await tester.pumpAndSettle();
+        }
         await tester.tap(find.byKey(const Key('portfolio_post_p1')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('work_detail')), findsOneWidget);

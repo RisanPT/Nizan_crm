@@ -6,30 +6,33 @@ import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart'
     show unreadCountProvider;
 
-/// Opens the shell's drawer: the nearest Scaffold above with a drawer, past the screen's own Scaffold.
+/// Opens the shell's drawer (the full menu): the nearest Scaffold above [context] with a drawer, past the screen's own Scaffold.
+/// False when there is none.
+bool openShellDrawer(BuildContext context) {
+  ScaffoldState? found;
+  context.visitAncestorElements((e) {
+    final state = e is StatefulElement ? e.state : null;
+    if (state is ScaffoldState && state.hasDrawer) {
+      found = state;
+      return false;
+    }
+    return true;
+  });
+  found?.openDrawer();
+  return found != null;
+}
+
+/// The menu: opens the shell's drawer ([openShellDrawer]).
 class ShellMenuButton extends StatelessWidget {
   const ShellMenuButton({super.key, this.color});
 
   final Color? color;
 
-  static ScaffoldState? _shell(BuildContext context) {
-    ScaffoldState? found;
-    context.visitAncestorElements((e) {
-      final state = e is StatefulElement ? e.state : null;
-      if (state is ScaffoldState && state.hasDrawer) {
-        found = state;
-        return false;
-      }
-      return true;
-    });
-    return found;
-  }
-
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Menu',
     icon: Icon(Icons.menu, color: color),
-    onPressed: () => _shell(context)?.openDrawer(),
+    onPressed: () => openShellDrawer(context),
   );
 }
 

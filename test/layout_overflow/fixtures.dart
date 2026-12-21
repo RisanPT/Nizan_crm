@@ -1096,6 +1096,11 @@ Object? fakeApi(RequestOptions r) {
       return portfolioMe();
     case '/artist-portfolio/others':
       return othersPage();
+    case '/artist-portfolio/reviews':
+      // her Reviews tab (Phase 3): the averages only, no single review
+      return {
+        'averages': {'client': 4.8},
+      };
     case '/artist-portfolio/stories':
       return {'rings': <Object>[], 'canPost': true};
     case '/employees/e1':

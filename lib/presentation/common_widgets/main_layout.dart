@@ -31,6 +31,8 @@ const _mobileOwnAppBarRoutes = {
   // the driver's Home and Works draw their own purple header, with the menu and bell (shell_header_buttons.dart)
   '/driver/jobs',
   '/driver/works',
+  // the artist's Portfolio: its own top bar with her name, search, ＋, the bell and the menu (mobile/phone_portfolio.dart)
+  '/portfolio',
 };
 
 /// Which bottom tab the CEO / Executive Director shows as selected on [location]: Home, Decisions, Money — and for every other

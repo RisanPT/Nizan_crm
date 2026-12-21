@@ -144,6 +144,8 @@ List<PhoneScreen> phoneScreens() => [
     route: '/portfolio',
     session: session('artist'),
     api: fakeApi,
+    // its own top bar on phones: name, search, ＋, bell, menu (Phase 3)
+    shellAppBar: false,
     build: (_) => const ArtistPortfolioScreen(),
   ),
   PhoneScreen(
