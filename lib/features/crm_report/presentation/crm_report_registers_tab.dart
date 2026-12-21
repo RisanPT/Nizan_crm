@@ -276,7 +276,8 @@ class _Cards extends StatelessWidget {
   }
 }
 
-/// A lock on a row of an approved week; a pen on a row typed by hand.
+/// A lock on a row of an approved week; a pen on a row added by hand (who added it, and why); two sheets on a row added by hand that
+/// the ERP also has (it is counted once).
 class _RowMark extends StatelessWidget {
   final RegisterRow row;
   const _RowMark({required this.row});
@@ -288,10 +289,17 @@ class _RowMark extends StatelessWidget {
         child: Icon(Icons.lock_outline, size: 15, color: RC.muted),
       );
     }
-    if (!row.auto) {
+    if (!row.auto && row.dupOf.isNotEmpty) {
       return const Tooltip(
-        message: 'Typed by hand',
-        child: Icon(Icons.edit_note, size: 16, color: RC.muted),
+        message: 'Also in the ERP — counted once',
+        child: Icon(Icons.copy_all_outlined, size: 15, color: RC.warn),
+      );
+    }
+    if (!row.auto) {
+      final who = row.addedBy.isNotEmpty ? row.addedBy : row.by;
+      return Tooltip(
+        message: ['Added by hand${who.isEmpty ? '' : ' by $who'}', if (row.reason.isNotEmpty) row.reason].join(' — '),
+        child: const Icon(Icons.edit_note, size: 16, color: RC.muted),
       );
     }
     return const SizedBox();
@@ -299,7 +307,7 @@ class _RowMark extends StatelessWidget {
 }
 
 /// Add a row, or change one: on a row from the records only the CRM's own columns can be typed (the rest are shown); a staff request's
-/// decision is management's.
+/// decision is management's. A row added by hand to a register the ERP fills says why the ERP missed it (who added it is kept).
 class CrmRegisterRowDialog extends ConsumerStatefulWidget {
   final RegisterPage page;
   final RegisterRow? row;
@@ -312,11 +320,15 @@ class CrmRegisterRowDialog extends ConsumerStatefulWidget {
 class _CrmRegisterRowDialogState extends ConsumerState<CrmRegisterRowDialog> {
   late final Map<String, dynamic> _values = {...?widget.row?.cells};
   final Map<String, TextEditingController> _text = {};
+  late final TextEditingController _reason = TextEditingController(text: widget.row?.reason ?? '');
   bool _busy = false;
 
   bool get _isNew => widget.row == null;
   bool get _auto => widget.row?.auto == true;
   bool get _locked => widget.row?.locked == true;
+
+  /// A row added by hand where the ERP also fills the register: it says what the ERP missed.
+  bool get _asksWhy => !_auto && kCrmErpAndHandRegisters.contains(widget.page.spec.key);
 
   bool _editable(RegisterColumn c) {
     if (_locked) return false;
@@ -334,6 +346,7 @@ class _CrmRegisterRowDialogState extends ConsumerState<CrmRegisterRowDialog> {
     for (final t in _text.values) {
       t.dispose();
     }
+    _reason.dispose();
     super.dispose();
   }
 
@@ -360,12 +373,17 @@ class _CrmRegisterRowDialogState extends ConsumerState<CrmRegisterRowDialog> {
     final key = widget.page.spec.key;
     try {
       final cells = _collect();
+      final why = _reason.text.trim();
+      if (_isNew && _asksWhy && why.isEmpty) {
+        showWarningSnackBar(context, 'Say why it is not in the ERP.');
+        return;
+      }
       if (_isNew) {
-        await svc.addRow(key, cells);
+        await svc.addRow(key, cells, reason: _asksWhy ? why : '');
       } else if (_auto) {
         await svc.saveNote(key, widget.row!.refId, cells);
       } else {
-        await svc.updateRow(key, widget.row!.id, cells);
+        await svc.updateRow(key, widget.row!.id, cells, reason: _asksWhy ? why : null);
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -380,7 +398,7 @@ class _CrmRegisterRowDialogState extends ConsumerState<CrmRegisterRowDialog> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remove this row?'),
-        content: const Text('The row typed by hand is removed from the register and its totals.'),
+        content: const Text('The row added by hand is removed from the register and its totals.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
@@ -518,7 +536,39 @@ class _CrmRegisterRowDialogState extends ConsumerState<CrmRegisterRowDialog> {
                     style: rcText(12, color: RC.muted),
                   ),
                 ),
+              if (!_isNew && !_auto && widget.row!.dupOf.isNotEmpty)
+                Padding(
+                  key: const Key('crm_row_dup_note'),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'The ERP has this row too, so it is counted once. You can remove this one.',
+                    style: rcText(12, color: RC.warn, weight: FontWeight.w600),
+                  ),
+                ),
+              if (!_isNew && !_auto && (widget.row!.addedBy.isNotEmpty || widget.row!.by.isNotEmpty))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Added by hand by ${widget.row!.addedBy.isNotEmpty ? widget.row!.addedBy : widget.row!.by}.',
+                    style: rcText(12, color: RC.muted),
+                  ),
+                ),
               for (final c in spec.columns) _field(c),
+              if (_asksWhy)
+                TextField(
+                  key: const Key('crm_row_reason'),
+                  controller: _reason,
+                  enabled: !_locked && widget.page.canEdit,
+                  maxLength: 200,
+                  maxLines: 2,
+                  minLines: 1,
+                  decoration: const InputDecoration(
+                    labelText: 'Why is it not in the ERP? *',
+                    hintText: 'e.g. the client called the office phone',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
             ],
           ),
         ),

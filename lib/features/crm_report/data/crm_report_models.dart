@@ -71,6 +71,12 @@ class CrmPeriod {
 class CrmReportDashboard {
   final Map<String, dynamic> figures;
   final List<Map<String, dynamic>> weeks;
+
+  /// Whether the numbers were checked: { level: approved | waiting | draft, line }.
+  final Map<String, dynamic> check;
+
+  /// The handed-in weeks whose counts are different now: [{ week, monday, status, items: [{ key, label, was, now }] }].
+  final List<Map<String, dynamic>> changes;
   final String monthRemark;
   final String viewer;
   final bool canEdit;
@@ -79,6 +85,8 @@ class CrmReportDashboard {
   const CrmReportDashboard({
     required this.figures,
     required this.weeks,
+    this.check = const {},
+    this.changes = const [],
     required this.monthRemark,
     required this.viewer,
     required this.canEdit,
@@ -89,6 +97,8 @@ class CrmReportDashboard {
   factory CrmReportDashboard.fromJson(Map<String, dynamic> j) => CrmReportDashboard(
     figures: j.m('figures'),
     weeks: j.l('weeks'),
+    check: j.m('check'),
+    changes: j.l('changes'),
     monthRemark: j.s('monthRemark'),
     viewer: j.s('viewer'),
     canEdit: j.b('canEdit'),
@@ -97,6 +107,16 @@ class CrmReportDashboard {
   );
 
   Map<String, dynamic> get period => figures.m('period');
+}
+
+/// Where a count comes from: the ERP's rows and the rows added by hand (figures.sources[key] / the week's sources[key]).
+typedef CountSource = ({int erp, int hand});
+
+/// [sources]: the server's { key: { erp, hand } }. Null when it has none for [key] (a week handed in before the split was kept).
+CountSource? countSource(Map<String, dynamic> sources, String key) {
+  final s = sources.m(key);
+  if (s.isEmpty) return null;
+  return (erp: s.i('erp'), hand: s.i('hand'));
 }
 
 class RegisterColumn {
@@ -154,6 +174,13 @@ class RegisterRow {
   final String by;
   final bool locked;
   final String bookingNumber;
+
+  /// A row added by hand: who added it, and why (what the ERP missed).
+  final String addedBy;
+  final String reason;
+
+  /// A row added by hand that the ERP also has: that row's refId — it is counted once.
+  final String dupOf;
   const RegisterRow({
     required this.id,
     required this.refId,
@@ -163,6 +190,9 @@ class RegisterRow {
     this.by = '',
     this.locked = false,
     this.bookingNumber = '',
+    this.addedBy = '',
+    this.reason = '',
+    this.dupOf = '',
   });
 
   factory RegisterRow.fromJson(Map<String, dynamic> j) => RegisterRow(
@@ -174,6 +204,9 @@ class RegisterRow {
     by: j.s('by'),
     locked: j.b('locked'),
     bookingNumber: j.m('link').s('bookingNumber'),
+    addedBy: j.s('addedBy'),
+    reason: j.s('reason'),
+    dupOf: j.s('dupOf'),
   );
 }
 
@@ -215,12 +248,15 @@ class RegisterQuery {
   final CrmPeriod period;
   final int page;
   final String q;
-  const RegisterQuery(this.key, this.period, {this.page = 1, this.q = ''});
+
+  /// '' every row, 'hand' only the rows added by hand, 'erp' only the ERP's.
+  final String source;
+  const RegisterQuery(this.key, this.period, {this.page = 1, this.q = '', this.source = ''});
   @override
   bool operator ==(Object other) =>
-      other is RegisterQuery && other.key == key && other.period == period && other.page == page && other.q == q;
+      other is RegisterQuery && other.key == key && other.period == period && other.page == page && other.q == q && other.source == source;
   @override
-  int get hashCode => Object.hash(key, period, page, q);
+  int get hashCode => Object.hash(key, period, page, q, source);
 }
 
 /// GET /crm-report/week — one week's form.
@@ -239,7 +275,18 @@ class CrmWeekView {
   Map<String, dynamic> get records => raw.m('records');
   Map<String, dynamic> get effective => raw.m('effective');
   Map<String, dynamic> get typed => raw.m('typed');
-  Map<String, dynamic> get overrides => typed.m('overrides');
+
+  /// Each count's { erp, hand } (see [countSource]).
+  Map<String, dynamic> get sources => raw.m('sources');
+
+  /// Numbers typed over the counts before 2026-12-21 — history, not counted: [{ key, label, typed, records }].
+  List<Map<String, dynamic>> get legacy => raw.l('legacy');
+
+  /// A week handed in: the counts that are different now ([{ key, label, was, now }]).
+  List<Map<String, dynamic>> get changed => raw.l('changed');
+
+  /// Whether it was checked: { level, line }.
+  Map<String, dynamic> get check => raw.m('check');
   Map<String, dynamic> get notes => typed.m('notes');
   Map<String, dynamic> get auto => raw.m('auto');
   Map<String, dynamic> get lists => raw.m('lists');

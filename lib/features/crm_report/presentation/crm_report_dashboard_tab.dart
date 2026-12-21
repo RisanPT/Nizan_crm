@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/crm_report/data/crm_report_models.dart';
 import 'package:nizan_crm/features/crm_report/presentation/crm_report_style.dart';
+import 'package:nizan_crm/features/crm_report/services/crm_report_service.dart';
 
-/// The report itself (the PDF's first three pages): six KPI cards, then the fourteen numbered sections. Everything is worked out by the
-/// server from the registers (backend utils/crmReportFigures.js).
+/// The report itself (the PDF's first three pages): whether it was checked, six KPI cards, then the fourteen numbered sections. Every
+/// number is a count of register rows — the ERP's and the ones added by hand (backend utils/crmReportFigures.js); where some came from
+/// rows added by hand, the section says "ERP x · by hand y", and a tap lists those rows with who added each and why.
 class CrmReportDashboardTab extends StatelessWidget {
   final CrmReportDashboard data;
   final VoidCallback? onEditMonthRemark;
@@ -20,6 +24,7 @@ class CrmReportDashboardTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _Check(data: data),
         _Kpis(f: f, monthWord: monthWord),
         const SizedBox(height: 16),
         RcGrid(
@@ -55,13 +60,18 @@ class _Kpis extends StatelessWidget {
     String sub(Map<String, dynamic> s) => 'Nizan ${s.i('nizan')} · Team ${s.i('team')}';
     final r = f.m('reviews');
     final t = f.m('trials');
+    String byHand(String key) {
+      final h = countSource(f.m('sources'), key)?.hand ?? 0;
+      return h > 0 ? ' · $h by hand' : '';
+    }
+
     final cards = [
-      ('Clients handled', '${f.m('clients').i('total')}', monthWord.isEmpty ? 'in the period' : 'in $monthWord', 'kpi_clients'),
+      ('Clients handled', '${f.m('clients').i('total')}', '${monthWord.isEmpty ? 'in the period' : 'in $monthWord'}${byHand('clientsTotal')}', 'kpi_clients'),
       ('Works completed', '${w.m('completed').i('total')}', sub(w.m('completed')), 'kpi_completed'),
       ('Works booked', '${w.m('booked').i('total')}', sub(w.m('booked')), 'kpi_booked'),
       ('Starting messages sent', '${w.m('startingMessages').i('total')}', sub(w.m('startingMessages')), 'kpi_messages'),
       ('Trials completed', '${t.i('completed')}/${t.i('booked')}', 'Complaints: ${t.i('complaints')}', 'kpi_trials'),
-      ('Average star rating', r.d('average') == null ? '—' : r.d('average')!.toStringAsFixed(1), '${r.i('count')} reviews', 'kpi_rating'),
+      ('Average star rating', r.d('average') == null ? '—' : r.d('average')!.toStringAsFixed(1), '${r.i('count')} reviews${byHand('reviewsReceived')}', 'kpi_rating'),
     ];
     return LayoutBuilder(
       builder: (context, c) {
@@ -126,6 +136,7 @@ class _Clients extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_clients'),
       title: '1. Clients handled',
+      trailing: _SourceChip(f: f, keys: const ['clientsTotal'], register: 'support'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -326,6 +337,7 @@ class _Verification extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_verification'),
       title: '4. Verification forms',
+      trailing: _SourceChip(f: f, keys: const ['formsSent'], register: 'verification'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -363,6 +375,7 @@ class _Reviews extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_reviews'),
       title: '5. Reviews',
+      trailing: _SourceChip(f: f, keys: const ['reviewsReceived'], register: 'reviews'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -430,6 +443,7 @@ class _Photos extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_photos'),
       title: '6. Bride photo collection',
+      trailing: _SourceChip(f: f, keys: const ['photosDue'], register: 'photos'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -514,6 +528,7 @@ class _Outsource extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_outsource'),
       title: '7. Works given to outsource artists',
+      trailing: _SourceChip(f: f, keys: const ['outsourceTotal'], register: 'outsource'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -602,6 +617,7 @@ class _Shoots extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_shoots'),
       title: '8. Shoots conducted: ${s.i('count')}',
+      trailing: _SourceChip(f: f, keys: const ['shoots'], register: 'shoots'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -701,6 +717,7 @@ class _Changes extends StatelessWidget {
     return RcCard(
       key: const Key('crm_report_changes'),
       title: '10 & 11. Cancelled and postponed works',
+      trailing: _SourceChip(f: f, keys: const ['cancelled', 'postponed'], register: 'changes'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -835,6 +852,211 @@ class _Remarks extends StatelessWidget {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// Whether the numbers were checked (approved by whom and when, handed in, or a draft), where they come from (the rows added by hand
+/// this period, and by whom), and the handed-in weeks whose counts changed after that.
+class _Check extends StatelessWidget {
+  final CrmReportDashboard data;
+  const _Check({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = data.check;
+    final level = c.s('level');
+    final color = switch (level) {
+      'approved' => RC.green,
+      'waiting' => RC.primary,
+      _ => RC.warn,
+    };
+    final bh = data.figures.m('byHand');
+    String byHandLine() {
+      if (bh.i('total') == 0) return 'Every number is from the ERP — no rows were added by hand this period.';
+      final parts = [
+        for (final r in bh.l('registers')) '${r.s('title')} ${r.i('count')}${_people(r)}',
+      ];
+      final n = bh.i('total');
+      return 'Added by hand this period: $n row${n == 1 ? '' : 's'} — ${parts.join('; ')}. Everything else is from the ERP.';
+    }
+
+    // (a server from before 2026-12-21 sends none of this)
+    if (c.s('line').isEmpty && data.figures['byHand'] is! Map && data.changes.isEmpty) return const SizedBox.shrink();
+    return Container(
+      key: const Key('crm_report_check'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: RC.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (c.s('line').isNotEmpty)
+            Row(
+              children: [
+                Icon(
+                  level == 'approved' ? Icons.verified_outlined : (level == 'waiting' ? Icons.hourglass_top_rounded : Icons.edit_note),
+                  size: 18,
+                  color: color,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(c.s('line'), key: const Key('crm_report_check_line'), style: rcText(13, weight: FontWeight.w700, color: color)),
+                ),
+              ],
+            ),
+          if (data.figures['byHand'] is Map)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(byHandLine(), key: const Key('crm_report_by_hand'), style: rcText(12, color: RC.muted)),
+            ),
+          for (final ch in data.changes)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${ch.s('week')} changed after it was ${ch.s('status') == 'approved' ? 'approved' : 'handed in'}: '
+                '${ch.l('items').map((i) => '${i.s('label')} ${i.i('was')} → ${i.i('now')}').join(', ')}.',
+                key: Key('crm_report_changed_${ch.s('monday')}'),
+                style: rcText(12, weight: FontWeight.w600, color: RC.warn),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _people(Map<String, dynamic> r) {
+    final people = ((r['people'] as List?) ?? const []).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    return people.isEmpty ? '' : ' (${people.join(', ')})';
+  }
+}
+
+/// The ERP / by-hand split of [keys] added up (null when the figures carry none — a week handed in before the split was kept).
+CountSource? _sourceOf(Map<String, dynamic> f, List<String> keys) {
+  CountSource? out;
+  for (final k in keys) {
+    final s = countSource(f.m('sources'), k);
+    if (s == null) continue;
+    out = (erp: (out?.erp ?? 0) + s.erp, hand: (out?.hand ?? 0) + s.hand);
+  }
+  return out;
+}
+
+/// "ERP 6 · by hand 3" beside a section's title when some of its count came from rows added by hand; a tap lists those rows, with who
+/// added each and why.
+class _SourceChip extends StatelessWidget {
+  final Map<String, dynamic> f;
+  final List<String> keys;
+  final String register;
+  const _SourceChip({required this.f, required this.keys, required this.register});
+
+  @override
+  Widget build(BuildContext context) {
+    final src = _sourceOf(f, keys);
+    final p = f.m('period');
+    final from = DateTime.tryParse(p.s('from'));
+    final to = DateTime.tryParse(p.s('to'));
+    if (src == null || src.hand == 0 || from == null || to == null) return const SizedBox.shrink();
+    return Tooltip(
+      message: 'See the rows added by hand',
+      child: InkWell(
+        key: Key('crm_report_src_$register'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.white,
+          builder: (_) => _HandRowsSheet(register: register, period: CrmPeriod.custom(from, to), label: p.s('label')),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: RC.panel,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: RC.primary),
+          ),
+          child: Text('ERP ${src.erp} · by hand ${src.hand}', style: rcText(11, weight: FontWeight.w700, color: RC.primary)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The rows added by hand to one register in the period: what, when, who added it and why.
+class _HandRowsSheet extends ConsumerWidget {
+  final String register;
+  final CrmPeriod period;
+  final String label;
+  const _HandRowsSheet({required this.register, required this.period, required this.label});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(crmRegisterProvider(RegisterQuery(register, period, source: 'hand')));
+    return SafeArea(
+      child: Padding(
+        key: Key('crm_hand_rows_$register'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: async.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator(color: RC.primary)),
+          ),
+          error: (e, _) => Text(friendlyErrorMessage(e), style: rcText(13, color: RC.red)),
+          data: (page) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Added by hand · ${page.spec.title}', style: rcText(16, weight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(label, style: rcText(12, color: RC.muted)),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    if (page.rows.isEmpty) Text('No rows added by hand.', style: rcText(13, color: RC.muted)),
+                    for (final r in page.rows)
+                      Container(
+                        key: Key('crm_hand_row_${r.id}'),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: const BoxDecoration(
+                          border: Border(bottom: BorderSide(color: RC.border)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${r.cells['client'] ?? r.cells['bride'] ?? r.cells['type'] ?? '-'}${r.day.isEmpty ? '' : ' · ${rcDay(r.day, year: true)}'}',
+                              style: rcText(13, weight: FontWeight.w700),
+                            ),
+                            Text(
+                              [
+                                'Added by ${r.addedBy.isNotEmpty ? r.addedBy : (r.by.isNotEmpty ? r.by : 'someone')}',
+                                if (r.reason.isNotEmpty) r.reason,
+                                if (r.dupOf.isNotEmpty) 'also in the ERP — counted once',
+                              ].join(' — '),
+                              style: rcText(12, color: RC.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (page.total > page.rows.length)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text('and ${page.total - page.rows.length} more in the register', style: rcText(12, color: RC.muted)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
