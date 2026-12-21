@@ -13,6 +13,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/features/consultations/controllers/consultation_provider.dart' show consultationSummaryProvider;
+import 'package:nizan_crm/features/consultations/data/consultation_summary.dart' show ConsultationSummary;
+import 'package:nizan_crm/features/consultations/presentation/screens/consultations_dashboard_screen.dart';
 import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart' show notificationsProvider;
 import 'package:nizan_crm/features/notifications/data/app_notification.dart' show NotificationPage;
 import 'package:nizan_crm/features/notifications/presentation/screens/notifications_screen.dart';
@@ -53,7 +56,7 @@ import 'fakes/ops_fakes.dart';
 import 'fakes/portfolio_fakes.dart';
 import 'fakes/sales_fakes.dart';
 import 'golden_harness.dart';
-import '../layout_overflow/fixtures.dart' show driverJobs, employee, notifications;
+import '../layout_overflow/fixtures.dart' show consultationSummary, driverJobs, employee, notifications;
 
 /// Desktop goldens run as the macOS target platform (desktop scroll bars and density), and only on macOS hosts.
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -608,6 +611,35 @@ void main() {
         ],
       );
       await expectSameDayDesktopGolden(tester, 'notifications');
+    },
+  );
+
+  // The stylist's dashboard header (row 31: greeting, Report, Schedule call). It shows today and a time-of-day greeting, so
+  // run the before and after the same day and within the same part of the day.
+  testWidgets(
+    'stylist dashboard (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/consultations/dashboard',
+        screen: (_) => const ConsultationsDashboardScreen(),
+        session: const AuthSession(
+          token: 't',
+          userId: 'u1',
+          name: 'Ameena Fathima',
+          email: 'stylist@example.com',
+          role: 'stylist',
+          employeeId: 'e1',
+        ),
+        overrides: [
+          consultationSummaryProvider.overrideWith(
+            (ref, q) async => ConsultationSummary.fromJson(consultationSummary()),
+          ),
+        ],
+      );
+      await expectSameDayDesktopGolden(tester, 'stylist_dashboard');
     },
   );
 }
