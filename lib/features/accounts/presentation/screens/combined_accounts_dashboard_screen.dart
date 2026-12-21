@@ -162,7 +162,8 @@ class _CombinedAccountsDashboardScreenState extends ConsumerState<CombinedAccoun
         PopupMenuItem(value: true, child: Row(children: [Icon(Icons.picture_as_pdf_outlined, size: 18), SizedBox(width: 10), Text('Download as PDF')])),
         PopupMenuItem(value: false, child: Row(children: [Icon(Icons.table_chart_outlined, size: 18), SizedBox(width: 10), Text('Download as CSV')])),
       ],
-      child: _HeaderButton(icon: Icons.file_download_outlined, label: 'Download Report', dimmed: summary == null),
+      // phones: a short label, so it fits beside the month (audit row 36)
+      child: _HeaderButton(icon: Icons.file_download_outlined, label: isMobile ? 'Report' : 'Download Report', dimmed: summary == null),
     );
 
     final crumbs = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -178,8 +179,11 @@ class _CombinedAccountsDashboardScreenState extends ConsumerState<CombinedAccoun
       Text('Combined Dashboard', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: crm.primary)),
     ]);
     final titleBlock = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      crumbs,
-      const SizedBox(height: 8),
+      // phones: no breadcrumb line, the app bar names the page (audit row 36)
+      if (!isMobile) ...[
+        crumbs,
+        const SizedBox(height: 8),
+      ],
       Text(
         'Combined Accounts Dashboard',
         style: TextStyle(fontSize: isMobile ? 22 : 30, fontWeight: FontWeight.w800, color: crm.textPrimary, letterSpacing: -0.6),
@@ -222,7 +226,8 @@ class _CombinedAccountsDashboardScreenState extends ConsumerState<CombinedAccoun
             if (isMobile) ...[
               titleBlock,
               const SizedBox(height: 14),
-              Wrap(spacing: 10, runSpacing: 10, children: [monthMenu, downloadMenu]),
+              // month and download on one row (audit row 36: they took a row each)
+              Row(children: [Flexible(child: monthMenu), const SizedBox(width: 10), downloadMenu]),
             ] else
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: titleBlock),
@@ -289,7 +294,16 @@ class _HeaderButton extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 19, color: crm.primary),
           const SizedBox(width: 9),
-          Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary)),
+          // phones: a long range ends with "…" instead of running out of the button
+          _phoneFlexible(
+            context,
+            Text(
+              label,
+              maxLines: context.isPhone ? 1 : null,
+              overflow: context.isPhone ? TextOverflow.ellipsis : null,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary),
+            ),
+          ),
           if (trailing != null) ...[const SizedBox(width: 4), Icon(trailing, size: 20, color: crm.textSecondary)],
         ]),
       ),
@@ -1260,6 +1274,9 @@ class _AwaitingCard extends StatelessWidget {
     );
   }
 }
+
+/// Phones: [child] shrinks to the room its Row has left (with "…"); wider screens: [child] as before.
+Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;
 
 /// Phones: [child] at least [height] tall (it grows with large text); wider screens: exactly [height], as before.
 Widget _phoneMinHeight(BuildContext context, double height, Widget child) => context.isPhone
