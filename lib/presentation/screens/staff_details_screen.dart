@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:dio/dio.dart';
-import 'dart:typed_data';
 import '../../core/models/employee.dart';
 import '../../core/theme/crm_theme.dart';
 import '../../services/employee_service.dart';
 import '../../core/models/salary_increment.dart';
-import '../../providers/dio_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/hr/data/evaluation_models.dart';
@@ -20,6 +16,8 @@ import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/complete_o
 import 'package:nizan_crm/features/hr/audit/change_history_card.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 import 'package:nizan_crm/features/portfolio/presentation/skills_chips.dart';
+import 'package:nizan_crm/features/hr/shared/employee_photo.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 final staffIncrementsProvider = FutureProvider.family.autoDispose<List<SalaryIncrement>, String>((ref, employeeId) {
   return ref.watch(employeeServiceProvider).getIncrements(employeeId);
@@ -100,7 +98,6 @@ class StaffDetailsScreen extends ConsumerStatefulWidget {
 class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
   late Employee _employee;
   bool _isUploading = false;
-  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -108,77 +105,56 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
     _employee = widget.employee;
   }
 
-  Future<void> _pickAndUploadImage() async {
+  /// A new photo for this employee: picked, sent to Cloudinary, saved as their photo.
+  Future<void> _changePhoto() async {
+    setState(() => _isUploading = true);
     try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 50,
-        maxWidth: 1080,
-      );
-      if (image == null) return;
-
-      setState(() {
-        _isUploading = true;
-      });
-
-      final Uint8List bytes = await image.readAsBytes();
-      
-      final formData = FormData.fromMap({
-        'image': MultipartFile.fromBytes(
-          bytes,
-          filename: image.name,
-        ),
-      });
-
-      final dio = ref.read(dioProvider);
-      final response = await dio.post('/upload', data: formData);
-      
-      if (response.statusCode == 200) {
-        final imageUrl = response.data['url'] as String;
-        
-        final updatedEmployee = await ref.read(employeeServiceProvider).saveEmployee(
-          id: _employee.id,
-          name: _employee.name,
-          email: _employee.email,
-          type: _employee.type,
-          artistRole: _employee.artistRole,
-          specialization: _employee.specialization,
-          phone: _employee.phone,
-          status: _employee.status,
-          regionId: _employee.regionId,
-          category: _employee.category,
-          department: _employee.department,
-          profileImage: imageUrl,
-          zoneId: _employee.zoneId,
-          stateId: _employee.stateId,
-          districtId: _employee.districtId,
-          pincodeId: _employee.pincodeId,
-        );
-
-        if (!mounted) return;
-        setState(() {
-          _employee = updatedEmployee;
-        });
-
-        ref.refreshData.employees();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Profile image updated successfully')),
-          );
-        }
-      }
+      final url = await pickAndUploadEmployeePhoto(ref);
+      if (url != null) await _savePhoto(url, 'Photo updated');
     } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(context, e);
-      }
+      if (mounted) showErrorSnackBar(context, e);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isUploading = false;
-        });
-      }
+      if (mounted) setState(() => _isUploading = false);
     }
+  }
+
+  /// Takes the photo off (asked first); their initial shows instead.
+  Future<void> _removePhoto() async {
+    if (!await confirmRemoveEmployeePhoto(context, _employee.name)) return;
+    setState(() => _isUploading = true);
+    try {
+      await _savePhoto('', 'Photo removed');
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  /// Saves [url] as the employee's photo ('' = none) — the other fields go as they are.
+  Future<void> _savePhoto(String url, String done) async {
+    final updatedEmployee = await ref.read(employeeServiceProvider).saveEmployee(
+      id: _employee.id,
+      name: _employee.name,
+      email: _employee.email,
+      type: _employee.type,
+      artistRole: _employee.artistRole,
+      specialization: _employee.specialization,
+      phone: _employee.phone,
+      status: _employee.status,
+      regionId: _employee.regionId,
+      category: _employee.category,
+      department: _employee.department,
+      profileImage: url,
+      zoneId: _employee.zoneId,
+      stateId: _employee.stateId,
+      districtId: _employee.districtId,
+      pincodeId: _employee.pincodeId,
+    );
+    if (!mounted) return;
+    setState(() => _employee = updatedEmployee);
+    ref.refreshData.employees();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
   }
 
   Future<void> _showAddIncrementDialog() async {
@@ -452,40 +428,53 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // the photo, big (tap: full screen); HR adds, changes or removes it from the button on its corner
             Center(
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  CircleAvatar(
-                    radius: 60,
-                    backgroundColor: levelColor.withValues(alpha: 0.1),
-                    backgroundImage: _employee.profileImage.isNotEmpty 
-                        ? NetworkImage(_employee.profileImage) 
-                        : null,
-                    child: _employee.profileImage.isEmpty
-                        ? Text(
-                            _employee.name.isNotEmpty
-                                ? _employee.name.substring(0, 1).toUpperCase()
-                                : '?',
-                            style: TextStyle(
-                              color: levelColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 48,
-                            ),
-                          )
-                        : null,
+                  EmployeePhoto(
+                    key: const Key('staff_photo'),
+                    url: _employee.profileImage,
+                    name: _employee.name,
+                    size: context.isPhone ? 200 : 240,
+                    color: levelColor,
+                    onTap: _employee.profileImage.isEmpty
+                        ? null
+                        : () => showEmployeePhotoViewer(context, url: _employee.profileImage, name: _employee.name),
                   ),
                   Positioned(
-                    bottom: 0,
-                    right: 0,
+                    bottom: -8,
+                    right: -8,
                     child: _isUploading
-                        ? const CircularProgressIndicator()
-                        : CircleAvatar(
-                            backgroundColor: crmColors.primary,
-                            radius: 20,
-                            child: IconButton(
-                              icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
-                              onPressed: _pickAndUploadImage,
-                            ),
+                        ? Container(
+                            width: 44,
+                            height: 44,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: crmColors.surface, shape: BoxShape.circle),
+                            child: const CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Material(
+                            color: crmColors.primary,
+                            shape: const CircleBorder(),
+                            elevation: 2,
+                            child: _employee.profileImage.isEmpty
+                                ? IconButton(
+                                    key: const Key('staff_photo_edit'),
+                                    tooltip: 'Add photo',
+                                    icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                                    onPressed: _changePhoto,
+                                  )
+                                : PopupMenuButton<String>(
+                                    key: const Key('staff_photo_edit'),
+                                    tooltip: 'Photo',
+                                    icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                                    onSelected: (v) => v == 'remove' ? _removePhoto() : _changePhoto(),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(value: 'change', child: Text('Change photo')),
+                                      PopupMenuItem(value: 'remove', child: Text('Remove photo')),
+                                    ],
+                                  ),
                           ),
                   ),
                 ],

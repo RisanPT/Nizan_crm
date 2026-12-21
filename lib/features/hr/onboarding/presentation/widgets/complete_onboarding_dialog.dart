@@ -13,6 +13,7 @@ import 'package:nizan_crm/features/hr/data/timebox_models.dart';
 import 'package:nizan_crm/features/hr/designations/data/designation_models.dart';
 import 'package:nizan_crm/features/hr/designations/service/designation_service.dart';
 import 'package:nizan_crm/features/org/services/department_service.dart';
+import 'package:nizan_crm/features/hr/shared/employee_photo.dart';
 
 /// Shows the complete employee onboarding & profile editor modal dialog.
 /// Captures identity, hierarchy, dates, compensation, statutory (EPF/ESI/UAN),
@@ -60,6 +61,8 @@ class _CompleteOnboardingDialogState
   late bool _initiateChecklist;
 
   // ── Tab 1: Personal & Contact ───────────────────────────────────────────────
+  /// The employee's photo address (Cloudinary; '' = none) — uploaded when picked, saved with the form (hr/shared/employee_photo.dart).
+  String _photo = '';
   late TextEditingController _nameCtrl;
   late TextEditingController _codeCtrl;
   late TextEditingController _emailCtrl;
@@ -221,6 +224,7 @@ class _CompleteOnboardingDialogState
     _initiateChecklist = widget.startOnboardingChecklist && e == null;
 
     // Tab 1
+    _photo = e?.profileImage ?? '';
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _codeCtrl = TextEditingController(text: e?.employeeCode ?? '');
     _emailCtrl = TextEditingController(text: e?.email ?? '');
@@ -467,6 +471,8 @@ class _CompleteOnboardingDialogState
             esiNumber: _esiNumberCtrl.text.trim(),
             timeboxEmployeeId: _timeboxEmployeeId,
             timeboxName: _timeboxName,
+            // only when HR changed it here (a photo set elsewhere meanwhile is never put back)
+            profileImage: _photo != (widget.employee?.profileImage ?? '') ? _photo : null,
             // "None" manager / no designation / Unlink Timebox must clear on save.
             sendClearableLinks: true,
           );
@@ -700,6 +706,12 @@ class _CompleteOnboardingDialogState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          EmployeePhotoField(
+            url: _photo,
+            name: _nameCtrl.text,
+            onChanged: (url) => setState(() => _photo = url),
+          ),
+          const SizedBox(height: 20),
           Row(
             children: [
               Expanded(
