@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
@@ -183,7 +184,10 @@ Widget _tileGridView(BuildContext context, CrmTheme crm, List<_Tile> tiles) {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
-      childAspectRatio: 1.25,
+      // phones: the tiles get taller with large text (same shape at normal text); wider screens: as before
+      childAspectRatio: context.isPhone
+          ? 1.25 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)
+          : 1.25,
       children: tiles.map((t) => _tileCard(context, crm, t)).toList(),
     );
   });

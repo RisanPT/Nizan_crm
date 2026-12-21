@@ -218,14 +218,8 @@ Future<void> _openEditUser(WidgetTester tester) async {
 
 /// 'screen @ size' → what overflows today (first line — the widget's file:line).
 const _knownPhoneOverflows = <String, List<String>>{
-  'HR home @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 16 pixels on the bottom. — lib/features/hr/home/presentation/screens/hr_home_screen.dart:149',
-  ],
   'marketing dashboard @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/marketing/presentation/screens/marketing_dashboard_screen.dart:297 (x16)',
-  ],
-  'profile @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 118 pixels on the right. — lib/presentation/screens/profile_screen.dart:255',
   ],
 };
 
