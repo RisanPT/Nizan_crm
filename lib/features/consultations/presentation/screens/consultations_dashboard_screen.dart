@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/auth/workspace.dart';
 import 'package:nizan_crm/core/error/errors.dart';
@@ -110,8 +111,9 @@ class _ConsultationsDashboardScreenState extends ConsumerState<ConsultationsDash
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1100),
-          child: Row(
-            children: [
+          child: _phoneTwoRows(
+            context,
+            [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,6 +155,22 @@ class _ConsultationsDashboardScreenState extends ConsumerState<ConsultationsDash
           ),
         ),
       ),
+    );
+  }
+
+  /// Phones: the greeting and date get the whole width, and the buttons go on a second row at the right ("Good after…" and
+  /// "Whole…" were cut beside them, audit row 31). Wider screens: one Row, as before. [children] = the text (an Expanded), a
+  /// gap, then the buttons.
+  Widget _phoneTwoRows(BuildContext context, List<Widget> children) {
+    if (!context.isPhone) return Row(children: children);
+    final text = children.first is Expanded ? (children.first as Expanded).child : children.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        text,
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: children.skip(2).toList()),
+      ],
     );
   }
 
