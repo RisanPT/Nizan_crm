@@ -203,6 +203,34 @@ Future<void> expectDesktopGolden(WidgetTester tester, String name) async {
   );
 }
 
+/// A folder outside the repo for same-day goldens, given with `--dart-define=SAME_DAY_GOLDENS=<absolute folder>`; empty = those
+/// tests are skipped.
+const kSameDayGoldens = String.fromEnvironment('SAME_DAY_GOLDENS');
+
+/// For a screen that shows the real date (this month, days to an event), which can't keep a stored golden: the phone work proves
+/// its desktop is unchanged on one day. Run with `--update-goldens` before the change, then without it after the change, the same
+/// day; the files go to [kSameDayGoldens].
+Future<void> expectSameDayDesktopGolden(
+  WidgetTester tester,
+  String name,
+) async {
+  expect(
+    tester.takeException(),
+    isNull,
+    reason: 'the screen drew without an error',
+  );
+  await tester.runAsync(() async {
+    for (final element in find.byType(Image).evaluate().toList()) {
+      await precacheImage((element.widget as Image).image, element);
+    }
+  });
+  await tester.pump();
+  await expectLater(
+    find.byKey(_goldenKey),
+    matchesGoldenFile(Uri.file('$kSameDayGoldens/$name.png')),
+  );
+}
+
 /// Every text on screen that shows the real today: its date in the app's usual formats, this month with its year, or a
 /// time-of-day greeting. (Fixed test data is dated 2025 – early 2026, so it never matches.)
 List<String> clockTextOnScreen(WidgetTester tester) {

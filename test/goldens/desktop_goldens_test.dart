@@ -26,7 +26,9 @@ import 'package:nizan_crm/features/portfolio/presentation/portfolio_screen.dart'
 import 'package:nizan_crm/features/sales/presentation/screens/sales_workspace_screen.dart';
 import 'package:nizan_crm/presentation/screens/artist_head_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/artist_works_screen.dart';
+import 'package:nizan_crm/presentation/screens/clients_directory_screen.dart';
 
+import 'fakes/clients_fakes.dart';
 import 'fakes/common_fakes.dart';
 import 'fakes/finance_fakes.dart';
 import 'fakes/ops_fakes.dart';
@@ -364,7 +366,11 @@ void main() {
     // desktop as it is, so this golden lets that one report through; any other error still fails it.
     final original = FlutterError.onError;
     FlutterError.onError = (details) {
-      if (details.toString().contains('ListTile background color or ink splashes may be invisible')) return;
+      if (details.toString().contains(
+        'ListTile background color or ink splashes may be invisible',
+      )) {
+        return;
+      }
       original?.call(details);
     };
     addTearDown(() => FlutterError.onError = original);
@@ -377,4 +383,22 @@ void main() {
     );
     await expectDesktopGolden(tester, 'accounts_invoices');
   });
+
+  // Clients shows this month and the days to each event from the real clock, so it can't keep a stored golden: it is compared
+  // before and after a phone change on the same day (see expectSameDayDesktopGolden).
+  testWidgets(
+    'clients directory (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/clients',
+        screen: (_) => const ClientsDirectoryScreen(),
+        session: adminSession,
+        overrides: clientsOverrides(),
+      );
+      await expectSameDayDesktopGolden(tester, 'clients_directory');
+    },
+  );
 }
