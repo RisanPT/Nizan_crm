@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/notifications/data/app_notification.dart';
@@ -270,13 +271,27 @@ class _HeaderBar extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2)),
             ),
-          if (onMarkAll != null)
+          // phones: icons with tooltips, so "1 unread" isn't cut between the two buttons (audit row 32)
+          if (onMarkAll != null && context.isPhone)
+            IconButton(
+              onPressed: onMarkAll,
+              tooltip: 'Mark all read',
+              icon: const Icon(Icons.done_all),
+            )
+          else if (onMarkAll != null)
             TextButton.icon(
               onPressed: onMarkAll,
               icon: const Icon(Icons.done_all, size: 18),
               label: const Text('Mark all read'),
             ),
-          if (onClearAll != null)
+          if (onClearAll != null && context.isPhone)
+            IconButton(
+              onPressed: onClearAll,
+              tooltip: 'Clear all',
+              color: crm.destructive,
+              icon: const Icon(Icons.clear_all_rounded),
+            )
+          else if (onClearAll != null)
             TextButton.icon(
               onPressed: onClearAll,
               style: TextButton.styleFrom(foregroundColor: crm.destructive),
