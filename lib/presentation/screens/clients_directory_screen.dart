@@ -13,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/extensions/space_extension.dart';
 import '../../core/theme/crm_theme.dart';
 import '../../core/utils/client_report_service.dart';
+import '../../core/utils/responsive_builder.dart';
+import '../../core/widgets/side_scroll_hint.dart';
 import '../../models/customer.dart';
 import '../../services/customer_service.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
@@ -249,7 +251,9 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
         _exportReport(context, ref, isExporting: isExporting);
 
     return LayoutBuilder(builder: (context, box) {
-      final width = box.maxWidth;
+      // Phones: a 16 px margin on each side (the shell gives none); the widths below are the room inside it.
+      final gutter = context.isPhone ? kPhonePageGutter : 0.0;
+      final width = box.maxWidth - gutter * 2;
       final narrow = width < 760;
       final wide = width >= 1000;
 
@@ -263,7 +267,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
           }
         },
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
           children: [
             // ── Header ──
             _Header(
@@ -868,8 +872,24 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = width < 520 ? 2 : (width < 1000 ? 3 : 6);
     const gap = 12.0;
+    if (context.isPhone) {
+      // Phones: one row, two cards in view, swiped sideways for the rest (three rows took half the screen).
+      final w = (width - gap) / 2;
+      return SideScrollHint(
+        fadeColor: Theme.of(context).scaffoldBackgroundColor,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < stats.length; i++) ...[
+              if (i > 0) const SizedBox(width: gap),
+              SizedBox(width: w, child: _StatCard(stat: stats[i])),
+            ],
+          ],
+        ),
+      );
+    }
+    final cols = width < 520 ? 2 : (width < 1000 ? 3 : 6);
     final w = (width - gap * (cols - 1)) / cols;
     return Wrap(
       spacing: gap,
@@ -888,6 +908,8 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
+    // Phones: the card grows with large text instead of a fixed 108 px that its text overflowed at 1.3x.
+    final phone = context.isPhone;
     return Material(
       color: stat.selected ? stat.color.withValues(alpha: 0.06) : crm.surface,
       borderRadius: BorderRadius.circular(16),
@@ -895,7 +917,8 @@ class _StatCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: stat.onTap,
         child: Container(
-          height: 108,
+          height: phone ? null : 108,
+          constraints: phone ? const BoxConstraints(minHeight: 108) : null,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -927,7 +950,7 @@ class _StatCard extends StatelessWidget {
                   child: Icon(stat.icon, size: 16, color: stat.color),
                 ),
               ]),
-              const Spacer(),
+              if (phone) 8.h else const Spacer(),
               Text(stat.value,
                   style: TextStyle(
                       fontSize: 24,
