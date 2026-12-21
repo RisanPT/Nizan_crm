@@ -204,6 +204,33 @@ void main() {
     },
   );
 
+  // The shell's pull-to-refresh takes the pull through the one scroll (the tab's list overscrolls into it). What a pull
+  // reloads is app_pull_to_refresh_test's: this harness does not register main.dart's provider observer.
+  testWidgets('pulling her profile down shows the shell\'s refresh spinner', (
+    t,
+  ) async {
+    await pumpPhoneScreen(
+      t,
+      _screen(),
+      phone360,
+      inspect: (t) async {
+        expect(find.byType(RefreshProgressIndicator), findsNothing);
+        final g = await t.startGesture(
+          t.getCenter(find.byKey(const Key('portfolio_phone_header'))),
+        );
+        for (var i = 0; i < 12; i++) {
+          await g.moveBy(const Offset(0, 20));
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+        await g.up();
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+      },
+    );
+  });
+
   testWidgets('a tablet keeps today\'s layout', (t) async {
     await pumpPhoneScreen(
       t,
