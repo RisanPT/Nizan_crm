@@ -73,10 +73,14 @@ class PackageFilterDropdown extends ConsumerWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
+  /// Fill the width it is given (a phone's filter row); needs a bounded width. Off: as wide as its widest package.
+  final bool expand;
+
   const PackageFilterDropdown({
     super.key,
     required this.value,
     required this.onChanged,
+    this.expand = false,
   });
 
   @override
@@ -93,6 +97,7 @@ class PackageFilterDropdown extends ConsumerWidget {
       ),
       child: DropdownButton<String>(
         value: value.isEmpty || !known ? '' : value,
+        isExpanded: expand,
         menuMaxHeight: 420,
         onChanged: (v) => onChanged(v ?? ''),
         items: [

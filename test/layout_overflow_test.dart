@@ -218,16 +218,6 @@ Future<void> _openEditUser(WidgetTester tester) async {
 
 /// 'screen @ size' → what overflows today (first line — the widget's file:line).
 const _knownPhoneOverflows = <String, List<String>>{
-  'bookings list @ 360x800': [
-    'A RenderFlex overflowed by 106 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
-    'A RenderFlex overflowed by 17 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
-    'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
-  ],
-  'bookings list @ 360x800 @1.3x': [
-    'A RenderFlex overflowed by 195 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1066',
-    'A RenderFlex overflowed by 90 pixels on the right. — lib/features/sales/presentation/screens/sales_invoices_screen.dart:1249',
-    'A RenderFlex overflowed by 34 pixels on the right. — lib/features/bookings/utils/package_filter.dart:94',
-  ],
   'accounts dashboard @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 4.0 pixels on the bottom. — lib/features/accounts/presentation/screens/combined_accounts_dashboard_screen.dart:677 (x3)',
   ],

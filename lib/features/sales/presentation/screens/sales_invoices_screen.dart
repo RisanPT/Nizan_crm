@@ -1063,9 +1063,10 @@ class SalesBookingsScreen extends HookConsumerWidget {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: crmColors.primary.withValues(alpha: 0.1)),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
+                          // phones: the two dropdowns wrap onto two lines when they don't fit one
+                          child: _phoneWrap(
+                            context,
+                            [
                               DropdownButton<String>(
                                 value: selectedFY.value,
                                 onChanged: (val) {
@@ -1081,7 +1082,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                                 underline: const SizedBox(),
                                 icon: Icon(Icons.keyboard_arrow_down, color: crmColors.primary, size: 18),
                               ),
-                              Container(margin: const EdgeInsets.symmetric(horizontal: 8), width: 1, height: 20, color: crmColors.primary.withValues(alpha: 0.2)),
+                              if (!context.isPhone) Container(margin: const EdgeInsets.symmetric(horizontal: 8), width: 1, height: 20, color: crmColors.primary.withValues(alpha: 0.2)),
                               DropdownButton<String>(
                                 value: dateBasis.value,
                                 onChanged: (val) {
@@ -1248,6 +1249,8 @@ class SalesBookingsScreen extends HookConsumerWidget {
                           ),
                           child: DropdownButton<String>(
                             value: selectedDistrictId.value.isEmpty ? 'all' : selectedDistrictId.value,
+                            // phones: fills the filter row; a long district name ends in "…"
+                            isExpanded: context.isPhone,
                             onChanged: (val) {
                               selectedDistrictId.value = val == 'all' ? '' : val!;
                             },
@@ -1258,7 +1261,12 @@ class SalesBookingsScreen extends HookConsumerWidget {
                               ),
                               ...filteredDistricts.map((d) => DropdownMenuItem(
                                     value: d.id,
-                                    child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    child: Text(
+                                      d.name,
+                                      maxLines: context.isPhone ? 1 : null,
+                                      overflow: context.isPhone ? TextOverflow.ellipsis : null,
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
                                   )),
                             ],
                             style: TextStyle(color: crmColors.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -1268,6 +1276,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                         ),
                         // ── Package (any line of the booking) Dropdown ──
                         PackageFilterDropdown(
+                          expand: context.isPhone,
                           value: selectedPackageId.value,
                           onChanged: (id) {
                             selectedPackageId.value = id;
@@ -1968,3 +1977,8 @@ class _DetailRow extends StatelessWidget {
     );
   }
 }
+
+/// Phones: [children] wrap onto more lines when they don't fit one; wider screens: one Row, as before.
+Widget _phoneWrap(BuildContext context, List<Widget> children) => context.isPhone
+    ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: children)
+    : Row(mainAxisSize: MainAxisSize.min, children: children);
