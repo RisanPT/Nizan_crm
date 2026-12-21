@@ -106,6 +106,7 @@ INVC = `lib/features/accounts/presentation/screens/accounts_invoices_screen.dart
 | 62 | 1 | C | marketingAdmin · several | AppBar titles | Text cut | ✔ "Marketing Intelligen…", "Weekly Growth Sco…", "Portfolio Managem…" | Shorter phone titles (copy) — your call | open |
 | 63 | 1 | C | admin, crm · add booking | AB:1583 | Ad-hoc breakpoint | code: rows stack below 560, 2 columns at 560–599 (fine) | `isMobile` | open |
 | 64 | 3 | A | fleetManager · Fleet Vehicles | `fleet_vehicles_screen.dart`:557-575 | Text cut / overflow | test: a vehicle card's tag row (RENTED / fuel / category / efficiency, then the status) runs 45 px past a 360 px screen; found 21 Dec 2026 while fixing #44 (the page wasn't in the phone set) | Tags wrap left of the status | fixed d2197f5 |
+| 65 | 3 | A | admin / HR · Staff Details (`/staff/:id`) | `staff_details_screen.dart`:263, 917, 1053, 1109 | Text cut / overflow | test: at 390 px six rows run past the screen (31–635 px): the 5-Pillar Scorecard header, the salary-history header, the info rows and the amber notice; found 21 Dec 2026 while adding the big employee photo (the page wasn't in the phone set; the photo itself never overflows — `test/employee_photo_test.dart`) | Wrap / Expanded on phones only | open |
 
 ## Shared fixes (one change, many screens) — Phase 1
 
