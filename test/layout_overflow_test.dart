@@ -229,9 +229,6 @@ const _knownPhoneOverflows = <String, List<String>>{
   'admin dashboard @ 360x800': [
     'A RenderFlex overflowed by 22 pixels on the right. — lib/presentation/screens/dashboard_screen.dart:725',
   ],
-  'profile @ 360x800': [
-    'A RenderFlex overflowed by 33 pixels on the right. — lib/presentation/screens/profile_screen.dart:255',
-  ],
   'sales home @ 360x800 @1.3x': [
     'A RenderFlex overflowed by 130 pixels on the right. — lib/features/sales/presentation/screens/sales_person_dashboard_screen.dart:827',
   ],

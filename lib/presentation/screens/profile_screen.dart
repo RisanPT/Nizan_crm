@@ -4,6 +4,7 @@ import '../../core/error/errors.dart';
 import '../../core/extensions/space_extension.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/crm_theme.dart';
+import '../../core/utils/responsive_builder.dart';
 import '../../core/models/employee.dart';
 import '../../core/auth/workspace.dart' show effectiveAccessProvider;
 import '../../features/portfolio/services/portfolio_service.dart' show portfolioMeProvider;
@@ -251,10 +252,10 @@ class ProfileScreen extends ConsumerWidget {
               ),
               8.h,
 
-              // Role & Specialty Badge
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
+              // Role & Specialty Badge (phones: a long specialty goes to a second line)
+              _badgeRow(
+                context,
+                [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
@@ -755,3 +756,8 @@ class _ProfileTile extends StatelessWidget {
     );
   }
 }
+
+/// Phones: the role and specialty badges wrap, centred, when they don't fit one line. Wider screens: the Row as before.
+Widget _badgeRow(BuildContext context, List<Widget> children) => context.isPhone
+    ? Wrap(alignment: WrapAlignment.center, runSpacing: 6, children: children)
+    : Row(mainAxisAlignment: MainAxisAlignment.center, children: children);
