@@ -157,9 +157,12 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
         child: ListView(
           padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, 16, isMobile ? 16 : 24, 96),
           children: [
-            Text('Cash In / Out',
-                style: TextStyle(fontSize: isMobile ? 22 : 28, fontWeight: FontWeight.w800, color: crm.textPrimary)),
-            const SizedBox(height: 4),
+            // phones: the app bar already says "Cash In / Out" (audit row 44)
+            if (!context.isPhone) ...[
+              Text('Cash In / Out',
+                  style: TextStyle(fontSize: isMobile ? 22 : 28, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+              const SizedBox(height: 4),
+            ],
             Text('Money received and paid by Accounts. Every entry posts to the books and moves Bank & Cash balances.',
                 style: TextStyle(fontSize: 13, color: crm.textSecondary)),
             const SizedBox(height: 16),

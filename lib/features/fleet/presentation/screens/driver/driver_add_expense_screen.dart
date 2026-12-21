@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 import 'package:nizan_crm/features/fleet/presentation/widgets/bill_attachment_field.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 /// Extracts the vehicle id out of a job's `vehicleId`, which the API returns
 /// either as a raw id string or as a populated vehicle object.
@@ -361,7 +362,8 @@ class DriverAddExpenseScreen extends HookConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Expense'), centerTitle: true),
+      // phones, on the Expense tab: the shell's bar already says "Add Expense", so no second bar (audit row 44)
+      appBar: context.isPhone && jobId == null ? null : AppBar(title: const Text('Add Expense'), centerTitle: true),
       // Scrollable: the form grows with the trip picker and has to stay
       // usable on a short phone screen with the keyboard open.
       body: SingleChildScrollView(

@@ -121,17 +121,19 @@ class InvHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: crm.textPrimary,
-                  letterSpacing: -0.4,
+              // phones: the app bar already names the page (audit row 44)
+              if (!context.isPhone)
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: crm.textPrimary,
+                    letterSpacing: -0.4,
+                  ),
                 ),
-              ),
               if (subtitle != null) ...[
-                const SizedBox(height: 2),
+                if (!context.isPhone) const SizedBox(height: 2),
                 Text(
                   subtitle!,
                   style: TextStyle(fontSize: 12.5, color: crm.textSecondary),

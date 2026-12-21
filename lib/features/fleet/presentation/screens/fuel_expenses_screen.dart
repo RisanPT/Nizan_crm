@@ -220,11 +220,13 @@ class _FuelExpensesScreenState extends ConsumerState<FuelExpensesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Fleet Expenses',
-                  style: TextStyle(
-                      fontSize: isMobile ? 20 : 24,
-                      fontWeight: FontWeight.w800,
-                      color: crm.textPrimary)),
+              // phones: the app bar already says "Fleet Expenses"; here it wrapped to two lines (audit row 44)
+              if (!context.isPhone)
+                Text('Fleet Expenses',
+                    style: TextStyle(
+                        fontSize: isMobile ? 20 : 24,
+                        fontWeight: FontWeight.w800,
+                        color: crm.textPrimary)),
               if (!isMobile)
                 Text('Fuel, tolls, parking, service and driver costs',
                     style: TextStyle(fontSize: 13, color: crm.textSecondary)),

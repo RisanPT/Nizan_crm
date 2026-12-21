@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 /// A single stat rendered inside [FleetStatStrip].
 ///
@@ -141,18 +142,20 @@ class FleetMobileHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: crmColors.textPrimary,
-                      letterSpacing: -0.4,
-                      height: 1.1,
+                  // phones: the app bar already names the page (audit row 44: "Fleet Assignments" / "Assignments")
+                  if (!context.isPhone)
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: crmColors.textPrimary,
+                        letterSpacing: -0.4,
+                        height: 1.1,
+                      ),
                     ),
-                  ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 2),
+                    if (!context.isPhone) const SizedBox(height: 2),
                     Text(
                       subtitle!,
                       style: TextStyle(
