@@ -89,4 +89,93 @@ void main() {
       expect(run.summaries, isEmpty, reason: 'no overflow');
     },
   );
+
+  // Row 23: the Logistics & Location grid went to one column only below 400 px, so 412–599 px phones got two cramped columns.
+  // Row 24 (not a bug): a look card's remove (✕) is a 16 px icon with no padding, but Material pads its tap area to 48 px on
+  // phones; this keeps it that way.
+  testWidgets(
+    '560x900: Logistics is one column; a look\'s remove keeps a 48 px tap area',
+    (t) async {
+      final run = await pumpPhoneScreen(
+        t,
+        _screen,
+        const PhoneConfig('560x900', Size(560, 900), 1),
+        inspect: (t) async {
+          final logistics = find.text(
+            'Logistics & Location',
+            skipOffstage: false,
+          );
+          await t.ensureVisible(logistics);
+          await t.pump();
+          await t.tap(logistics);
+          await t.pumpAndSettle();
+          final grids = find.byWidgetPredicate(
+            (w) =>
+                w is GridView &&
+                w.gridDelegate is SliverGridDelegateWithFixedCrossAxisCount,
+            skipOffstage: false,
+          );
+          final counts = [
+            for (final e in grids.evaluate())
+              ((e.widget as GridView).gridDelegate
+                      as SliverGridDelegateWithFixedCrossAxisCount)
+                  .crossAxisCount,
+          ];
+          expect(counts, isNotEmpty);
+          expect(
+            counts.every((c) => c == 1),
+            isTrue,
+            reason: 'one column on phones: $counts',
+          );
+
+          // the looks are in the collapsed "Service Specifics & Media" section
+
+          final media = find.text(
+            'Service Specifics & Media',
+            skipOffstage: false,
+          );
+
+          await Scrollable.ensureVisible(t.element(media), alignment: 0.3);
+
+          await t.pumpAndSettle();
+
+          await t.tap(media);
+
+          await t.pumpAndSettle();
+
+          final looks = find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == '_LookCard',
+            skipOffstage: false,
+          );
+          final addLook = find.text('+ Add Look', skipOffstage: false);
+          final before = looks.evaluate().length;
+          // mid-screen: the save bar covers the bottom edge
+          await Scrollable.ensureVisible(t.element(addLook), alignment: 0.5);
+          await t.pumpAndSettle();
+          await t.tap(addLook);
+          await t.pumpAndSettle();
+          expect(looks.evaluate().length, before + 1);
+          final remove = find.byTooltip(
+            'Remove this look',
+            skipOffstage: false,
+          );
+          expect(remove, findsWidgets);
+          await Scrollable.ensureVisible(
+            t.element(remove.first),
+            alignment: 0.5,
+          );
+          await t.pumpAndSettle();
+          // the IconButton's whole box: the 40 px button and the tap padding around it
+          final r = t.getRect(
+            find
+                .ancestor(of: remove.first, matching: find.byType(IconButton))
+                .first,
+          );
+          expect(r.width, greaterThanOrEqualTo(48));
+          expect(r.height, greaterThanOrEqualTo(48));
+        },
+      );
+      expect(run.summaries, isEmpty, reason: 'no overflow');
+    },
+  );
 }

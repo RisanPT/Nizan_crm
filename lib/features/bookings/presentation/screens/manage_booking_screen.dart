@@ -2611,7 +2611,8 @@ class ManageBookingScreen extends HookConsumerWidget {
         children: [
           LayoutBuilder(
             builder: (ctx, constraints) {
-              final narrow = constraints.maxWidth < 400;
+              // one column on every phone (audit row 23: 412–599 px phones got two cramped columns)
+              final narrow = constraints.maxWidth < 400 || ctx.isPhone;
               return Column(
                crossAxisAlignment: CrossAxisAlignment.start,
                children: [
