@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart';
@@ -826,12 +827,18 @@ class _EodBannerCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'End of Day (EOD) Report',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: crm.textPrimary,
+                        // phones: the title takes the room left and wraps (up to 2 lines) instead of running off the card
+                        _phoneFlexible(
+                          context,
+                          Text(
+                            'End of Day (EOD) Report',
+                            maxLines: context.isPhone ? 2 : null,
+                            overflow: context.isPhone ? TextOverflow.ellipsis : null,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                              color: crm.textPrimary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -891,3 +898,5 @@ class _EodBannerCard extends StatelessWidget {
   }
 }
 
+/// Phones: [child] takes the room left in its Row (and wraps); wider screens: [child] as before.
+Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;
