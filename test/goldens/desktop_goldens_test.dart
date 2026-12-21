@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/features/sales/presentation/screens/sales_invoices_screen.dart';
 import 'package:nizan_crm/features/sales/presentation/screens/sales_person_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/dashboard_screen.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart'
@@ -537,6 +538,30 @@ void main() {
         ),
       );
       await expectSameDayDesktopGolden(tester, 'sales_home');
+    },
+  );
+
+  // The sales Bookings list picks this financial year from the real clock: compared before and after a phone change on the
+  // same day. Its filter row (FY, date basis, months, district, package) is what changes on phones.
+  testWidgets(
+    'sales bookings (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/sales',
+        screen: (_) => const SalesBookingsScreen(),
+        session: const AuthSession(
+          token: 't',
+          userId: 'u3',
+          name: 'Anjali Menon',
+          email: 'sales@example.com',
+          role: 'sales',
+          employeeId: 's1',
+        ),
+      );
+      await expectSameDayDesktopGolden(tester, 'sales_bookings');
     },
   );
 
