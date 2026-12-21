@@ -177,7 +177,10 @@ class _AccountsCollectionsScreenState
     final crm = context.crmColors;
     final isMobile = ResponsiveBuilder.isMobile(context);
 
-    return Column(
+    // phones: a 16 px page gutter (the title, tabs and cards touched the screen edge) and no breadcrumb line
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? kPhonePageGutter : 0),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // ── Header ──────────────────────────────────────────────────────────
@@ -188,6 +191,7 @@ class _AccountsCollectionsScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (!isMobile) ...[
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -208,6 +212,7 @@ class _AccountsCollectionsScreenState
                     ),
                   ),
                   const SizedBox(height: 6),
+                  ],
                   Text(
                     _tabController.index == 1 ? 'Invoices & Balances' : 'Finance & Invoices',
                     style: theme.textTheme.headlineMedium?.copyWith(
@@ -395,6 +400,7 @@ class _AccountsCollectionsScreenState
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -955,13 +961,17 @@ class _AccountsCollectionsScreenState
                 ),
               ),
             )
+          else if (context.isPhone)
+            // phones: one card per collection, actions on the card (the table was 680 px wide and its actions were the
+            // last, off-screen column)
+            _buildCollectionCards(context, crm, page)
           else
             _buildHighFidelityTable(context, crm, page),
 
           const SizedBox(height: 14),
 
           // Table Footer
-          _buildTableFooter(crm, page),
+          _buildTableFooter(crm, page, phone: context.isPhone),
         ],
       ),
     );
@@ -1227,88 +1237,250 @@ class _AccountsCollectionsScreenState
         ),
         // Actions
         DataCell(
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz_rounded, size: 20, color: Color(0xFF6B7280)),
-            tooltip: 'Actions',
-            onSelected: (action) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!context.mounted) return;
-                switch (action) {
-                  case 'verify':
-                    _verifyCollectionFlow(context, ref, c);
-                    break;
-                  case 'reject':
-                    _rejectCollectionFlow(context, ref, c);
-                    break;
-                  case 'edit':
-                    _showEditCollectionDialog(context, ref, c);
-                    break;
-                  case 'details':
-                    _showCollectionDetails(context, ref, c);
-                    break;
-                  case 'delete':
-                    _showDeleteCollectionDialog(context, ref, c);
-                    break;
-                }
-              });
-            },
-            itemBuilder: (_) => [
-              if (c.status == 'pending') ...[
-                const PopupMenuItem(
-                  value: 'verify',
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle_outline, color: Color(0xFF2E7D32), size: 18),
-                      SizedBox(width: 8),
-                      Text('Verify / Approve'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'reject',
-                  child: Row(
-                    children: [
-                      Icon(Icons.cancel_outlined, color: Color(0xFFC62828), size: 18),
-                      SizedBox(width: 8),
-                      Text('Reject'),
-                    ],
-                  ),
-                ),
+          _collectionActionsMenu(context, c),
+        ),
+      ],
+    );
+  }
+
+  /// A collection's actions (verify / reject while pending, edit, details, delete) behind a ⋯ button.
+  Widget _collectionActionsMenu(BuildContext context, ArtistCollection c) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_horiz_rounded, size: 20, color: Color(0xFF6B7280)),
+      tooltip: 'Actions',
+      onSelected: (action) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          switch (action) {
+            case 'verify':
+              _verifyCollectionFlow(context, ref, c);
+              break;
+            case 'reject':
+              _rejectCollectionFlow(context, ref, c);
+              break;
+            case 'edit':
+              _showEditCollectionDialog(context, ref, c);
+              break;
+            case 'details':
+              _showCollectionDetails(context, ref, c);
+              break;
+            case 'delete':
+              _showDeleteCollectionDialog(context, ref, c);
+              break;
+          }
+        });
+      },
+      itemBuilder: (_) => [
+        if (c.status == 'pending') ...[
+          const PopupMenuItem(
+            value: 'verify',
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_outline, color: Color(0xFF2E7D32), size: 18),
+                SizedBox(width: 8),
+                Text('Verify / Approve'),
               ],
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit_outlined, size: 18),
-                    SizedBox(width: 8),
-                    Text('Edit Collection'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'details',
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, size: 18),
-                    SizedBox(width: 8),
-                    Text('View Details'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_outline, color: Colors.red, size: 18),
-                    SizedBox(width: 8),
-                    Text('Delete', style: TextStyle(color: Colors.red)),
-                  ],
-                ),
-              ),
+            ),
+          ),
+          const PopupMenuItem(
+            value: 'reject',
+            child: Row(
+              children: [
+                Icon(Icons.cancel_outlined, color: Color(0xFFC62828), size: 18),
+                SizedBox(width: 8),
+                Text('Reject'),
+              ],
+            ),
+          ),
+        ],
+        const PopupMenuItem(
+          value: 'edit',
+          child: Row(
+            children: [
+              Icon(Icons.edit_outlined, size: 18),
+              SizedBox(width: 8),
+              Text('Edit Collection'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'details',
+          child: Row(
+            children: [
+              Icon(Icons.info_outline, size: 18),
+              SizedBox(width: 8),
+              Text('View Details'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(Icons.delete_outline, color: Colors.red, size: 18),
+              SizedBox(width: 8),
+              Text('Delete', style: TextStyle(color: Colors.red)),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  /// Phones: the page's collections as cards: client, booking, amount, artist, status and date, with Verify / Reject for a
+  /// pending one and the same ⋯ actions; tapping a card opens its details.
+  Widget _buildCollectionCards(BuildContext context, CrmTheme crm, FinancePage<ArtistCollection> page) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final c in page.items) ...[
+          _collectionCard(context, crm, c),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _collectionCard(BuildContext context, CrmTheme crm, ArtistCollection c) {
+    final clientName = c.booking?.customerName ?? c.trial?.clientName ?? 'Unknown Client';
+    final bookingNo = c.booking?.bookingNumber ??
+        (c.trial != null ? (c.trial!.trialNumber.isNotEmpty ? c.trial!.trialNumber : 'Trial') : 'BK-N/A');
+    final artistName = c.employee?.name ?? '—';
+    void later(void Function() action) => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) action();
+        });
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: crm.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _showCollectionDetails(context, ref, c),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          clientName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF111827)),
+                        ),
+                        // Invisible matcher for test runner (as in the table)
+                        Opacity(
+                          opacity: 0,
+                          child: SizedBox(width: 0, height: 0, child: Text('$clientName  •  ${_currency(c.amount)}')),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F4F6),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            bookingNo,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF4B5563)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      rupeesWhole(c.amount),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Color(0xFF111827)),
+                    ),
+                  ),
+                  _collectionActionsMenu(context, c),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 11,
+                        backgroundColor: const Color(0xFFE5E7EB),
+                        child: Text(
+                          _initials(artistName),
+                          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF374151)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          artistName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, color: Color(0xFF111827), fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ],
+                  ),
+                  _buildStatusBadge(c.status),
+                  Text(
+                    DateFormat('MMM dd, yyyy').format(c.date),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                  ),
+                ],
+              ),
+              if (c.status == 'pending') ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => later(() => _rejectCollectionFlow(context, ref, c)),
+                          icon: const Icon(Icons.cancel_outlined, size: 18),
+                          label: const Text('Reject'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFC62828),
+                            side: const BorderSide(color: Color(0xFFFFCDD2)),
+                            minimumSize: const Size(0, 44),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => later(() => _verifyCollectionFlow(context, ref, c)),
+                          icon: const Icon(Icons.check_circle_outline, size: 18),
+                          label: const Text('Verify'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF2E7D32),
+                            minimumSize: const Size(0, 44),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1367,12 +1539,13 @@ class _AccountsCollectionsScreenState
     }
   }
 
-  Widget _buildTableFooter(CrmTheme crm, FinancePage<ArtistCollection> page) {
+  Widget _buildTableFooter(CrmTheme crm, FinancePage<ArtistCollection> page, {bool phone = false}) {
     final start = (page.page - 1) * page.limit + 1;
     final end = ((page.page - 1) * page.limit + page.items.length).clamp(0, page.totalItems);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    // phones: two lines that fit (in the sideways scroll, Previous / Next were off screen); desktop: one scrolling row
+    return _PagerFooterLayout(
+      phone: phone,
       child: Row(
         children: [
           Text(
@@ -1478,7 +1651,7 @@ class _AccountsCollectionsScreenState
                   color: crm.textPrimary,
                 ),
               ),
-              Container(
+              _phoneFit(context, Container(
                 decoration: BoxDecoration(
                   color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(20),
@@ -1533,7 +1706,7 @@ class _AccountsCollectionsScreenState
                     ),
                   ],
                 ),
-              ),
+              )),
             ],
           ),
           const SizedBox(height: 20),
@@ -2709,6 +2882,10 @@ class _InvoiceBalancesTabState extends ConsumerState<_InvoiceBalancesTab> {
                       : 'No invoices in this period.',
                 ),
               )
+            else if (context.isPhone)
+              // phones: one card per booking, the totals in a card at the end (the table was ~1225 px wide, its actions
+              // far right)
+              _invoiceCards(crm, pageItems, t)
             else
               LayoutBuilder(
                 builder: (ctx, cons) {
@@ -3699,76 +3876,235 @@ class _InvoiceBalancesTabState extends ConsumerState<_InvoiceBalancesTab> {
           _cellBox(
             44 * scale,
             false,
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz_rounded, size: 20, color: crm.textSecondary),
-              tooltip: 'Actions',
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              onSelected: (val) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  switch (val) {
-                    case 'details':
-                      _showInvoiceDetails(context, s);
-                      break;
-                    case 'payment':
-                      _showRecordPaymentSnackbar(context);
-                      break;
-                    case 'reminder':
-                      _showSendReminderSnackbar(context);
-                      break;
-                    case 'download':
-                      _download([s]);
-                      break;
-                  }
-                });
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'details',
-                  child: Row(
-                    children: [
-                      Icon(Icons.visibility_outlined, size: 16),
-                      SizedBox(width: 8),
-                      Text('View Details'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'payment',
-                  child: Row(
-                    children: [
-                      Icon(Icons.add_card_outlined, size: 16),
-                      SizedBox(width: 8),
-                      Text('Record Payment'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'reminder',
-                  child: Row(
-                    children: [
-                      Icon(Icons.send_outlined, size: 16),
-                      SizedBox(width: 8),
-                      Text('Send Reminder'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'download',
-                  child: Row(
-                    children: [
-                      Icon(Icons.download_outlined, size: 16),
-                      SizedBox(width: 8),
-                      Text('Download Invoice'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            _invoiceActionsMenu(crm, s),
           ),
         ],
       ),
     );
+  }
+
+  /// A booking's invoice actions (details, record payment, reminder, download) behind a ⋯ button.
+  Widget _invoiceActionsMenu(CrmTheme crm, _BookingInvoiceSummary s) {
+    return PopupMenuButton<String>(
+      icon: Icon(Icons.more_horiz_rounded, size: 20, color: crm.textSecondary),
+      tooltip: 'Actions',
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      onSelected: (val) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          switch (val) {
+            case 'details':
+              _showInvoiceDetails(context, s);
+              break;
+            case 'payment':
+              _showRecordPaymentSnackbar(context);
+              break;
+            case 'reminder':
+              _showSendReminderSnackbar(context);
+              break;
+            case 'download':
+              _download([s]);
+              break;
+          }
+        });
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: 'details',
+          child: Row(
+            children: [
+              Icon(Icons.visibility_outlined, size: 16),
+              SizedBox(width: 8),
+              Text('View Details'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'payment',
+          child: Row(
+            children: [
+              Icon(Icons.add_card_outlined, size: 16),
+              SizedBox(width: 8),
+              Text('Record Payment'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'reminder',
+          child: Row(
+            children: [
+              Icon(Icons.send_outlined, size: 16),
+              SizedBox(width: 8),
+              Text('Send Reminder'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'download',
+          child: Row(
+            children: [
+              Icon(Icons.download_outlined, size: 16),
+              SizedBox(width: 8),
+              Text('Download Invoice'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Phones: the page's bookings as cards (client, date, invoice / booking number, balance and status, then the other
+  /// amounts, collector and service), with the same ⋯ actions; tapping a card opens its details. The totals follow in a card.
+  Widget _invoiceCards(CrmTheme crm, List<_BookingInvoiceSummary> pageItems, _Totals t) {
+    final cur = widget.currency;
+    Widget pair(String label, String value, {Color? color, bool bold = false}) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('$label ', style: TextStyle(fontSize: 11.5, color: crm.textSecondary)),
+            Text(
+              value,
+              style: TextStyle(fontSize: 12.5, fontWeight: bold ? FontWeight.w800 : FontWeight.w600, color: color ?? crm.textPrimary),
+            ),
+          ],
+        );
+    final cards = <Widget>[];
+    for (final s in pageItems) {
+      final b = s.booking;
+      final paid = b.isFullyPaid;
+      final bal = paid ? 0.0 : b.balanceDue;
+      final collectedBy = _collectedBy(s);
+      cards.add(
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: crm.border.withValues(alpha: 0.8)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _showInvoiceDetails(context, s),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b.customerName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: crm.textPrimary),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${widget.fmt(b.serviceStart)} · ${b.hasInvoiceNumber ? b.invoiceNumber : '#${b.displayBookingNumber}'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: crm.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            cur(bal),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: paid ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _statusChip(crm, paid),
+                        ],
+                      ),
+                      _invoiceActionsMenu(crm, s),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Wrap(
+                      spacing: 14,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        pair('Total', cur(b.totalPrice)),
+                        if (b.discountAmount > 0) pair('Discount', '− ${cur(b.discountAmount)}', color: const Color(0xFFDC2626)),
+                        pair('Advance', cur(b.advanceAmount)),
+                        pair('Collected', cur(b.collectedAmount)),
+                        if (collectedBy != '—')
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.person_outline, size: 14, color: crm.primary),
+                              const SizedBox(width: 4),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 200),
+                                child: Text(
+                                  collectedBy,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: crm.textPrimary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        _serviceBadge(b.service),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      cards.add(const SizedBox(height: 10));
+    }
+    cards.add(
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: crm.primary.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: crm.primary.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text('TOTAL', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: crm.primary)),
+                const Spacer(),
+                pair('Balance', cur(t.balance), color: const Color(0xFFDC2626), bold: true),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                pair('Total', cur(t.total), bold: true),
+                pair('Discount', t.discount > 0 ? '− ${cur(t.discount)}' : '—', bold: true),
+                pair('Advance', cur(t.advance), bold: true),
+                pair('Collected', cur(t.collected), bold: true),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cards);
   }
 
   Widget _totalsRow(CrmTheme crm, double scale, _Totals t) {
@@ -4457,3 +4793,33 @@ class _DonutChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DonutChartPainter oldDelegate) => true;
 }
+
+/// The Collections pager. [child] is its Row: the "Showing …" text, a gap, the page-size menu, a gap, Previous, a gap, Next.
+/// Desktop: that Row in a sideways scroll, as before. Phones: the text and the page-size menu, then Previous and Next sharing
+/// the width.
+class _PagerFooterLayout extends StatelessWidget {
+  const _PagerFooterLayout({required this.phone, required this.child});
+
+  final bool phone;
+  final Row child;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = child.children;
+    if (!phone || parts.length != 7) return SingleChildScrollView(scrollDirection: Axis.horizontal, child: child);
+    Widget stretch(Widget w) => Expanded(child: SizedBox(height: 44, child: w));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [Expanded(child: parts[0]), const SizedBox(width: 8), parts[2]]),
+        const SizedBox(height: 10),
+        Row(children: [stretch(parts[4]), const SizedBox(width: 8), stretch(parts[6])]),
+      ],
+    );
+  }
+}
+
+/// Phones: shrinks [child] to fit when it is wider than the room (large text); desktop and tablet get [child] unchanged.
+Widget _phoneFit(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child)
+    : child;

@@ -196,6 +196,9 @@ Future<void> _open(WidgetTester t, {_Server? server, _Books? books, double w = 1
 }
 
 Future<void> _openInvoices(WidgetTester t) async {
+  // On phones the tab bar scrolls sideways: bring the tab into view first, as a person would.
+  await t.ensureVisible(find.text('Invoice Balances'));
+  await t.pumpAndSettle();
   await t.tap(find.text('Invoice Balances'));
   await t.pumpAndSettle();
 }
