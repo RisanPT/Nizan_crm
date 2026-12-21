@@ -226,7 +226,8 @@ class _BookingRequestsScreenState extends ConsumerState<BookingRequestsScreen> {
     }
 
     return SelectionArea(
-      child: asyncBookings.when(
+      // phones: 16 px sides, like the other pages (audit row 39)
+      child: _phoneSides(context, asyncBookings.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, stack) => AppErrorView(
         error: error,
@@ -380,7 +381,8 @@ class _BookingRequestsScreenState extends ConsumerState<BookingRequestsScreen> {
               ),
               14.h,
             ],
-            if (isMobile && pendingEntries.isNotEmpty)
+            // phones: only once something is ticked; "Bulk Accept (0)" took a full row (audit row 39)
+            if (isMobile && pendingEntries.isNotEmpty && (_selectedIds.isNotEmpty || _bulkSaving))
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: SizedBox(
@@ -644,7 +646,7 @@ class _BookingRequestsScreenState extends ConsumerState<BookingRequestsScreen> {
           ],
         );
       },
-      ),
+      )),
     );
   }
 }
@@ -924,8 +926,9 @@ class _MobileBookingRequestCard extends StatelessWidget {
                     Checkbox(
                       value: selected,
                       onChanged: onSelected,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      // phones: the usual 48 px tap area, not ~32 (audit row 40)
+                      visualDensity: context.isPhone ? null : VisualDensity.compact,
+                      materialTapTargetSize: context.isPhone ? null : MaterialTapTargetSize.shrinkWrap,
                     ),
                   ],
                 ),
@@ -1171,3 +1174,8 @@ class _BookingRequestEntry {
   String get summaryLabel =>
       eventSlot.trim().isEmpty ? service : '$service • ${eventSlot.trim()}';
 }
+
+/// Phones: [child] with the 16 px page sides; wider screens: [child] as before.
+Widget _phoneSides(BuildContext context, Widget child) => context.isPhone
+    ? Padding(padding: const EdgeInsets.symmetric(horizontal: kPhonePageGutter), child: child)
+    : child;
