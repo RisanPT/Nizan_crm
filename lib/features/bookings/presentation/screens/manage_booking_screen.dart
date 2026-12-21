@@ -3161,6 +3161,28 @@ class ManageBookingScreen extends HookConsumerWidget {
               final slot = item.eventSlot.trim();
               final dates = datesLabel(item);
               final isSelectedForPrint = selectedPrintItemIndices.value.contains(index);
+              // phones (audit row 22): the price goes under the name and edit / PDF / remove into one ⋯ menu
+              final phone = context.isPhone;
+              final removable = items.length > 1 && !shootDecidesMakeup(booking);
+              void editPackage() => context.go(
+                  '/booking/manage/${booking.id}?entry=${Uri.encodeComponent('${booking.id}::$index::0')}');
+              Future<void> printPackage() async {
+                final singleItemBooking = booking.copyWith(
+                  bookingItems: [item],
+                  totalPrice: item.totalPrice,
+                  advanceAmount: item.advanceAmount,
+                );
+                try {
+                  await printBookingDetails(
+                    singleItemBooking,
+                    variant: BookingPrintVariant.clientConfirmation,
+                  );
+                } catch (e) {
+                  if (context.mounted) showErrorSnackBar(context, e);
+                }
+              }
+              void removePackage() => _removeBookingItem(
+                  context, ref, booking, index, currentItemIndex);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -3210,13 +3232,21 @@ class ManageBookingScreen extends HookConsumerWidget {
                                 ].join(' · '),
                                 style: TextStyle(
                                     fontSize: 12, color: crm.textSecondary)),
+                            if (phone) ...[
+                              2.h,
+                              Text('₹${item.totalPrice.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800)),
+                            ],
                           ],
                         ),
                       ),
-                      8.w,
-                      Text('₹${item.totalPrice.toStringAsFixed(0)}',
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w800)),
+                      if (!phone) ...[
+                        8.w,
+                        Text('₹${item.totalPrice.toStringAsFixed(0)}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                      ],
                       6.w,
                       if (isCurrent)
                         Container(
@@ -3232,44 +3262,66 @@ class ManageBookingScreen extends HookConsumerWidget {
                                   fontSize: 9,
                                   fontWeight: FontWeight.w800)),
                         )
-                      else
+                      else if (!phone)
                         IconButton(
                           tooltip: 'Edit this package',
                           visualDensity: VisualDensity.compact,
                           icon: Icon(Icons.edit_outlined,
                               size: 18, color: crm.textSecondary),
-                          onPressed: () => context.go(
-                              '/booking/manage/${booking.id}?entry=${Uri.encodeComponent('${booking.id}::$index::0')}'),
+                          onPressed: editPackage,
                         ),
-                      IconButton(
-                        tooltip: 'Print single PDF',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.picture_as_pdf_outlined,
-                            size: 18, color: Colors.blueGrey),
-                        onPressed: () async {
-                          final singleItemBooking = booking.copyWith(
-                            bookingItems: [item],
-                            totalPrice: item.totalPrice,
-                            advanceAmount: item.advanceAmount,
-                          );
-                          try {
-                            await printBookingDetails(
-                              singleItemBooking,
-                              variant: BookingPrintVariant.clientConfirmation,
-                            );
-                          } catch (e) {
-                            if (context.mounted) showErrorSnackBar(context, e);
-                          }
-                        },
-                      ),
-                      if (items.length > 1 && !shootDecidesMakeup(booking))
+                      if (!phone)
+                        IconButton(
+                          tooltip: 'Print single PDF',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(Icons.picture_as_pdf_outlined,
+                              size: 18, color: Colors.blueGrey),
+                          onPressed: printPackage,
+                        ),
+                      if (!phone && removable)
                         IconButton(
                           tooltip: 'Remove this package',
                           visualDensity: VisualDensity.compact,
                           icon: Icon(Icons.delete_outline,
                               size: 18, color: crm.destructive),
-                          onPressed: () => _removeBookingItem(
-                              context, ref, booking, index, currentItemIndex),
+                          onPressed: removePackage,
+                        ),
+                      if (phone)
+                        PopupMenuButton<String>(
+                          key: Key('package_menu_$index'),
+                          tooltip: 'Package actions',
+                          icon: Icon(Icons.more_vert, color: crm.textSecondary),
+                          onSelected: (v) => switch (v) {
+                            'edit' => editPackage(),
+                            'pdf' => printPackage(),
+                            'remove' => removePackage(),
+                            _ => null,
+                          },
+                          itemBuilder: (_) => [
+                            if (!isCurrent)
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: ListTile(
+                                  leading: Icon(Icons.edit_outlined),
+                                  title: Text('Edit this package'),
+                                ),
+                              ),
+                            const PopupMenuItem(
+                              value: 'pdf',
+                              child: ListTile(
+                                leading: Icon(Icons.picture_as_pdf_outlined),
+                                title: Text('Print single PDF'),
+                              ),
+                            ),
+                            if (removable)
+                              const PopupMenuItem(
+                                value: 'remove',
+                                child: ListTile(
+                                  leading: Icon(Icons.delete_outline),
+                                  title: Text('Remove this package'),
+                                ),
+                              ),
+                          ],
                         ),
                     ],
                   ),

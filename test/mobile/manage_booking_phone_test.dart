@@ -46,4 +46,47 @@ void main() {
       },
     );
   }
+
+  // Row 22: a package row left ~55 px for its name beside the price and three small icons. On phones the price is under the
+  // name and edit / PDF / remove are in one ⋯ menu.
+  testWidgets(
+    '360x800: a package row gives its name the room; its actions are in a menu',
+    (t) async {
+      final run = await pumpPhoneScreen(
+        t,
+        _screen,
+        phone360,
+        inspect: (t) async {
+          final menu = find.byKey(
+            const Key('package_menu_0'),
+            skipOffstage: false,
+          );
+          expect(menu, findsOneWidget);
+          await t.ensureVisible(menu);
+          await t.pump();
+          expect(
+            find.byTooltip('Print single PDF'),
+            findsNothing,
+            reason: 'no small icons on the row',
+          );
+          // the name column: from after the checkbox to before the menu
+          final row = find.ancestor(of: menu, matching: find.byType(Row)).first;
+          final name = find
+              .descendant(of: row, matching: find.byType(Expanded))
+              .first;
+          expect(
+            t.getRect(name).width,
+            greaterThan(120),
+            reason: "was about 55 px",
+          );
+          await t.tap(menu);
+          await t.pumpAndSettle();
+          expect(find.text('Print single PDF'), findsOneWidget);
+          await t.tapAt(const Offset(10, 10));
+          await t.pumpAndSettle();
+        },
+      );
+      expect(run.summaries, isEmpty, reason: 'no overflow');
+    },
+  );
 }
