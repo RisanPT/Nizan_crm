@@ -51,18 +51,44 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - Checks: `flutter analyze` 2 info notes, both from before (no new); goldens 13/13; overflow test 35 pass / 19 known skipped
   (unchanged: Phase 1 fixes none of those rows); new tests 24 pass; full `flutter test`: see "Things to know".
 
+**Phase 2 · Severity 4 and 3 rows (18–21 Dec 2026)**: rows 1–17 and 21, all phone-only; desktop unchanged
+- Every fix: a desktop golden first (made from the code before the change), a `test/mobile/` test that fails without the
+  fix, `flutter analyze` no new notes, and the row leaves `_knownPhoneOverflows` when it was there.
+- Fixed: #1 Artist Head header · #2 booking request dialog · #3 lead card actions (3 + ⋯ menu) · #4 Record Outcome buttons ·
+  #5 #6 #21 manage booking · #7 Add Booking bar with the keyboard up · #8 My Works tap areas · #9 #10 + S7 calendar (short
+  title, the card scrolls as one, pull-to-refresh works) · #11 Invoices rows · #12–#15 Collections and Invoice Balances as
+  cards, pager, margin · #16 Clients · #17 + S4 driver Home and Works (one header, with the menu and bell).
+- New shared bits: `KeyboardVisibilityBuilder` (`lib/core/widgets/keyboard_visibility.dart`), `ShellMenuButton` /
+  `ShellBellButton` (`lib/core/widgets/shell_header_buttons.dart`) for phone screens that draw their own header.
+- Pull-to-refresh fix (3b1f22c): it read sizes while another widget was laying out (a list whose length changes during
+  layout); now it uses the page's constraints and places the spinner after the frame.
+- Tests changed, and why: `test/finance_invoices_list_test.dart` `_openInvoices` now scrolls the tab bar to "Invoice
+  Balances" before tapping it. The new 16 px phone margin pushed that tab partly past the edge of the sideways-scrolling
+  tab bar (the test font is wider than the app's), so the tap missed. A person scrolls the tabs the same way.
+- Desktop bugs seen and left as they are (desktop must not change): the Artist Head title is squeezed at 1024 px; the
+  Collections pager's Next button is cut off at the card edge; the desktop Invoices list hides its ripple and selected
+  colour (Flutter's debug check for a ListTile on a coloured box).
+
+- Checks: `flutter analyze` 2 info notes, both from before; goldens 17 + 3 same-day, all unchanged; full `flutter test` 5,074
+  pass, 17 skipped (14 known phone overflows, 3 same-day goldens), 4 fail (the 4 from before, see "Things to know"). After-shots at
+  360 px for the 7 roles touched: `.ux/p2_after/` (48 sets, open `index.html`; before: `.ux/baseline/`).
+- Seen in the after-shots, for Phase 4: Clients' filter block (status, event date, date added) still fills most of the first
+  screen before the first client.
+
 ## In progress
-- Nothing: Phase 1 is done and waits for your go.
+- Phase 3: Portfolio.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
   ₹9,000 text) and `test/marketing_socials_test.dart` ×2 (Content Calendar posts, date-dependent). Each phase checks that no
   other test fails.
-- Goldens skip Artist Finance (forces its phone layout in tests), admin Dashboard, CEO Home and Clients (show today's date).
+- Goldens skip Artist Finance (forces its phone layout in tests), admin Dashboard and CEO Home (show today's date).
+- Same-day goldens (Clients, driver Home and Works) show the real date, so they can't keep a stored PNG. Before a phone change:
+  `flutter test --update-goldens --dart-define=SAME_DAY_GOLDENS=<folder outside the repo> test/goldens/desktop_goldens_test.dart
+  --plain-name "same day"`; after it, the same without `--update-goldens`, on the same day. Without the define they are skipped.
+- The goldens' real-clock check matches whole dates only (60bd536): "Dec 20" inside a fixed "6 Dec 2025" no longer counts.
 
-## Next (after your go)
-- **Phase 2** severity 4 and 3 rows, busiest screens first (#1 Artist Head header, #2 booking-request dialog, …), plus S4
-  (driver header). Sheets on those screens move to `showAppSheet`.
+## Next
 - **Phase 3** Portfolio, as decided below.
 - **Phase 4** severity 2 and 1, performance, text scale. **Phase 5** final check.
 
@@ -89,5 +115,17 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 1 | Dashboard → Finance "Monthly summary" table (360) | right columns cut at "Col…", no sign there is more | right edge fades, "Swipe for more →" under the table | cfdf522 |
 | 1 | Help tab (all phone pages) | rests 104 px above the bottom, over ＋/Save; bubble 10 s over the page | rests 176 px above the bottom; bubble 5 s, gone at first touch | 671df32 |
 | 1 | Bottom sheets | — (helper only, no screen uses it yet) | — | 38a3bfc |
+| 2 | Artist Head home (#1) | title squeezed to one letter a line beside 4 buttons | title full width, buttons wrap under it | 47ac98b |
+| 2 | Booking request Accept/Reject (#2) | stretched full height; at 1.3× overflowed 175 px, buttons off screen | fits its content, details scroll, buttons under them | e1fc17b |
+| 2 | Sales leads card (#3) | 8 small icons in a row | Call, WhatsApp, Record Outcome at 44 px + ⋯ menu for the rest | 685c084 |
+| 2 | Record Outcome dialog (#4) | "Request Lost Approval" cut off (18–39 px) | buttons stack when they don't fit | 4160f49 |
+| 2 | Manage booking (#5 #6 #21) | 66 px tiles overflowed 8× at 1.3×; floating Save over SAVE CHANGES; long artist name pushed REMOVE off | fields at their own height, room for Save, names end in "…" | 9bd0758 |
+| 2 | Add Booking, keyboard up (#7) | ~110 px bar left ~170 px of form | one short line (balance + main button) | e510681 |
+| 2 | Artist My Works (#8) | call/WhatsApp ~29 px, MAP ~20 px tap areas; MAP row overflowed | 44 px tap areas; MAP wraps | 810940d |
+| 2 | Calendar (#9 #10, S7) | title overflowed 60 px; toolbar + KPIs kept ~30% of the screen; pull didn't refresh | short title; one scroll; pull refreshes | 19e57c4 |
+| 2 | Accounts → Invoices (#11) | tag painted over the client name, amounts cut; summary stats overflowed 131 px | 3-line rows; stats on their own line | aa556cb |
+| 2 | Collections, Invoice Balances (#12–#15) | wide tables, pager buttons in the sideways scroll, no side margin | cards + TOTAL card, pager under the count at 44 px, 16 px margin | 92ec637 |
+| 2 | Clients (#16) | no side margin; 6 stat cards in 3 rows (~350 px); 7–8 px overflow at 1.3× | 16 px margin; one swiped row of cards; cards grow with text | 54bfd40 |
+| 2 | Driver Home, Works (#17, S4) | shell bar above the screen's own 120–160 px header | one header with the menu and bell | 23f514e |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
