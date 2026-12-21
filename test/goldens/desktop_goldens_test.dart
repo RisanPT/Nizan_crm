@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nizan_crm/features/sales/presentation/screens/sales_person_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/dashboard_screen.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart'
     show currentEmployeeProvider;
@@ -512,6 +513,30 @@ void main() {
         ),
       );
       await expectSameDayDesktopGolden(tester, 'admin_dashboard');
+    },
+  );
+
+  // The salesperson's Home greets by the time of day and shows today: compared before and after a phone change on the same
+  // day. Every number is the empty answer.
+  testWidgets(
+    'sales home (same day)',
+    skip: kGoldensSkipped || kSameDayGoldens.isEmpty,
+    variant: _macOS,
+    (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/sales/home',
+        screen: (_) => const SalesPersonDashboardScreen(),
+        session: const AuthSession(
+          token: 't',
+          userId: 'u3',
+          name: 'Anjali Menon',
+          email: 'sales@example.com',
+          role: 'sales',
+          employeeId: 's1',
+        ),
+      );
+      await expectSameDayDesktopGolden(tester, 'sales_home');
     },
   );
 
