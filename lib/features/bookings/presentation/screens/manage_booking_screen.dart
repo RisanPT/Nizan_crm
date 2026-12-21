@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nizan_crm/core/widgets/side_scroll_hint.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/crm/presentation/widgets/crm_booking_care_card.dart';
@@ -5567,8 +5568,9 @@ class _HeaderStrip extends StatelessWidget {
       children: [
         Row(children: [children[0], Flexible(child: children[1])]),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        // the actions scroll sideways; while some are off screen the edge fades and "Swipe for more →" shows (audit row 20)
+        SideScrollHint(
+          fadeColor: Theme.of(context).scaffoldBackgroundColor,
           child: Row(children: [
             for (final w in children.skip(2)) ...[w, if (w is! SizedBox) const SizedBox(width: 4)],
           ]),
