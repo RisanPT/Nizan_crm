@@ -119,8 +119,34 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   Invoices puts it in a sideways-scrolling row, where filling the width can't work, so it is unchanged.
 - Sales home: the EOD card is below the 900 px desktop golden; its change is phone-only by construction.
 
+### Phase 4 — part 2: severity 2 rows from the screenshots (21 Dec 2026)
+- Fixed, each with a `test/mobile/` test that fails without it and the desktop golden locked first:
+  - #42 Sales EOD Team Ledger: on phones the header and table scroll down together; the table swipes sideways with a hint.
+  - Manage booking: #20 header actions swipe with a hint · #22 package rows put the price under the name and edit / PDF /
+    remove in a ⋮ menu · #23 Logistics fields one per row · #50 16 px page sides.
+  - #25 Calendar: the artist filter gets its own row (the large-text layout) on phones.
+  - #28 #29 artist My Works cards: names up to 2 lines; the status chip moves under the service; POC / capture lines cut
+    with "…".
+  - #32 Notifications: "Mark all read" / "Clear all" become icons, so "4 unread" fits.
+  - #31 Stylist dashboard: the report and add buttons sit under the greeting.
+  - #39 #40 Booking Requests: 16 px sides; the floating Bulk Accept shows only once something is ticked; checkboxes get 48 px.
+  - #26 Sales Workspace: text-only tabs on phones.
+  - #37 Inventory header: actions on their own row. #36 Accounts dashboard header: no breadcrumb; month and "Report" share
+    one row.
+  - #44 (decided): pages no longer repeat the app bar's title on phones (fleet pages, Fleet Expenses, Cash In / Out, every
+    inventory page; the driver's Add Expense tab drops its second app bar).
+  - #64 (new; found while doing #44): Fleet Vehicles card tags wrap left of the status (they ran 45 px off a 360 px screen).
+- Not bugs, guarded by tests: #24 and #41 (Material already pads those icon buttons to a 48 px tap area on phones); #38 (fixed
+  by part 1's HR tiles change, now also tested at 480 and 560 px).
+- No change: #43 (2-column content cut-offs follow the content width, not the screen; they look right at 560 and changing them
+  could move tablet / desktop layouts).
+- #18 #19 were fixed in Phase 2 (671df32); now marked.
+- New same-day goldens: Sales EOD ledger (own file), Notifications, Stylist dashboard (greeting changes with the time of day:
+  record and compare in the same part of the day). Same-day set: 11, all unchanged after the fixes.
+- Full `flutter test` (after #26): 5,121 pass, 11 skipped, only the 4 known failures.
+
 ## In progress
-- Phase 4 part 2: the rows found in screenshots (severity 2, then 1), then performance and text scale.
+- Phase 4 part 2: row 27 (leads list performance) and the severity 1 rows, then performance and text scale.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
