@@ -1652,10 +1652,10 @@ class CalendarScreen extends HookConsumerWidget {
                                   ],
                                 ),
                                 12.h,
-                                // with large text the Day / Week / Month switch takes its own line (the row overflowed 29 px
-                                // at 1.3x)
+                                // the Day / Week / Month switch takes its own line on every phone: beside it the staff filter
+                                // got ~80 px (audit row 25), and with large text the row overflowed 29 px at 1.3x
                                 _PhoneFilterRow(
-                                  largeText: MediaQuery.textScalerOf(context).scale(1) > 1.15,
+                                  largeText: true,
                                   children: [
                                     Expanded(
                                       child: _buildArtistFilter(
@@ -4376,7 +4376,7 @@ class _CalendarGridArea extends StatelessWidget {
 }
 
 /// The phone calendar's filter row: [children] = the staff filter (Expanded), maybe a gap and the place filter, then a gap and
-/// the Day / Week / Month switch (last). With large text the switch goes on its own line, at the right.
+/// the Day / Week / Month switch (last). With [largeText] (now every phone) the switch goes on its own line, at the right.
 class _PhoneFilterRow extends StatelessWidget {
   const _PhoneFilterRow({required this.largeText, required this.children});
 
