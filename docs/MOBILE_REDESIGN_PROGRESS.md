@@ -106,8 +106,21 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - For Phase 4: the grid still builds every tile at once (today's `FeedGrid`, a `Wrap`), as the desktop does; a lazy
   `SliverGrid` would be faster for artists with many posts.
 
+### Phase 4 — part 1: every overflow the phone test finds (21 Dec 2026)
+- `_knownPhoneOverflows` in `test/layout_overflow_test.dart` is now **empty**: every screen in the phone set lays out at
+  360 px with normal and 1.3× text.
+- Fixed (each with a `test/mobile/` test that fails without it): #35 driver Works POC name · #45 Profile badges (also its 1.3×
+  entry) · #30 admin Dashboard month label · #33 Sales home EOD title · #34 sales Bookings filters (FY + date basis wrap;
+  district and package dropdowns fill the row) · #60 Accounts dashboard headline cards · #57 Inventory Stock cards (a list on
+  phones) · #61 Marketing dashboard quick links · HR Home tiles (not an audit row; found by the 1.3× run).
+- New same-day goldens (desktop locked before each change): driver Works with jobs, Profile, admin Dashboard (its map gets a
+  temporary cache folder in the test), Sales home, sales Bookings. Same-day set: 8, all unchanged after the fixes.
+- `PackageFilterDropdown` gains `expand` (off by default): only the sales Bookings filters turn it on, on phones. Accounts
+  Invoices puts it in a sideways-scrolling row, where filling the width can't work, so it is unchanged.
+- Sales home: the EOD card is below the 900 px desktop golden; its change is phone-only by construction.
+
 ## In progress
-- Phase 4: severity 2 and 1 rows, performance, text scale.
+- Phase 4 part 2: the rows found in screenshots (severity 2, then 1), then performance and text scale.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
