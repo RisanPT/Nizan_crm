@@ -214,9 +214,22 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   the bride record labels, the Bookings stat cards "₹21….", the admin chart headers, the driver's booking number); all
   fixed, phones only.
 
+- Text-scale pass, part 2 (the smallest phones, 22 Dec 2026). At 360 px and 1.3× everything was already clean; at
+  320 px and 1.3× many screens broke words and 6 overflowed. Three changes:
+  - **PhoneFrame's text cap shrinks with the width below 360 px** (#75): a 320 px phone gets at most 1.16× (still larger
+    than normal), so text never takes more of the screen than on the 360 px phone every screen is checked on. 360 px
+    and wider: 1.3× as before; tablet and desktop untouched.
+  - **Bottom bar labels on one line** (#74, `phone_nav_labels.dart`): "Booking / s", "Competit / ors" at 320 px. The
+    bar's text is made only as much smaller as its widest label needs; where the labels fit it is untouched.
+  - What was left at 320 px: HR Home tiles (#76: a tile is never shorter than its content), and the Sales home date,
+    Bookings filter dropdowns, lead counts and fleet booking numbers (#78: shrink a little instead of overflowing or
+    breaking "12 / 84").
+  - Still open, recorded as #77 (severity 3, 320 px only): 6 headers and names whose words break but stay readable.
+    `text_scale_squeeze_test.dart` now reads every screen at 320 px too and allows only these.
+
 ## In progress
-- Phase 4: text-scale pass part 2 (the smallest phones, 320 px at 1.3×: bottom bar labels and 6 small overflows); then
-  Phase 5 (final check).
+- Phase 5 (final check): full screenshot set vs baseline, desktop goldens, overflow test at 360 px and 1.3×, usability
+  audit, code review of the branch, final audit and progress docs.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -229,7 +242,7 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - The goldens' real-clock check matches whole dates only (60bd536): "Dec 20" inside a fixed "6 Dec 2025" no longer counts.
 
 ## Next
-- **Phase 4** severity 2 and 1, performance, text scale. **Phase 5** final check.
+- **Phase 5** final check.
 
 ## Decisions (you, 18 Dec 2026: "all your proposals are fine")
 1. Portfolio profile shows only her works; a search icon in the top bar opens today's view (search, All, Other Artists,
@@ -276,5 +289,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | 6b3ff82 |
 | 4 | Clients list, 60-client page (perf) | all 60 cards built on load | only the cards on screen | 55ad7c5 |
 | 4 | Bookings stat cards, Manage Booking works (1.3×, #69–#73) | "₹21….", "Forecas / t Sa…", place text 28 px wide | amounts whole, words whole | d5815df |
+| 4 | Bottom bar and screens on a 320 px phone (#74–#78) | "Booking / s", words broken, 6 overflows, "12 / 84" | labels on one line, text capped by width, no overflow | d367992, 5f64f2d, d7f1b92 |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
