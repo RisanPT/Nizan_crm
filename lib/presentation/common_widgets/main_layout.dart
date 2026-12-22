@@ -10,6 +10,7 @@ import '../../core/utils/responsive_builder.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import '../../core/theme/crm_theme.dart';
 import 'accounts_menu_sheet.dart';
+import 'phone_nav_labels.dart';
 import 'phone_titles.dart';
 import 'fleet_menu_sheet.dart';
 import 'inventory_menu_sheet.dart';
@@ -345,8 +346,9 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
             : null,
         // pull down at the top of any page to reload it (app_pull_to_refresh.dart)
         body: SafeArea(child: AppPullToRefresh(child: NotificationWatcher(child: widget.child))),
-        // every tab says what it is (the theme's alwaysShow): an icon alone was a guess
-        bottomNavigationBar: NavigationBar(
+        // every tab says what it is (the theme's alwaysShow): an icon alone was a guess; one line each, even on the
+        // smallest phones at large text (phone_nav_labels.dart)
+        bottomNavigationBar: PhoneNavLabelsFit(bar: NavigationBar(
           selectedIndex: _calculateSelectedIndex(context, role),
           onDestinationSelected: (index) => _onItemTapped(index, role),
           destinations: role == AppRole.artist
@@ -527,7 +529,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                             label: 'Finance',
                           ),
                         ],
-        ),
+        )),
       );
     }
 

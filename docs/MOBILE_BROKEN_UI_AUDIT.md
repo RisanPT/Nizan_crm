@@ -115,6 +115,7 @@ INVC = `lib/features/accounts/presentation/screens/accounts_invoices_screen.dart
 | 71 | 1 | A | sales, accounts · Bookings (Sales & Invoices) stat cards (phone) | `sales_components.dart` `_StatCardWithIcon` | Amount cut, title broken at large text | test: at 360 px, 1.3× the amount showed "₹21…." and the title "Forecas / t Sa…" (icon beside it left 56 px) | Phones: icon above the title; amount shrinks to fit, never cut | fixed d5815df |
 | 72 | 2 | A | admin · Dashboard (Lead growth, Enquiries by location) (phone) | `dashboard_screen.dart` card headers | Title squeezed at large text | test: the Monthly/Weekly/Daily switch (and the Live mark) beside the titles left them 62–95 px: "Lead grow / th" | Phones: the control goes under the titles | fixed d5815df |
 | 73 | 3 | A | driver · My Works (phone) | `driver_works_screen.dart` card header | Booking number split | test: "#TNM-2026-12-10 / 40" at 1.3× beside the status chip | Phones: one line, scaled down a little if it must be | fixed d5815df |
+| 74 | 2 | A | admin, manager, CRM, sales, artist head, marketing · bottom bar (phone 320 px) | `main_layout.dart` NavigationBar | Tab label broken in two | test: on a 320 px phone at 1.3× text "Booking / s" and "Competit / ors" (each tab gets 64 px); every role fits at 360 px | The bar's text only as much smaller as its widest label needs (`phone_nav_labels.dart`) | fixed (this commit) |
 
 ## Shared fixes (one change, many screens) — Phase 1
 
