@@ -26,8 +26,6 @@ import 'package:nizan_crm/features/crm/services/crm_service.dart'
 import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart'
     show driverJobsProvider;
 import 'package:nizan_crm/features/fleet/data/fleet_models.dart';
-import 'package:nizan_crm/features/fleet/presentation/screens/driver/driver_dashboard.dart';
-import 'package:nizan_crm/features/fleet/presentation/screens/driver/driver_works_screen.dart';
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart'
     show approvalInboxProvider;
 import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart'
