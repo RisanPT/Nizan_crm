@@ -459,7 +459,8 @@ class _KpiGrid extends StatelessWidget {
       _kpi('Closed', stats['Closed'] ?? 0, Icons.verified_rounded, const Color(0xFF16A34A)),
     ];
     return LayoutBuilder(builder: (context, c) {
-      final cols = c.maxWidth < 520 ? 2 : 3;
+      // phones: always 2 a row (audit row 48); wider screens keep the width rule
+      final cols = context.isPhone || c.maxWidth < 520 ? 2 : 3;
       final w = (c.maxWidth - (cols - 1) * 12) / cols;
       return Wrap(
         spacing: 12,
