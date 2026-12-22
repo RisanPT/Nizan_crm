@@ -560,8 +560,14 @@ void _photoChanged(ProviderContainer p) {
   p.invalidate(storyArchiveProvider);
 }
 
-/// A photo SHE set (sent from the app — kept in Cloudinary); only that one she may take off herself. One HR set stays.
-bool isOwnProfilePhoto(String url) => RegExp(r'/api/artist-portfolio/photos/[a-f0-9]{32}(?:[?#]|$)').hasMatch(url);
+/// A photo SHE set (sent from the app); only that one she may take off herself. One HR set stays. The same rule as the
+/// server's (utils/storyRules.js isOwnProfilePhoto): kept in Cloudinary's folder team_n_profile_photos since 21 Dec 2026
+/// (HR's photos go to team_n_crm), or, set before then, shown through our own address `/api/artist-portfolio/photos/<token>`.
+bool isOwnProfilePhoto(String url) =>
+    _ownCloudinaryPhoto.hasMatch(url) || RegExp(r'/api/artist-portfolio/photos/[a-f0-9]{32}(?:[?#]|$)').hasMatch(url);
+
+final _ownCloudinaryPhoto =
+    RegExp(r'^https://res\.cloudinary\.com/[^/]+/image/upload/(?:[^/?#]+/)*team_n_profile_photos/[^/?#]+$');
 
 /// The Profile screen's 📷: change her photo — or, when she set the one showing, change it or take it off.
 Future<void> profilePhotoActions(BuildContext context, {required String photo}) async {
