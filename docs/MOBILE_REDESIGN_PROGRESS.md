@@ -145,8 +145,18 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   record and compare in the same part of the day). Same-day set: 11, all unchanged after the fixes.
 - Full `flutter test` (after #26): 5,121 pass, 11 skipped, only the 4 known failures.
 
+### Phase 4 — part 3: severity 3 row 65 (22 Dec 2026)
+- #65 Staff Details (`/staff/:id`, new to the phone set): the 5-Pillar Scorecard, Salary History and Timebox headers put
+  their button under the title when both don't fit; long values (e-mail, department, emergency contact) wrap; the amber
+  "No Timebox Biometric Profile Linked" notice puts Link Account under its text; 16 px page sides. Test:
+  `test/mobile/staff_details_phone_test.dart` (360 and 390 px, normal and 1.3× text, an office employee and an artist:
+  10 tests, all fail without the fix). `test/employee_photo_test.dart` no longer tolerates other overflows at 390 px.
+- New desktop goldens, the whole page a screen at a time: `staff_details_office` (+ `_1`…`_3`) and `staff_details_artist`
+  (+ `_1`, `_2`). Fixed data, so ordinary goldens, not same-day.
+- #46 was fixed in part 2 (7f47c81); now marked.
+
 ## In progress
-- Phase 4 part 2: row 27 (leads list performance) and the severity 1 rows, then performance and text scale.
+- Phase 4: row 27 (leads list performance) and the severity 1 rows, then performance and text scale.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -197,5 +207,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 2 | Clients (#16) | no side margin; 6 stat cards in 3 rows (~350 px); 7–8 px overflow at 1.3× | 16 px margin; one swiped row of cards; cards grow with text | 54bfd40 |
 | 2 | Driver Home, Works (#17, S4) | shell bar above the screen's own 120–160 px header | one header with the menu and bell | 23f514e |
 | 3 | Portfolio (360–560) | search bar + 8 pills + stories above the grid; profile in a sheet behind the avatar | Instagram-style profile: name bar, photo + 3 numbers, buttons, Highlights, pinned 4-tab strip; search opens Explore (today's view) | 5864f6f |
+| 4 | Staff Details (#65, 390) | six rows ran 31–635 px past the screen: card headers, info rows, the amber notice | buttons under the titles, values wrap, Link Account under the notice text | 0140b92 |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
