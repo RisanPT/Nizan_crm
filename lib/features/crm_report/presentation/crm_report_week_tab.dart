@@ -184,6 +184,9 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
         builder: (_) => CrmRegisterRowDialog(page: page),
       );
       if (saved == true) {
+        // the week reloads with the new row's counts, and the form is built afresh from it: what is typed on it (a reason
+        // beside this button) is saved first, or it would be lost
+        if (_edit) await ref.read(crmReportServiceProvider).saveWeek(v.from, _typed());
         ref.invalidate(crmWeekProvider);
         ref.invalidate(crmRegisterProvider);
         ref.invalidate(crmReportDashboardProvider);

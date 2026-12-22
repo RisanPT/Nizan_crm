@@ -819,6 +819,31 @@ void main() {
       expect(find.byKey(const Key('crm_week_add_bookings')), findsNothing);
     });
 
+    testWidgets('Add missing row keeps what is typed: the draft is saved before the week reloads', (t) async {
+      final svc = _Fake();
+      await _pump(t, svc, tab: 1);
+      await _scrollTo(t, find.byKey(const Key('crm_week_note_formsPendingReason')));
+      await t.enterText(find.byKey(const Key('crm_week_note_formsPendingReason')), 'Brides travelling after the wedding');
+      await _scrollTo(t, find.byKey(const Key('crm_week_add_support')));
+      await t.tap(find.byKey(const Key('crm_week_add_support')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(svc.saves, isEmpty, reason: 'nothing added: nothing saved');
+      await t.tap(find.byKey(const Key('crm_week_add_support')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('crm_row_field_client')), 'Gopika');
+      await t.tap(find.byKey(const Key('crm_row_field_type')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('New enquiry').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('crm_row_reason')), 'Called on the office phone');
+      await t.tap(find.byKey(const Key('crm_row_save')));
+      await t.pumpAndSettle();
+      expect(svc.added.single.$1, 'support');
+      expect((svc.saves.single['notes'] as Map)['formsPendingReason'], 'Brides travelling after the wedding');
+    });
+
     testWidgets('Submit saves, then hands the week in', (t) async {
       final svc = _Fake();
       await _pump(t, svc, tab: 1);
