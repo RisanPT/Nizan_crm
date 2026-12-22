@@ -173,8 +173,25 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   is under 560 px on every phone after padding).
 - New desktop goldens: Cash In / Out (empty, with entries). Same-day set: 11, all unchanged.
 
+### Phase 4 — part 5: the last severity 1 rows (22 Dec 2026)
+- #59 marketing KPI cards: on phones, where only one fitted a row, two a row (icon and sparkline on top, the numbers
+  under them, a row's cards one height; an odd last card full width). Overview, Competitors, Portfolio Management,
+  Creative Director and every tab using `MktKpiRow`; rows of other widgets (Lead Reports picker) unchanged.
+- #62 phone app bar titles: measured on the real bar (menu, workspace switch, bell) at 360 px, 50 of the router's titles
+  were cut at normal text and 99 at 1.3×. The title now shrinks to fit (never "…") and 23 titles that would shrink
+  below 85 % have a shorter phone version (`phone_titles.dart`). The test reads every title from `app_router.dart`.
+- #53 Accounts dialogs: covered by PhoneFrame's 16 px phone margin (40a5188), now checked on the real Collections and
+  Finance report dialogs (328 px). Their Artist dropdowns ran past the dialog (up to 133 px at 1.3×): fixed.
+- #49 calendar: the Week view's day list is a sliver of the card's scroll view — a 30-work day built 30 cards at once,
+  now 1–3. #67 (new): a long service name ran the day card 83 px off screen — the chip is capped on phones.
+- #51 My Works: the flagged row is never built (every card has its agenda row); guard test at 320/360 px, 1.3×.
+- Test note: dio decodes responses over ~50 KB on a background isolate, which a widget test's clock never finishes —
+  big fixtures must stay under it (`calendar_week_lazy_list_test.dart` asserts it).
+- Flaky, not ours: `marketing_coordinations_test` "32 mins ago" fails when the run is slow (the time is fixed at file
+  load); passes alone.
+
 ## In progress
-- Phase 4: severity 1 rows 49, 51, 53, 59, 62, then performance, text scale, Clients filter fold.
+- Phase 4: performance, text scale, Clients filter fold; then Phase 5 (final check).
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -228,5 +245,8 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | Staff Details (#65, 390) | six rows ran 31–635 px past the screen: card headers, info rows, the amber notice | buttons under the titles, values wrap, Link Account under the notice text | 0140b92 |
 | 4 | Sales leads (#27) | all 20 cards of a page built at once, in one Column | cards built as they scroll in (`SliverList`) | 16a4caf |
 | 4 | Cash In / Out, no entries (#58, 360×800) | "No entries for this period." 10 px under the floating New entry | the empty state carries New entry; nothing floats over it | fb7708c |
+| 4 | Competitors / Portfolio KPI cards (#59, 360) | 4–6 cards one a row, a screen before any content | two a row, the same cards | 393af31 |
+| 4 | App bar titles (#62, 360) | "Portfolio Managem…", "Marketing Intelligen…" (50 titles cut) | whole: "Portfolio", "Marketing Intel" | f8312c6 |
+| 4 | Calendar Week, busy day (#49, #67) | every work's card built at once; a long service ran 83 px off screen | built as they scroll in; chip capped | 70aecd8 |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
