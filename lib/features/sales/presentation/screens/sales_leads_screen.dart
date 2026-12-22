@@ -520,12 +520,8 @@ class SalesLeadsScreen extends HookConsumerWidget {
       }
     }
 
-    return Scaffold(
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(isMobile ? 16 : 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    // the top of the page, above the stats
+    final head = <Widget>[
             const _AddLeadCard(),
             24.h,
             // On mobile the app bar already shows "Leads Management", so keep the
@@ -553,16 +549,19 @@ class SalesLeadsScreen extends HookConsumerWidget {
               ),
             ],
             20.h,
-            asyncPaginatedLeads.when(
-              loading: () => const Center(child: Padding(
+    ];
+    // Phones (audit row 27): a sliver, so the lead cards are built as they scroll in.
+    Widget asSliver(Widget box) => isMobile ? SliverToBoxAdapter(child: box) : box;
+    final leadsPart = asyncPaginatedLeads.when(
+              loading: () => asSliver(const Center(child: Padding(
                 padding: EdgeInsets.all(32.0),
                 child: CircularProgressIndicator(),
-              )),
-              error: (err, stack) => AppErrorView(
+              ))),
+              error: (err, stack) => asSliver(AppErrorView(
                 error: err,
                 compact: true,
                 onRetry: () => ref.invalidate(paginatedLeadsProvider(filter)),
-              ),
+              )),
               data: (paginated) {
                 final leads = paginated.items;
 
@@ -610,9 +609,7 @@ class SalesLeadsScreen extends HookConsumerWidget {
                   );
                 }
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                final above = <Widget>[
                     // Stats for all matching leads; each card doubles as a
                     // one-tap status filter.
                     _LeadStatsRow(
@@ -976,11 +973,10 @@ class SalesLeadsScreen extends HookConsumerWidget {
                         ),
                       ),
                     ],
-                    _LeadsTable(leads: leads, isDesktop: isDesktop),
-                    
+                ];
                     // Pagination Controls
-                    if (paginated.totalPages > 1)
-                      Padding(
+                final pager = paginated.totalPages > 1
+                    ? Padding(
                         padding: const EdgeInsets.only(top: 16.0),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1011,12 +1007,51 @@ class SalesLeadsScreen extends HookConsumerWidget {
                             ),
                           ],
                         ),
-                      ),
+                      )
+                    : null;
+                if (isMobile) {
+                  return SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: above)),
+                      _LeadsTable(leads: leads, isDesktop: isDesktop, sliver: true),
+                      if (pager != null) SliverToBoxAdapter(child: pager),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ...above,
+                    _LeadsTable(leads: leads, isDesktop: isDesktop),
+                    ?pager,
                   ],
                 );
               },
+            );
+
+    if (isMobile) {
+      return Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: head)),
+                  leadsPart,
+                ],
+              ),
             ),
           ],
+        ),
+      );
+    }
+    return Scaffold(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [...head, leadsPart],
         ),
       ),
     );
@@ -2472,7 +2507,10 @@ class _LeadsTable extends ConsumerWidget {
   final List<Lead> leads;
   final bool isDesktop;
 
-  const _LeadsTable({required this.leads, required this.isDesktop});
+  /// Phones: build a sliver (the cards as they scroll in) for the page's CustomScrollView (audit row 27).
+  final bool sliver;
+
+  const _LeadsTable({required this.leads, required this.isDesktop, this.sliver = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2483,12 +2521,13 @@ class _LeadsTable extends ConsumerWidget {
     final isSalesManager = session?.role == 'sales_manager';
 
     if (leads.isEmpty) {
-      return Center(
+      final none = Center(
         child: Padding(
           padding: const EdgeInsets.all(40),
           child: Text('No leads found.', style: TextStyle(color: crm.textSecondary)),
         ),
       );
+      return sliver ? SliverToBoxAdapter(child: none) : none;
     }
 
     final int crossAxisCount = width < 600
@@ -2520,6 +2559,13 @@ class _LeadsTable extends ConsumerWidget {
     // Single column (phones): a plain list of content-sized cards. Avoids the
     // fixed 360px cell that clipped rich leads and left blank space on sparse
     // ones.
+    if (crossAxisCount == 1 && sliver) {
+      return SliverList.separated(
+        itemCount: leads.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 16),
+        itemBuilder: (_, i) => buildCard(leads[i], flexible: true),
+      );
+    }
     if (crossAxisCount == 1) {
       return Column(
         children: [
@@ -2544,7 +2590,7 @@ class _LeadsTable extends ConsumerWidget {
       col.add(buildCard(leads[i], flexible: true));
     }
 
-    return Row(
+    final grid = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var c = 0; c < crossAxisCount; c++) ...[
@@ -2558,6 +2604,7 @@ class _LeadsTable extends ConsumerWidget {
         ],
       ],
     );
+    return sliver ? SliverToBoxAdapter(child: grid) : grid;
   }
 }
 

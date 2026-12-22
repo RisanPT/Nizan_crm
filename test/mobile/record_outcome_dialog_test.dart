@@ -37,6 +37,16 @@ void main() {
           _screen(),
           config,
           inspect: (t) async {
+            // the cards are built as they scroll in (audit row 27): scroll down until the first one is built
+            final page = t.state<ScrollableState>(
+              find.ancestor(of: find.text('All Leads'), matching: find.byType(Scrollable)).first,
+            );
+            for (var i = 0; i < 20 && find.byTooltip('Record Outcome').evaluate().isEmpty; i++) {
+              page.position.jumpTo(page.position.pixels + 300);
+              await t.pump(const Duration(milliseconds: 50));
+            }
+            await t.ensureVisible(find.byTooltip('Record Outcome').first);
+            await t.pump(const Duration(milliseconds: 100));
             final record = find.byTooltip('Record Outcome').first;
             await t.ensureVisible(record);
             await _steps(t, 3);
