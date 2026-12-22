@@ -195,8 +195,20 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   290–425 px: on a 360 px phone the first client now starts on the first screen (627 px of 800). Tablets and desktop
   unchanged. #68 (new): the status pill under a client's name ran 23 px over at 320 px, 1.3× — it shrinks to fit on phones.
 
+- Performance pass. Measured on every phone screen in the harness (text laid out past twice the screen height): only
+  four screens build far below the screen. Manage Booking (one long form) and the Admin and Accounts dashboards hold a
+  fixed set of cards, so they are left as they are. The Clients list grows: a page of up to 100 clients was laid out
+  in full as one card. It is now a sliver of the page (built as it scrolls in), same look: screens compared at 360 px
+  are identical, and at 1.3× under 25 anti-aliased pixels differ. With #10 (Leads) and #49 (Calendar Week), the
+  growing lists phones open are now lazy.
+  Images were left as they are: the server already caps what phones load. Portfolio thumbnails are at most 720 px
+  wide (`videoThumbs.js`) and profile photos are capped on upload (`profilePhotos.js` `MAX_SIDE`). Decode sizes on all
+  74 `Image.network` calls would touch dozens of files for little gain; `FeedTile` is also shared with /artist-gallery.
+- Test note: `matchesGoldenFile` inside the harness's `inspect` callback does not fail the test on a mismatch; look
+  for a `failures/` folder (or compare outside `inspect`).
+
 ## In progress
-- Phase 4: performance and text-scale pass; then Phase 5 (final check).
+- Phase 4: text-scale pass; then Phase 5 (final check).
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -254,5 +266,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | App bar titles (#62, 360) | "Portfolio Managem…", "Marketing Intelligen…" (50 titles cut) | whole: "Portfolio", "Marketing Intel" | f8312c6 |
 | 4 | Calendar Week, busy day (#49, #67) | every work's card built at once; a long service ran 83 px off screen | built as they scroll in; chip capped | 70aecd8 |
 | 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | 6b3ff82 |
+| 4 | Clients list, 60-client page (perf) | all 60 cards built on load | only the cards on screen | (this commit) |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.

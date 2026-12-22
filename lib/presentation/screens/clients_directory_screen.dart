@@ -259,6 +259,107 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
       final narrow = width < 760;
       final wide = width >= 1000;
 
+      // Thin loading bar while a new page/filter is fetched.
+      Widget loadingBar() => SizedBox(
+            height: 3,
+            child: async.isLoading && data != null
+                ? LinearProgressIndicator(
+                    backgroundColor: Colors.transparent,
+                    color: crm.primary)
+                : null,
+          );
+      Widget showing(ClientPage data) => Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Showing ${(data.page - 1) * data.limit + 1}–'
+                    '${(data.page - 1) * data.limit + data.items.length}'
+                    ' of ${data.totalItems} client${data.totalItems == 1 ? '' : 's'}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: crm.textPrimary),
+                  ),
+                ),
+                if (!narrow)
+                  Text('Sorted by ${_sortLabels[sort.value]}',
+                      style: TextStyle(
+                          fontSize: 12, color: crm.textSecondary)),
+              ],
+            ),
+          );
+      Widget pagination(ClientPage data) => _Pagination(
+            narrow: narrow,
+            page: data.page,
+            pages: data.totalPages,
+            pageSize: pageSize.value,
+            onPage: (p) => page.value = p,
+            onPageSize: (s) {
+              pageSize.value = s;
+              resetPage();
+            },
+          );
+
+      // Phones: the page's clients (up to 100) are built as they scroll in — the results card is a sliver of the page,
+      // not one column laid out in full. Same look: the card's fill, border and round corners.
+      final rows = data;
+      final Widget? phoneRows = context.isPhone &&
+              !(async.hasError && !async.isLoading) &&
+              rows != null &&
+              rows.items.isNotEmpty
+          ? DecoratedSliver(
+              decoration: BoxDecoration(
+                color: crm.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: crm.border),
+              ),
+              // Container puts its child inside the border (1 px); the clips follow the card's corners inside it
+              sliver: SliverPadding(
+                padding: const EdgeInsets.all(1),
+                sliver: SliverMainAxisGroup(slivers: [
+                SliverToBoxAdapter(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        loadingBar(),
+                        showing(rows),
+                        Divider(height: 1, color: crm.border),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList.builder(
+                  itemCount: rows.items.length,
+                  itemBuilder: (context, i) {
+                    final row = rows.items[i];
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _ClientCard(
+                          row: row,
+                          onOpen: () => context.go('/client/${row.customer.id}'),
+                          onDelete: () => deleteClient(row.customer),
+                        ),
+                        Divider(height: 1, color: crm.border),
+                      ],
+                    );
+                  },
+                ),
+                SliverToBoxAdapter(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(15)),
+                    child: pagination(rows),
+                  ),
+                ),
+              ]),
+              ),
+            )
+          : null;
+
       return RefreshIndicator(
         onRefresh: () async {
           refresh();
@@ -268,8 +369,9 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
             // The list shows its own error state.
           }
         },
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+        child: _ClientsScroll(
+          gutter: gutter,
+          rows: phoneRows,
           children: [
             // ── Header ──
             _Header(
@@ -511,15 +613,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Thin loading bar while a new page/filter is fetched.
-                  SizedBox(
-                    height: 3,
-                    child: async.isLoading && data != null
-                        ? LinearProgressIndicator(
-                            backgroundColor: Colors.transparent,
-                            color: crm.primary)
-                        : null,
-                  ),
+                  loadingBar(),
                   if (async.hasError && !async.isLoading)
                     Padding(
                       padding: const EdgeInsets.all(24),
@@ -540,27 +634,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       onNewBooking: () => showAddBookingModeChooser(context),
                     )
                   else ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Showing ${(data.page - 1) * data.limit + 1}–'
-                              '${(data.page - 1) * data.limit + data.items.length}'
-                              ' of ${data.totalItems} client${data.totalItems == 1 ? '' : 's'}',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: crm.textPrimary),
-                            ),
-                          ),
-                          if (!narrow)
-                            Text('Sorted by ${_sortLabels[sort.value]}',
-                                style: TextStyle(
-                                    fontSize: 12, color: crm.textSecondary)),
-                        ],
-                      ),
-                    ),
+                    showing(data),
                     if (wide) _TableHeader(crm: crm),
                     Divider(height: 1, color: crm.border),
                     for (final row in data.items) ...[
@@ -577,17 +651,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                             ),
                       Divider(height: 1, color: crm.border),
                     ],
-                    _Pagination(
-                      narrow: narrow,
-                      page: data.page,
-                      pages: data.totalPages,
-                      pageSize: pageSize.value,
-                      onPage: (p) => page.value = p,
-                      onPageSize: (s) {
-                        pageSize.value = s;
-                        resetPage();
-                      },
-                    ),
+                    pagination(data),
                   ],
                 ],
               ),
@@ -596,6 +660,33 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
         ),
       );
     });
+  }
+}
+
+/// The Clients page's scroll view: [children] in a list; on phones with clients, [rows] (the results card as a sliver,
+/// built as it scrolls in) takes the place of the last child (the results card).
+class _ClientsScroll extends StatelessWidget {
+  const _ClientsScroll({required this.gutter, required this.rows, required this.children});
+
+  final double gutter;
+  final Widget? rows;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = this.rows;
+    if (rows == null) {
+      return ListView(padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24), children: children);
+    }
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          sliver: SliverList.list(children: children.sublist(0, children.length - 1)),
+        ),
+        SliverPadding(padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24), sliver: rows),
+      ],
+    );
   }
 }
 
