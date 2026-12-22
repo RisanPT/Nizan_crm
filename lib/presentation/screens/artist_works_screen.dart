@@ -1053,15 +1053,19 @@ class _AnimatedWorkCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
+    // Get the logged in artist's employeeId to only show their assigned works
+    final authSession = ref.watch(authSessionProvider);
+    final employeeId = authSession?.employeeId ?? '';
+    // A booking of several works (package lines) shows THIS day's work: its own status, map, outfit, notes and add-ons
+    // (Booking.forArtistDay). Saves (timer, add-ons) go to the booking itself ([source]).
+    final source = this.booking;
+    final booking = row != null ? source.forArtistDay(row!.day, employeeId) : source;
     final statusColor = _statusColor(booking.status);
     final balance =
         (booking.totalPrice - booking.advanceAmount - booking.discountAmount)
             .clamp(0, double.infinity)
             .toDouble();
 
-    // Get the logged in artist's employeeId to only show their assigned works
-    final authSession = ref.watch(authSessionProvider);
-    final employeeId = authSession?.employeeId ?? '';
     final allStaff = booking.allAssignedStaff;
 
     // My assigned works for this booking
@@ -1549,6 +1553,9 @@ class _AnimatedWorkCard extends ConsumerWidget {
             if (isExpanded)
               _ExpandedDetails(
                 booking: booking,
+                source: source,
+                day: row?.day,
+                line: row != null ? source.artistDayLine(row!.day, employeeId) : -1,
                 balance: balance,
                 myWorks: myWorks,
               ),
@@ -1563,12 +1570,25 @@ class _AnimatedWorkCard extends ConsumerWidget {
 //  Expanded Details (shown when card is tapped)
 // ─────────────────────────────────────────────────────────────────────────────
 class _ExpandedDetails extends ConsumerWidget {
+  /// What is shown: the day's own work ([Booking.forArtistDay]).
   final Booking booking;
+
+  /// The booking itself: every save starts from it, never from [booking] (which carries one work's details).
+  final Booking source;
+
+  /// The work's day ('YYYY-MM-DD') in My Works; null elsewhere.
+  final String? day;
+
+  /// The work's package line in a booking of several lines (Booking.artistDayLine); −1 otherwise.
+  final int line;
   final double balance;
   final List<String> myWorks;
 
   const _ExpandedDetails({
     required this.booking,
+    required this.source,
+    this.day,
+    this.line = -1,
     required this.balance,
     required this.myWorks,
   });
@@ -1613,7 +1633,7 @@ class _ExpandedDetails extends ConsumerWidget {
               // her portfolio for this work: its posts, the raw files ("Add photos" from the phone) and the reviews
               if (ref.watch(effectiveAccessProvider).canSeePortfolio && !isPostponed && (booking.selectedDates.isEmpty || booking.selectedDates.any((d) => !d.isAfter(DateTime.now()))))
                 Padding(padding: const EdgeInsets.only(bottom: 10), child: PortfolioWorkButton(bookingId: booking.id)),
-              if (!isPostponed) WorkTimerWidget(booking: booking),
+              if (!isPostponed) WorkTimerWidget(booking: source, day: day),
               if (isPostponed) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -2341,7 +2361,7 @@ class _ExpandedDetails extends ConsumerWidget {
                             color: Colors.transparent,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => _showEditAddonModal(context, ref, booking, addon),
+                              onTap: () => _showEditAddonModal(context, ref, source, addon),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
                                 decoration: BoxDecoration(
@@ -2362,7 +2382,7 @@ class _ExpandedDetails extends ConsumerWidget {
                             color: Colors.transparent,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => _confirmDeleteAddon(context, ref, booking, addon),
+                              onTap: () => _confirmDeleteAddon(context, ref, source, addon),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
                                 decoration: BoxDecoration(
@@ -2390,7 +2410,7 @@ class _ExpandedDetails extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () => _showAddAddonModal(context, ref, booking),
+                  onPressed: () => _showAddAddonModal(context, ref, source),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Add Add-on'),
                   style: OutlinedButton.styleFrom(
@@ -2561,7 +2581,7 @@ class _ExpandedDetails extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _AddAddonSheet(booking: booking),
+      builder: (context) => _AddAddonSheet(booking: booking, line: line),
     );
   }
 
@@ -2570,7 +2590,7 @@ class _ExpandedDetails extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _AddAddonSheet(booking: booking, existingAddon: addon),
+      builder: (context) => _AddAddonSheet(booking: booking, existingAddon: addon, line: line),
     );
   }
 
@@ -2601,13 +2621,8 @@ class _ExpandedDetails extends ConsumerWidget {
     if (shouldDelete != true) return;
 
     try {
-      final updatedAddons = booking.addons.where((a) => a != addon).toList();
-      final newTotalPrice = booking.totalPrice - (addon.amount * addon.persons);
-
-      final updatedBooking = booking.copyWith(
-        addons: updatedAddons,
-        totalPrice: newTotalPrice,
-      );
+      // taken off where it is kept: the booking's own list or this work's package line
+      final updatedBooking = booking.withAddonChange(remove: addon, line: line);
 
       await ref.read(bookingProvider.notifier).updateBooking(updatedBooking);
 
@@ -2633,7 +2648,10 @@ class _ExpandedDetails extends ConsumerWidget {
 class _AddAddonSheet extends ConsumerStatefulWidget {
   final Booking booking;
   final BookingAddon? existingAddon;
-  const _AddAddonSheet({required this.booking, this.existingAddon});
+
+  /// The work's package line in a booking of several lines (a new add-on goes there); −1: the booking's own list.
+  final int line;
+  const _AddAddonSheet({required this.booking, this.existingAddon, this.line = -1});
 
   @override
   ConsumerState<_AddAddonSheet> createState() => _AddAddonSheetState();
@@ -2897,32 +2915,11 @@ class _AddAddonSheetState extends ConsumerState<_AddAddonSheet> {
         description: _description,
       );
 
-      final currentBooking = widget.booking;
-      List<BookingAddon> updatedAddons;
-      double newTotalPrice;
-
-      if (isEditing) {
-        // Find the index of the existing addon and replace it
-        final index = currentBooking.addons.indexOf(widget.existingAddon!);
-        updatedAddons = [...currentBooking.addons];
-        if (index != -1) {
-          updatedAddons[index] = newAddon;
-        } else {
-          updatedAddons.add(newAddon);
-        }
-        
-        // Recalculate price: subtract old addon price, add new addon price
-        final oldAddonTotal = widget.existingAddon!.amount * widget.existingAddon!.persons;
-        final newAddonTotal = newAddon.amount * newAddon.persons;
-        newTotalPrice = currentBooking.totalPrice - oldAddonTotal + newAddonTotal;
-      } else {
-        updatedAddons = [...currentBooking.addons, newAddon];
-        newTotalPrice = currentBooking.totalPrice + (newAddon.amount * newAddon.persons);
-      }
-
-      final updatedBooking = currentBooking.copyWith(
-        addons: updatedAddons,
-        totalPrice: newTotalPrice,
+      // changed where it is kept (the booking's own list or this work's package line); a new one goes on this work's line
+      final updatedBooking = widget.booking.withAddonChange(
+        remove: widget.existingAddon,
+        add: newAddon,
+        line: widget.line,
       );
 
       await ref.read(bookingProvider.notifier).updateBooking(updatedBooking);
@@ -3536,9 +3533,14 @@ class _ErrorView extends StatelessWidget {
 class WorkTimerWidget extends ConsumerStatefulWidget {
   final Booking booking;
 
+  /// The work's day ('YYYY-MM-DD') in My Works: a booking of several works has a timer per day, and finishing it completes
+  /// only that day's work (Booking.completeArtistDay). Null: the whole booking, as before.
+  final String? day;
+
   const WorkTimerWidget({
     super.key,
     required this.booking,
+    this.day,
   });
 
   @override
@@ -3548,8 +3550,16 @@ class WorkTimerWidget extends ConsumerStatefulWidget {
 class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
   static const int _threeHoursSeconds = 3 * 3600; // 10800 seconds
   
-  String get _stateKey => 'work_timer_state_${widget.booking.id}';
-  String get _dataKey => 'work_timer_data_${widget.booking.id}';
+  /// A booking of several works keeps a timer per day; one work keeps the key it always had (a running timer survives).
+  String get _timerKey =>
+      widget.day != null && widget.booking.displayEntries.length > 1 ? '${widget.booking.id}_${widget.day}' : widget.booking.id;
+  String get _stateKey => 'work_timer_state_$_timerKey';
+  String get _dataKey => 'work_timer_data_$_timerKey';
+  late final String _employeeId = ref.read(authSessionProvider)?.employeeId ?? '';
+
+  /// The status of THIS work: the day's own in a booking of several works, else the booking's.
+  String get _workStatus =>
+      (widget.day != null ? widget.booking.forArtistDay(widget.day!, _employeeId) : widget.booking).status.toLowerCase();
 
   String _timerState = 'idle'; // 'idle', 'running', 'paused', 'completed'
   bool _completing = false;
@@ -3574,7 +3584,7 @@ class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
     final savedState = prefs.getString(_stateKey) ?? 'idle';
     
     // If the booking is already completed in backend, make sure we reflect that
-    if (widget.booking.status.toLowerCase() == 'completed') {
+    if (_workStatus == 'completed') {
       if (mounted) {
         setState(() {
           _timerState = 'completed';
@@ -3695,7 +3705,9 @@ class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
       // updated, with no way to retry.
       try {
         await ref.read(bookingProvider.notifier).updateBooking(
-          widget.booking.copyWith(status: 'completed'),
+          widget.day != null
+              ? widget.booking.completeArtistDay(widget.day!, _employeeId)
+              : widget.booking.copyWith(status: 'completed'),
         );
       } catch (e) {
         if (mounted) showErrorSnackBar(context, e);
@@ -3737,7 +3749,7 @@ class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
   Widget build(BuildContext context) {
     final crm = context.crmColors;
     
-    if (widget.booking.status.toLowerCase() == 'cancelled' || widget.booking.status.toLowerCase() == 'postponed') {
+    if (_workStatus == 'cancelled' || _workStatus == 'postponed') {
       return const SizedBox.shrink();
     }
 
@@ -3790,7 +3802,7 @@ class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
       );
     }
 
-    if (_timerState == 'completed' || widget.booking.status.toLowerCase() == 'completed') {
+    if (_timerState == 'completed' || _workStatus == 'completed') {
       return Container(
         margin: const EdgeInsets.only(top: 8, bottom: 8),
         padding: const EdgeInsets.all(16),

@@ -3733,8 +3733,26 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
           temporaryStaffDetails: f.tempStaff.text.trim(),
         );
       } else {
-        // Single package / non-item booking — booking-level (existing behaviour).
+        // One package line, or none: the booking's own fields. A one-line booking's line gets the same values, or the
+        // calendar (which reads the line) kept showing the line's old details after a save.
+        final oneLine = booking.bookingItems.length == 1;
         updated = booking.copyWith(
+          bookingItems: oneLine
+              ? [
+                  booking.bookingItems.first.copyWith(
+                    service: f.service.text.trim(),
+                    eventSlot: f.eventSlot.text.trim(),
+                    mapUrl: f.mapUrl.text.trim(),
+                    outfitDetails: f.outfit.text.trim(),
+                    requiredRoomDetail: f.room.text.trim(),
+                    staffInstructions: f.staffInstructions.text.trim(),
+                    internalRemarks: f.remarks.text.trim(),
+                    travelMode: f.travelMode.text.trim(),
+                    travelTime: f.travelTime.text.trim(),
+                    status: f.status,
+                  ),
+                ]
+              : booking.bookingItems,
           status: f.status,
           customerName: f.customer.text.trim(),
           phone: f.phone.text.trim(),
@@ -3745,6 +3763,11 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
           address: f.address.text.trim(),
           mapUrl: f.mapUrl.text.trim(),
           outfitDetails: f.outfit.text.trim(),
+          // The artists read the outfit LOOK when there is one: an outfit typed here goes into the booking's one look too (several
+          // looks, each with its own place, are edited in Manage Booking).
+          outfitLooks: f.outfit.text.trim() != f.entry.outfitDetails.trim() && booking.outfitLooks.length == 1
+              ? [booking.outfitLooks.first.copyWith(outfitDetails: f.outfit.text.trim())]
+              : booking.outfitLooks,
           requiredRoomDetail: f.room.text.trim(),
           travelMode: f.travelMode.text.trim(),
           travelTime: f.travelTime.text.trim(),

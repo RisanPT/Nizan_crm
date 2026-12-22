@@ -1629,7 +1629,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                 24.h,
                 if (booking.bookingItems.isNotEmpty) ...[
                   _buildBookingItemsOverview(
-                      context, ref, crmColors, booking, selectedBookingItemIndex, selectedPrintItemIndices),
+                      context, ref, crmColors, booking, selectedBookingItemIndex, selectedPrintItemIndices,
+                      // a line of a booking whose dates still share one record opens as the work it will become
+                      lineEntryId: loadedBooking?.workLineEntryId),
                   24.h,
                 ],
                 // ── Core details ──────────────────────────────────────────
@@ -3092,8 +3094,9 @@ class ManageBookingScreen extends HookConsumerWidget {
     CrmTheme crm,
     Booking booking,
     int currentItemIndex,
-    ValueNotifier<Set<int>> selectedPrintItemIndices,
-  ) {
+    ValueNotifier<Set<int>> selectedPrintItemIndices, {
+    String Function(int line)? lineEntryId,
+  }) {
     const mo = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
@@ -3189,7 +3192,7 @@ class ManageBookingScreen extends HookConsumerWidget {
               final phone = context.isPhone;
               final removable = items.length > 1 && !shootDecidesMakeup(booking);
               void editPackage() => context.go(
-                  '/booking/manage/${booking.id}?entry=${Uri.encodeComponent('${booking.id}::$index::0')}');
+                  '/booking/manage/${booking.id}?entry=${Uri.encodeComponent(lineEntryId?.call(index) ?? '${booking.id}::$index::0')}');
               Future<void> printPackage() async {
                 final singleItemBooking = booking.copyWith(
                   bookingItems: [item],
@@ -5288,8 +5291,15 @@ class ManageBookingScreen extends HookConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
-    final newItems = [...booking.bookingItems]..removeAt(index);
-    final updated = _withRecomputedAggregates(booking, newItems);
+    var newItems = [...booking.bookingItems]..removeAt(index);
+    var kept = booking;
+    // One line left: a one-package booking is billed its add-ons from the booking only (the server leaves a lone line's
+    // add-ons out of the total), so the line's add-ons move there instead of dropping off the bill.
+    if (newItems.length == 1 && newItems.first.addons.isNotEmpty) {
+      kept = booking.copyWith(addons: [...booking.addons, ...newItems.first.addons]);
+      newItems = [newItems.first.copyWith(addons: const <BookingAddon>[])];
+    }
+    final updated = _withRecomputedAggregates(kept, newItems);
 
     final messenger = ScaffoldMessenger.of(context);
     try {

@@ -22,7 +22,7 @@ import 'package:go_router/go_router.dart';
 /// suggesting (not automatic) and a person who may allocate, "who takes it" opens first: Confirm & allocate (the status, then the team)
 /// or Confirm without artist (it waits on the Allocation Board). Otherwise only the status, as before. → true when confirmed.
 Future<bool> confirmBookingRequest(BuildContext context, WidgetRef ref, Booking booking) async {
-  Future<void> confirm() => ref.read(bookingProvider.notifier).updateBooking(booking.copyWith(status: 'confirmed'));
+  Future<void> confirm() => ref.read(bookingProvider.notifier).updateBooking(booking.withStatusForAllWorks('confirmed'));
   final access = Access.of(ref.read(authSessionProvider));
   var useSheet = false;
   var auto = false;
@@ -94,7 +94,7 @@ class _BookingRequestsScreenState extends ConsumerState<BookingRequestsScreen> {
   Future<void> _updateStatus(Booking booking, String status) async {
     await ref
         .read(bookingProvider.notifier)
-        .updateBooking(booking.copyWith(status: status));
+        .updateBooking(booking.withStatusForAllWorks(status));
   }
 
   // Accept a single request straight from its card (no dialog needed).
@@ -1029,7 +1029,7 @@ class _BookingApprovalDialogState
       } else {
         await ref
             .read(bookingProvider.notifier)
-            .updateBooking(widget.booking.booking.copyWith(status: status));
+            .updateBooking(widget.booking.booking.withStatusForAllWorks(status));
       }
       if (mounted) {
         Navigator.of(context).pop();

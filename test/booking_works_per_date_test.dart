@@ -21,6 +21,7 @@ import 'package:nizan_crm/features/bookings/data/bride_calendar.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/calendar_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/manage_booking_screen.dart';
 import 'package:nizan_crm/features/fleet/controllers/vehicle_controller.dart';
+import 'package:nizan_crm/presentation/screens/artist_works_screen.dart';
 import 'package:nizan_crm/services/addon_service_service.dart';
 import 'package:nizan_crm/services/district_service.dart';
 import 'package:nizan_crm/services/employee_service.dart';
@@ -28,6 +29,7 @@ import 'package:nizan_crm/services/package_service.dart';
 import 'package:nizan_crm/services/region_service.dart';
 import 'package:nizan_crm/services/state_service.dart';
 import 'package:nizan_crm/services/zone_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _team = [
   {'employeeId': 'e1', 'artistName': 'Lead One', 'role': 'Lead Artist'},
@@ -609,4 +611,461 @@ void main() {
       },
     );
   });
+
+  // ── 2026-12-22 (second round, "still facing the issue … multiple works and single work") ─────────────────────────────────────
+  group('a booking with ONE work line', () {
+    test(
+      "the work reads the booking's own fields (status changes from requests / the timer are written only there)",
+      () {
+        final b = _oneLine();
+        final e = b.displayEntries.single;
+        expect(e.status, 'confirmed');
+        expect(e.internalRemarks, 'newest note');
+        expect(e.staffInstructions, 'booking instructions');
+        expect(e.outfitDetails, 'LEHENGA');
+        // several lines: each work reads its own line
+        final w = _twoDates().withOneWorkPerItem();
+        final [d26, d27] = w
+            .copyWith(
+              bookingItems: [
+                w.bookingItems[0],
+                w.bookingItems[1].copyWith(
+                  internalRemarks: 'only the 27th',
+                  status: 'postponed',
+                ),
+              ],
+            )
+            .displayEntries;
+        expect(
+          (d26.internalRemarks, d26.status),
+          ('guest makeup on the 26th', 'confirmed'),
+        );
+        expect(
+          (d27.internalRemarks, d27.status),
+          ('only the 27th', 'postponed'),
+        );
+      },
+    );
+
+    testWidgets(
+      "the Calendar's work popup saves to the line AND the booking (the line kept its old details before)",
+      (t) async {
+        final bookings = _Bookings([_oneLine()]);
+        await _pumpCalendar(t, bookings, DateTime(2026, 12, 28));
+        await t.tap(find.text('Day'));
+        await t.pumpAndSettle();
+        await t.ensureVisible(find.text('Lead One'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Lead One'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Edit').first);
+        await t.pumpAndSettle();
+        // it shows the booking's newest note, not the line's old one
+        final notes = find.byWidgetPredicate(
+          (w) => w is EditableText && w.controller.text == 'newest note',
+        );
+        expect(notes, findsOneWidget);
+        await t.enterText(notes, 'typed in the calendar');
+        final outfit = find.byWidgetPredicate(
+          (w) => w is EditableText && w.controller.text == 'LEHENGA',
+        );
+        await t.enterText(outfit, 'GOWN');
+        // (the test font is wider than the real one and pushes the popup's buttons past its edge: press Save itself)
+        final save = find.ancestor(
+          of: find.descendant(
+            of: find.byType(Dialog),
+            matching: find.text('Save'),
+          ),
+          matching: find.byType(FilledButton),
+        );
+        t.widget<FilledButton>(save).onPressed!();
+        await t.pumpAndSettle();
+        final out = bookings.saved.single;
+        final line = out.bookingItems.single;
+        expect(
+          (out.internalRemarks, line.internalRemarks),
+          ('typed in the calendar', 'typed in the calendar'),
+        );
+        expect((out.outfitDetails, line.outfitDetails), ('GOWN', 'GOWN'));
+        expect(
+          out.outfitLooks.single.outfitDetails,
+          'GOWN',
+          reason: 'the artists read the look',
+        );
+        expect(
+          out.outfitLooks.single.mapUrl,
+          'https://maps.example/venue',
+          reason: "the look keeps its place",
+        );
+        expect((out.status, line.status), ('confirmed', 'confirmed'));
+        expect(
+          out.displayEntries.single.internalRemarks,
+          'typed in the calendar',
+        );
+      },
+    );
+  });
+
+  test(
+    "accepting a request confirms the booking and each work that had its own status",
+    () {
+      final w = _twoDates().withOneWorkPerItem();
+      final pending = w.copyWith(
+        status: 'pending',
+        bookingItems: [
+          w.bookingItems[0].copyWith(status: 'pending'),
+          w.bookingItems[1],
+        ],
+      );
+      expect(pending.displayEntries.map((e) => e.status), [
+        'pending',
+        'pending',
+      ]);
+      final accepted = pending.withStatusForAllWorks('confirmed');
+      expect(accepted.status, 'confirmed');
+      expect(accepted.bookingItems.map((i) => i.status), [
+        'confirmed',
+        '',
+      ], reason: "a line without its own follows the booking");
+      expect(accepted.displayEntries.map((e) => e.status), [
+        'confirmed',
+        'confirmed',
+      ]);
+    },
+  );
+
+  group("Manage Booking's package list", () {
+    test('a line of the split booking links to the work it becomes', () {
+      // one package on 26 + 27 Dec, and a second package on 28 Dec
+      final b = _twoDates().withOneWorkPerItem().copyWith(
+        bookingItems: [
+          _twoDates().withOneWorkPerItem().bookingItems.first.copyWith(
+            selectedDates: [DateTime(2026, 12, 26), DateTime(2026, 12, 27)],
+          ),
+          _twoDates().withOneWorkPerItem().bookingItems.first.copyWith(
+            service: 'Party',
+            selectedDates: [DateTime(2026, 12, 28)],
+          ),
+        ],
+      );
+      expect(b.datesShareOneRecord, isTrue);
+      final split = b.withOneWorkPerItem();
+      for (var line = 0; line < split.bookingItems.length; line++) {
+        final id = b.workLineEntryId(line);
+        expect(b.oneWorkPerItemIndex(id), line, reason: 'line $line ($id)');
+        expect(
+          _day(
+            split.displayEntries
+                .firstWhere((e) => e.id == b.oneWorkPerItemEntryId(id))
+                .calendarDate,
+          ),
+          ['2026-12-26', '2026-12-27', '2026-12-28'][line],
+        );
+      }
+      expect(
+        b.workLineEntryId(1),
+        'b1::0::1',
+        reason: "the package's 2nd date, not the 2nd package",
+      );
+      expect(_twoDates().workLineEntryId(1), 'b1::0::1');
+      expect(_twoDates().workLineEntryId(0), 'b1::0');
+      expect(_oneLine().workLineEntryId(0), 'b2::0::0');
+    });
+  });
+
+  group("the artist's My Works", () {
+    final addons = [
+      {'service': 'Guest makeup', 'amount': 2000, 'persons': 2},
+    ];
+    test(
+      "a day of a booking of several works shows THAT day's work (status, map, outfit, notes, add-ons)",
+      () {
+        final w = _twoDates(addons: addons).withOneWorkPerItem();
+        final edited = w.copyWith(
+          bookingItems: [
+            w.bookingItems[0],
+            w.bookingItems[1].copyWith(
+              internalRemarks: 'only the 27th',
+              outfitDetails: 'GOWN',
+              status: 'postponed',
+            ),
+          ],
+        );
+        final d27 = edited.forArtistDay('2026-12-27', 'e1');
+        expect(d27.internalRemarks, 'only the 27th');
+        expect(d27.status, 'postponed');
+        expect(d27.mapUrl, 'https://maps.example/home-27');
+        expect(d27.outfitLooks.single.outfitDetails, 'GOWN');
+        expect(d27.addons, isEmpty, reason: "the add-ons are the 26th's");
+        final d26 = edited.forArtistDay('2026-12-26', 'e1');
+        expect(d26.internalRemarks, 'guest makeup on the 26th');
+        expect(d26.addons.single.service, 'Guest makeup');
+        expect(d26.mapUrl, 'https://maps.example/hall-26');
+        // without lines: the day's own map
+        expect(
+          _twoDates().forArtistDay('2026-12-27', 'e1').mapUrl,
+          'https://maps.example/home-27',
+        );
+        // lines made before details were kept per line: the booking's details
+        final legacy = w.copyWith(
+          bookingItems: [
+            for (final it in w.bookingItems)
+              it.copyWith(
+                internalRemarks: '',
+                staffInstructions: '',
+                outfitDetails: '',
+                mapUrl: '',
+                requiredRoomDetail: '',
+              ),
+          ],
+        );
+        expect(
+          legacy.forArtistDay('2026-12-27', 'e1').internalRemarks,
+          'guest makeup on the 26th',
+        );
+      },
+    );
+
+    test(
+      'add-ons are changed where they are kept, and a new one goes on the work of that day',
+      () {
+        final w = _twoDates(addons: addons).withOneWorkPerItem();
+        final guest = w.bookingItems[0].addons.single;
+        final removed = w.withAddonChange(remove: guest, line: 0);
+        expect(removed.bookingItems[0].addons, isEmpty);
+        expect(removed.totalPrice, w.totalPrice - 4000);
+        final extra = BookingAddon(
+          service: 'Hair extension',
+          amount: 1500,
+          persons: 1,
+        );
+        final added = w.withAddonChange(add: extra, line: 1);
+        expect(added.bookingItems[1].addons.single.service, 'Hair extension');
+        expect(added.addons, isEmpty);
+        final one = _oneLine();
+        final onBooking = one.withAddonChange(add: extra);
+        expect(onBooking.addons.map((a) => a.service), ['Hair extension']);
+        final changed = onBooking.withAddonChange(
+          remove: onBooking.addons.single,
+          add: extra.copyWith(persons: 2),
+        );
+        expect(changed.addons.single.persons, 2);
+        expect(changed.totalPrice, one.totalPrice + 3000);
+      },
+    );
+
+    test(
+      "finishing a day's work completes only that work; the booking once every work is done",
+      () {
+        final w = _twoDates().withOneWorkPerItem();
+        final after26 = w.completeArtistDay('2026-12-26', 'e1');
+        expect(after26.bookingItems.map((i) => i.status), ['completed', '']);
+        expect(after26.status, 'confirmed');
+        final after27 = after26.completeArtistDay('2026-12-27', 'e1');
+        expect(after27.bookingItems.map((i) => i.status), [
+          'completed',
+          'completed',
+        ]);
+        expect(after27.status, 'completed');
+        // dates still sharing one record get their own lines first
+        final shared = _twoDates().completeArtistDay('2026-12-27', 'e1');
+        expect(
+          shared.bookingItems.map(
+            (i) => (_day(i.selectedDates.single), i.status),
+          ),
+          [('2026-12-26', ''), ('2026-12-27', 'completed')],
+        );
+        expect(shared.status, 'confirmed');
+        // one work: the booking and its line, as before
+        final one = _oneLine().completeArtistDay('2026-12-28', 'e1');
+        expect(
+          (one.status, one.bookingItems.single.status),
+          ('completed', 'completed'),
+        );
+        // two works on one day by different artists: only hers
+        final twoSlots = w.copyWith(
+          bookingItems: [
+            w.bookingItems[0],
+            w.bookingItems[1].copyWith(
+              selectedDates: [DateTime(2026, 12, 26)],
+              assignedStaff: [
+                BookingAssignment.fromJson(const {
+                  'employeeId': 'e9',
+                  'artistName': 'Other',
+                }),
+              ],
+            ),
+          ],
+        );
+        expect(
+          twoSlots
+              .completeArtistDay('2026-12-26', 'e1')
+              .bookingItems
+              .map((i) => i.status),
+          ['completed', ''],
+        );
+      },
+    );
+
+    testWidgets(
+      "the timer keeps one per day: finishing the 26th leaves the 27th's work to do",
+      (t) async {
+        final w = _twoDates().withOneWorkPerItem();
+        SharedPreferences.setMockInitialValues({
+          'work_timer_state_b1_2026-12-26': 'paused',
+          'work_timer_data_b1_2026-12-26': 600,
+        });
+        final bookings = _Bookings([w]);
+        Widget timer(String day) => ProviderScope(
+          overrides: <Override>[
+            bookingProvider.overrideWith(() => bookings),
+            authSessionProvider.overrideWithValue(
+              const AuthSession(
+                token: 't',
+                userId: 'u',
+                name: 'A',
+                email: 'a@x',
+                role: 'artist',
+                employeeId: 'e1',
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: WorkTimerWidget(key: ValueKey(day), booking: w, day: day),
+            ),
+          ),
+        );
+        // (the timer's face keeps animating: step frames rather than wait for it to settle)
+        Future<void> frames() async {
+          for (var i = 0; i < 10; i++) {
+            await t.pump(const Duration(milliseconds: 100));
+          }
+        }
+
+        await t.pumpWidget(timer('2026-12-26'));
+        await frames();
+        await t.tap(find.text('FINISH WORK'));
+        await frames();
+        final out = bookings.saved.single;
+        expect(out.bookingItems.map((i) => i.status), ['completed', '']);
+        expect(out.status, 'confirmed', reason: 'the 27th is still to do');
+        await t.pumpWidget(timer('2026-12-27'));
+        await frames();
+        expect(
+          find.text('START WORK'),
+          findsOneWidget,
+          reason: "the 27th's timer is its own",
+        );
+      },
+    );
+  });
+}
+
+/// A booking of ONE package line on 28 Dec whose booking-level fields are newer than its line's (an older calendar edit, or a
+/// status set by accepting the request, wrote only the booking).
+Booking _oneLine() => Booking.fromJson({
+  '_id': 'b2',
+  'bookingNumber': '2612100002',
+  'customerName': 'Bride B',
+  'phone': '',
+  'status': 'confirmed',
+  'packageId': 'pkg-hd',
+  'service': 'HD',
+  'eventSlot': 'mrng slot',
+  'selectedDates': ['2026-12-28'],
+  'bookingDate': '2026-12-28T00:00:00.000Z',
+  'serviceStart': '2026-12-28T01:30:00.000Z',
+  'serviceEnd': '2026-12-28T04:30:00.000Z',
+  'totalPrice': 20000,
+  'advanceAmount': 3000,
+  'mapUrl': 'https://maps.example/venue',
+  'outfitDetails': 'LEHENGA',
+  'outfitLooks': <Map<String, dynamic>>[
+    {
+      'lookLabel': 'Bridal',
+      'outfitDetails': 'LEHENGA',
+      'mapUrl': 'https://maps.example/venue',
+    },
+  ],
+  'staffInstructions': 'booking instructions',
+  'internalRemarks': 'newest note',
+  'assignedStaff': _team,
+  'addons': <Map<String, dynamic>>[],
+  'bookingItems': <Map<String, dynamic>>[
+    {
+      'packageId': 'pkg-hd',
+      'service': 'HD',
+      'eventSlot': 'mrng slot',
+      'selectedDates': ['2026-12-28'],
+      'totalPrice': 20000,
+      'advanceAmount': 3000,
+      'assignedStaff': _team,
+      'outfitDetails': 'SAREE',
+      'mapUrl': 'https://maps.example/venue',
+      'staffInstructions': 'old instructions',
+      'internalRemarks': 'old note',
+      'status': 'pending',
+      'startTime': '07:00',
+      'endTime': '10:00',
+    },
+  ],
+});
+
+Future<void> _pumpCalendar(
+  WidgetTester t,
+  _Bookings bookings,
+  DateTime focus,
+) async {
+  t.view.physicalSize = const Size(1400, 1100);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final original = FlutterError.onError;
+  FlutterError.onError = (d) {
+    // the test font is wider than the real one
+    if (!d.toString().contains('overflowed')) original?.call(d);
+  };
+  addTearDown(() => FlutterError.onError = original);
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) =>
+            Scaffold(body: CalendarScreen(initialFocusDate: focus)),
+      ),
+    ],
+  );
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: <Override>[
+        bookingProvider.overrideWith(() => bookings),
+        employeesProvider.overrideWith((ref) async => const []),
+        zonesProvider.overrideWith((ref) async => const []),
+        statesProvider.overrideWith((ref) async => const []),
+        regionsProvider.overrideWith((ref) async => const []),
+        districtsProvider.overrideWith((ref) async => const []),
+        allTrialsProvider.overrideWith((ref) async => const <Trial>[]),
+        artistTrialsProvider.overrideWith((ref) async => const <Trial>[]),
+        authSessionProvider.overrideWithValue(
+          const AuthSession(
+            token: 't',
+            userId: 'u',
+            name: 'U',
+            email: 'u@x',
+            role: 'admin',
+            employeeId: '',
+          ),
+        ),
+        calendarMarksProvider.overrideWith(
+          (ref, range) async => CalendarMarks.fromJson(const {}),
+        ),
+      ],
+      child: MaterialApp.router(
+        theme: AppTheme.lightTheme,
+        routerConfig: router,
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
 }
