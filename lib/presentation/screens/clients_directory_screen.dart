@@ -1304,16 +1304,18 @@ class _ContactActions extends StatelessWidget {
     final d = _digits(phone);
     if (d.length < 10) return const SizedBox.shrink();
     final wa = d.length == 10 ? '91$d' : d;
+    // phones (audit row 52): the default size, a 48 px tap area; compact elsewhere
+    final density = context.isPhone ? null : VisualDensity.compact;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
         tooltip: 'Call',
-        visualDensity: VisualDensity.compact,
+        visualDensity: density,
         icon: Icon(Icons.call_outlined, size: 18, color: crm.primary),
         onPressed: () => _launch(context, Uri.parse('tel:$d')),
       ),
       IconButton(
         tooltip: 'WhatsApp',
-        visualDensity: VisualDensity.compact,
+        visualDensity: density,
         icon: const Icon(Icons.chat_outlined, size: 18, color: Color(0xFF16A34A)),
         onPressed: () => _launch(context, Uri.parse('https://wa.me/$wa')),
       ),
