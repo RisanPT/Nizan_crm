@@ -49,6 +49,9 @@ import 'package:nizan_crm/presentation/screens/artist_head_dashboard_screen.dart
 import 'package:nizan_crm/presentation/screens/artist_works_screen.dart';
 import 'package:nizan_crm/presentation/screens/clients_directory_screen.dart';
 import 'package:nizan_crm/presentation/screens/staff_details_screen.dart';
+import 'package:nizan_crm/features/accounts/data/cash_transaction.dart';
+import 'package:nizan_crm/features/accounts/presentation/screens/cash_transactions_screen.dart';
+import 'package:nizan_crm/features/accounts/services/cash_transaction_service.dart' show cashTransactionsProvider;
 import 'package:nizan_crm/core/models/salary_increment.dart';
 import 'package:nizan_crm/features/hr/data/evaluation_models.dart';
 import 'package:nizan_crm/features/hr/service/evaluation_service.dart' show employeeEvaluationsProvider;
@@ -724,6 +727,40 @@ void main() {
         await settle(tester);
         await expectDesktopGolden(tester, '${name}_$i');
       }
+    });
+  }
+
+  // Cash In / Out (audit row 58): no entries, and a page of entries.
+  for (final (name, rows) in [('cash_in_out_empty', 0), ('cash_in_out', 6)]) {
+    testWidgets('cash in / out ($name)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/accounts/transactions',
+        screen: (_) => const CashTransactionsScreen(),
+        session: adminSession,
+        overrides: [
+          cashTransactionsProvider.overrideWith(
+            (ref, f) async => CashTxnPage(
+              rows: [
+                for (var i = 0; i < rows; i++)
+                  CashTransaction.fromJson({
+                    '_id': 't$i',
+                    'type': ['in', 'out', 'transfer'][i % 3],
+                    'date': '2025-11-${(i + 3).toString().padLeft(2, '0')}T10:00:00.000Z',
+                    'amount': 1500 + i * 2750,
+                    'paymentMode': i.isEven ? 'cash' : 'upi',
+                    'party': 'Sreelakshmi Bridal Studio $i',
+                    'notes': 'Advance for trial $i',
+                  }),
+              ],
+              totals: rows == 0
+                  ? const CashTxnTotals()
+                  : const CashTxnTotals(moneyIn: 26000, moneyOut: 9750, net: 16250, transfer: 7000, count: 6),
+            ),
+          ),
+        ],
+      );
+      await expectDesktopGolden(tester, name);
     });
   }
 }
