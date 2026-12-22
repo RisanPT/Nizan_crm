@@ -190,8 +190,13 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - Flaky, not ours: `marketing_coordinations_test` "32 mins ago" fails when the run is slow (the time is fixed at file
   load); passes alone.
 
+- Clients filter fold (seen in the Phase 2 after-shots): on phones Status, Event date and Date added fold under one
+  "Filters" row (closed at first; "1 on" when filters are set; Clear all filters stays visible). Folded, they free
+  290–425 px: on a 360 px phone the first client now starts on the first screen (627 px of 800). Tablets and desktop
+  unchanged. #68 (new): the status pill under a client's name ran 23 px over at 320 px, 1.3× — it shrinks to fit on phones.
+
 ## In progress
-- Phase 4: performance, text scale, Clients filter fold; then Phase 5 (final check).
+- Phase 4: performance and text-scale pass; then Phase 5 (final check).
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -248,5 +253,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | Competitors / Portfolio KPI cards (#59, 360) | 4–6 cards one a row, a screen before any content | two a row, the same cards | 393af31 |
 | 4 | App bar titles (#62, 360) | "Portfolio Managem…", "Marketing Intelligen…" (50 titles cut) | whole: "Portfolio", "Marketing Intel" | f8312c6 |
 | 4 | Calendar Week, busy day (#49, #67) | every work's card built at once; a long service ran 83 px off screen | built as they scroll in; chip capped | 70aecd8 |
+| 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | (this commit) |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.

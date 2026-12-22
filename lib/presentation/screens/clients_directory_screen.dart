@@ -118,6 +118,8 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
     final eventRange = useState<DateTimeRange?>(null);
     final added = useState(_Added.any);
     final addedRange = useState<DateTimeRange?>(null);
+    // phones: Status, Event date and Date added fold under one "Filters" row (they filled the first screen)
+    final filtersOpen = useState(false);
     final debounce = useRef<Timer?>(null);
     final isExporting = useState(false);
     useEffect(() => () => debounce.value?.cancel(), const []);
@@ -385,6 +387,17 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       },
                     ),
                   ],
+                  if (context.isPhone) ...[
+                    10.h,
+                    _FiltersToggle(
+                      open: filtersOpen.value,
+                      active: [status.value != 'All', event.value != 'any', added.value != _Added.any]
+                          .where((on) => on)
+                          .length,
+                      onTap: () => filtersOpen.value = !filtersOpen.value,
+                    ),
+                  ],
+                  if (!context.isPhone || filtersOpen.value) ...[
                   14.h,
                   // Status chips with live counts from the server.
                   _Label('Status'),
@@ -475,6 +488,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       ),
                     ],
                   ),
+                  ],
                   if (hasFilters) ...[
                     12.h,
                     Align(
@@ -745,6 +759,58 @@ class _StatsUnavailable extends StatelessWidget {
         ),
         TextButton(onPressed: onRetry, child: const Text('Retry')),
       ]),
+    );
+  }
+}
+
+/// Phones: the row that opens and folds the Status / Event date / Date added filters; says how many are on.
+class _FiltersToggle extends StatelessWidget {
+  const _FiltersToggle({required this.open, required this.active, required this.onTap});
+
+  final bool open;
+  final int active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        key: const Key('clients_filters_toggle'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 20, color: crm.primary),
+              8.w,
+              Text('Filters', style: TextStyle(fontWeight: FontWeight.w700, color: crm.textPrimary)),
+              if (active > 0) ...[
+                8.w,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: crm.primary, borderRadius: BorderRadius.circular(10)),
+                  child: Text('$active on',
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ],
+              8.w,
+              Expanded(
+                child: Text(open ? 'Hide' : 'Status, dates',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+              ),
+              4.w,
+              Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: crm.textSecondary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1560,7 +1626,15 @@ class _ClientCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: crm.textPrimary)),
                       3.h,
-                      _StatusPill(c.status),
+                      // phones: shrinks to fit beside Call / WhatsApp / menu (ran 23 px over at 320 px, 1.3×), never cut
+                      if (context.isPhone)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _StatusPill(c.status),
+                        )
+                      else
+                        _StatusPill(c.status),
                     ],
                   ),
                 ),
