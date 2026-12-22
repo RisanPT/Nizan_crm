@@ -3387,7 +3387,7 @@ void _initiateCallFlow(BuildContext context, String phone) {
   }
   showModalBottomSheet(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: context.crmColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
