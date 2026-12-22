@@ -48,6 +48,10 @@ import 'package:nizan_crm/features/sales/presentation/screens/sales_workspace_sc
 import 'package:nizan_crm/presentation/screens/artist_head_dashboard_screen.dart';
 import 'package:nizan_crm/presentation/screens/artist_works_screen.dart';
 import 'package:nizan_crm/presentation/screens/clients_directory_screen.dart';
+import 'package:nizan_crm/presentation/screens/staff_details_screen.dart';
+import 'package:nizan_crm/core/models/salary_increment.dart';
+import 'package:nizan_crm/features/hr/data/evaluation_models.dart';
+import 'package:nizan_crm/features/hr/service/evaluation_service.dart' show employeeEvaluationsProvider;
 
 import 'fakes/clients_fakes.dart';
 import 'fakes/common_fakes.dart';
@@ -642,4 +646,84 @@ void main() {
       await expectSameDayDesktopGolden(tester, 'stylist_dashboard');
     },
   );
+
+  // The employee's page (audit row 65): an office employee (5-Pillar Scorecard, Salary History, linked to Timebox) and an artist
+  // not linked to Timebox (the amber notice).
+  for (final (name, json) in [
+    (
+      'staff_details_office',
+      {
+        ...employee(2),
+        'type': 'staff',
+        'category': 'administrative',
+        'artistRole': '',
+        'role': 'Senior Customer Relationship Executive & Trainer',
+        'email': 'sreelakshmi.unnikrishnan.office@teamnmakeovers.com',
+        'emergencyContactName': 'Unnikrishnan Nair Parameswaran',
+        'emergencyContactRelation': 'Father',
+        'emergencyContactPhone': '+91 98470 55555',
+        'dateOfBirth': '1996-02-11T00:00:00.000Z',
+        'timeboxEmployeeId': 1042,
+        'timeboxName': 'SREELAKSHMI UNNIKRISHNAN NAIR (OFFICE)',
+        'baseSalary': 24000,
+      },
+    ),
+    ('staff_details_artist', {...employee(1), 'timeboxEmployeeId': null}),
+  ]) {
+    testWidgets('staff details ($name)', skip: kGoldensSkipped, variant: _macOS, (tester) async {
+      await pumpInShell(
+        tester,
+        location: '/staff/${json['_id']}',
+        pattern: '/staff/:id',
+        screen: (_) => StaffDetailsScreen(employee: Employee.fromJson(json)),
+        session: adminSession,
+        overrides: [
+          employeeEvaluationsProvider.overrideWith(
+            (ref, id) async => [
+              EmployeeEvaluation.fromJson({
+                '_id': 'ev1',
+                'employeeId': id,
+                'month': 11,
+                'year': 2026,
+                'learnability': 4.5,
+                'responsibility': 4,
+                'punctuality': 3.5,
+                'commitment': 5,
+                'leadership': 3,
+                'composite': 4.1,
+                'punctualitySource': 'timebox',
+                'notes': 'Steady month; leads the new joiners well.',
+                'evaluatorName': 'Hana Fathima',
+                'updatedAt': '2026-11-30T10:00:00.000Z',
+              }),
+            ],
+          ),
+          staffIncrementsProvider.overrideWith(
+            (ref, id) async => [
+              SalaryIncrement.fromJson({
+                '_id': 'i1',
+                'employeeId': id,
+                'previousSalary': 21000,
+                'newSalary': 24000,
+                'reason': 'Annual review — took over the bridal trainee batch',
+                'effectiveDate': '2026-04-01T00:00:00.000Z',
+                'appliedBy': {'name': 'Hana Fathima'},
+              }),
+            ],
+          ),
+        ],
+      );
+      await expectDesktopGolden(tester, name);
+      // the rest of the page, a screen at a time (the rows that overflow on phones are further down)
+      final page = tester.state<ScrollableState>(
+        find.descendant(of: find.byType(StaffDetailsScreen), matching: find.byType(Scrollable)).first,
+      );
+      final end = page.position.maxScrollExtent;
+      for (var i = 1; (i - 1) * 760 < end; i++) {
+        page.position.jumpTo((i * 760.0).clamp(0, end));
+        await settle(tester);
+        await expectDesktopGolden(tester, '${name}_$i');
+      }
+    });
+  }
 }

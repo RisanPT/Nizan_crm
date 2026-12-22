@@ -245,6 +245,17 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
     return const Color(0xFF6B7280);
   }
 
+  /// A card's title with its button on the right. On phones (audit row 65) the button goes under the title when both don't fit.
+  Widget _cardHeader(Widget title, Widget action) => context.isPhone
+      ? Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [title, action],
+        )
+      : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [title, action]);
+
   /// 5-Pillar Scorecard — latest evaluation's pillar bars + composite, with a
   /// link to the HR Evaluation screen to add/edit. Read-only here.
   Widget _scorecardCard(ThemeData theme, CrmTheme crmColors) {
@@ -260,9 +271,7 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+            _cardHeader(
                 Text('5-Pillar Scorecard',
                     style: theme.textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.bold)),
@@ -271,7 +280,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   icon: const Icon(Icons.open_in_new, size: 16),
                   label: const Text('Evaluate'),
                 ),
-              ],
             ),
             const SizedBox(height: 16),
             async.when(
@@ -303,13 +311,16 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                                 fontWeight: FontWeight.w900,
                                 color: _scoreColor(latest.composite))),
                         const SizedBox(width: 8),
-                        Padding(
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                               'composite · ${_mon[latest.month]} ${latest.year}',
                               style: TextStyle(
                                   fontSize: 12,
                                   color: crmColors.textSecondary)),
+                          ),
                         ),
                       ],
                     ),
@@ -424,7 +435,7 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
       ),
       backgroundColor: crmColors.background,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.all(context.isPhone ? kPhonePageGutter : 24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -843,9 +854,7 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
+                      _cardHeader(
                           Text(
                             'Salary History',
                             style: theme.textTheme.titleLarge?.copyWith(
@@ -857,7 +866,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                             icon: const Icon(Icons.add),
                             label: const Text('Add Increment'),
                           ),
-                        ],
                       ),
                       const Divider(height: 32),
                       _buildInfoRow(Icons.payments_outlined, 'Current Base Salary', '₹${_employee.baseSalary.toStringAsFixed(0)}', crmColors),
@@ -914,10 +922,9 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+            _cardHeader(
                 Row(
+                  mainAxisSize: context.isPhone ? MainAxisSize.min : MainAxisSize.max,
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
@@ -928,12 +935,15 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                       child: const Icon(Icons.fingerprint, color: Colors.teal, size: 22),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'Timebox Biometric Integration',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    () {
+                      final title = Text(
+                        'Timebox Biometric Integration',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      );
+                      return context.isPhone ? Flexible(child: title) : title;
+                    }(),
                   ],
                 ),
                 OutlinedButton.icon(
@@ -949,7 +959,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   ),
                   label: Text(_employee.isTimeboxLinked ? 'Manage Binding' : 'Link Timebox'),
                 ),
-              ],
             ),
             const Divider(height: 32),
             if (_employee.isTimeboxLinked) ...[
@@ -1050,12 +1059,9 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
                 ),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, color: Colors.amber.shade900, size: 24),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
+                child: () {
+                  final icon = Icon(Icons.info_outline, color: Colors.amber.shade900, size: 24);
+                  final texts = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -1072,10 +1078,8 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                             style: TextStyle(fontSize: 12, color: crmColors.textSecondary),
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton.icon(
+                  );
+                  final button = FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.teal,
                         foregroundColor: Colors.white,
@@ -1088,9 +1092,25 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                       },
                       icon: const Icon(Icons.link, size: 16),
                       label: const Text('Link Account'),
-                    ),
-                  ],
-                ),
+                  );
+                  // phones (audit row 65): the button goes under the text
+                  if (context.isPhone) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [icon, const SizedBox(width: 14), Expanded(child: texts)],
+                        ),
+                        const SizedBox(height: 12),
+                        button,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [icon, const SizedBox(width: 14), Expanded(child: texts), const SizedBox(width: 12), button],
+                  );
+                }(),
               ),
             ],
           ],
@@ -1106,11 +1126,8 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
   }
 
   Widget _buildInfoRow(IconData icon, String label, String value, dynamic crmColors) {
-    return Row(
-      children: [
-        Icon(icon, color: crmColors.textSecondary, size: 20),
-        const SizedBox(width: 12),
-        Column(
+    // phones (audit row 65): a long value (an e-mail, the department, the emergency contact) wraps instead of running off
+    final text = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -1129,7 +1146,12 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
               ),
             ),
           ],
-        ),
+    );
+    return Row(
+      children: [
+        Icon(icon, color: crmColors.textSecondary, size: 20),
+        const SizedBox(width: 12),
+        context.isPhone ? Flexible(child: text) : text,
       ],
     );
   }

@@ -170,19 +170,8 @@ void main() {
             await _settle(t);
             expect(viewer, findsNothing);
           });
-          if (size.width >= 600) {
-            expect(errors, isEmpty);
-          } else {
-            // the page's other sections overflow on a phone already (audit row 65, fixed separately) — never the photo
-            expect(
-              errors.where(
-                (e) =>
-                    !e.contains('overflowed') ||
-                    e.contains('employee_photo.dart'),
-              ),
-              isEmpty,
-            );
-          }
+          // nothing on the page overflows, on a phone too (audit row 65, fixed 22 Dec 2026)
+          expect(errors, isEmpty);
         },
       );
     }
