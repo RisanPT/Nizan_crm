@@ -155,8 +155,26 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
   (+ `_1`, `_2`). Fixed data, so ordinary goldens, not same-day.
 - #46 was fixed in part 2 (7f47c81); now marked.
 
+### Phase 4 — part 4: row 27 and severity 1 rows (22 Dec 2026)
+- Fixed, each with a `test/mobile/` test that fails without it, desktop locked first:
+  - #27 sales leads: one `CustomScrollView`; the lead cards are a `SliverList`, built as they scroll in (header, stats,
+    filters and pager unchanged). The two Phase 2 lead-card tests now scroll to the first card.
+  - #48 Sales home KPI cards 2 a row on every phone (the 520 px rule stays for wider screens).
+  - #52 Clients Call / WhatsApp: default density on phones → 48 px tap area (was 40, drawn 34).
+  - #54 Collections search box 44 px on phones (was 38); card `Colors.white` → theme surface (same white).
+  - #55 Fleet Assignments phone month bar: arrows 48×48 (bar 50 px with its border).
+  - #56 fleet stats: a pill's one-word label shrinks to show whole, pills share one height; KPI tiles' label up to 3
+    lines, caption 2, a row's tiles share one height. The "Under Service" edge was #64 — now checked too.
+  - #58 Cash In / Out: with no entries, phones show "New entry" in the empty state and no floating button over it; with
+    entries the floating button is back and the last entry scrolls above it. #66 (new, found there): its total tiles
+    overflowed 7.8 px at 1.3× — now as tall as their text on phones.
+- Not bugs, guarded by tests: #47 (the card date: priority + status shrink first, even at 320 px @1.3× or 360 px @2×;
+  the call sheet's white became the theme surface, same colour) · #63 (Add Booking's 560 px rule measures the row, which
+  is under 560 px on every phone after padding).
+- New desktop goldens: Cash In / Out (empty, with entries). Same-day set: 11, all unchanged.
+
 ## In progress
-- Phase 4: row 27 (leads list performance) and the severity 1 rows, then performance and text scale.
+- Phase 4: severity 1 rows 49, 51, 53, 59, 62, then performance, text scale, Clients filter fold.
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -208,5 +226,7 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 2 | Driver Home, Works (#17, S4) | shell bar above the screen's own 120–160 px header | one header with the menu and bell | 23f514e |
 | 3 | Portfolio (360–560) | search bar + 8 pills + stories above the grid; profile in a sheet behind the avatar | Instagram-style profile: name bar, photo + 3 numbers, buttons, Highlights, pinned 4-tab strip; search opens Explore (today's view) | 5864f6f |
 | 4 | Staff Details (#65, 390) | six rows ran 31–635 px past the screen: card headers, info rows, the amber notice | buttons under the titles, values wrap, Link Account under the notice text | 0140b92 |
+| 4 | Sales leads (#27) | all 20 cards of a page built at once, in one Column | cards built as they scroll in (`SliverList`) | 16a4caf |
+| 4 | Cash In / Out, no entries (#58, 360×800) | "No entries for this period." 10 px under the floating New entry | the empty state carries New entry; nothing floats over it | fb7708c |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
