@@ -2593,11 +2593,14 @@ class _AccountsCollectionsScreenState
                       ];
                       for (final e in (asyncEmployees.value ?? []).where((e) => e.isActive && e.isArtist)) {
                         if (seenIds.add(e.id)) {
-                          artistItems.add(DropdownMenuItem(value: e.id, child: Text(e.name)));
+                          artistItems.add(DropdownMenuItem(
+                              value: e.id, child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis)));
                         }
                       }
                       final effectiveArtist = seenIds.contains(selArtist) ? selArtist : 'all';
                       return DropdownButtonFormField<String>(
+                        // phones: the box's width, a long name ends in "…" (it ran 67 px past the dialog, audit row 53)
+                        isExpanded: context.isPhone,
                         decoration: const InputDecoration(
                           labelText: 'Artist',
                           prefixIcon: Icon(Icons.person_outline),
