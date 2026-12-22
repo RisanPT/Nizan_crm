@@ -4,9 +4,15 @@
 // broken across lines inside text narrower than 40 % of the screen. A long word in wide text (an email across the card)
 // is not flagged: nothing fits it. It also fails on a ₹ amount cut short ("₹21…."): a figure is shown whole (scaled
 // down if it must be) or not at all.
+//
+// The smallest phones (320 px, at the most text PhoneFrame lets through there, 1.16×) are read too: no overflow, no
+// amount cut, no number broken ("12 / 84"). Words breaking there are allowed only on the known list (audit row 77:
+// readable, 320 px only); anything new fails.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:nizan_crm/core/widgets/phone_frame.dart';
 
 import '../layout_overflow/phone_harness.dart';
 import '../layout_overflow/phone_screens.dart';
@@ -54,6 +60,31 @@ void main() {
       });
       expect(found, isEmpty, reason: found.join('\n'));
       expect(cut, isEmpty, reason: cut.join('\n'));
+    });
+  }
+
+  // audit row 77: words that still break on a 320 px phone (readable; open)
+  const known320 = {
+    'sales home': ['Quote & Invoice'],
+    'bookings list': ['Sales & Invoices'],
+    'manage booking': ['Muhurtham'],
+    'accounts dashboard': ['Income vs Expense Trend'],
+    'driver jobs': ['Sreelakshmi Unnikrishnan Nair'],
+    'driver works': ['Sreelakshmi Unnikrishnan Nair'],
+  };
+  final smallest = PhoneConfig('320x640 @max', const Size(320, 640), PhoneFrame.maxTextScaleFor(320));
+  for (final screen in phoneScreens()) {
+    testWidgets('${screen.name} @ ${smallest.label}: no overflow, no amount cut, no number broken', (t) async {
+      late List<String> found, cut;
+      final run = await pumpPhoneScreen(t, screen, smallest, inspect: (t) async {
+        found = squeezedWords(t, 320 * 0.4);
+        cut = cutAmounts(t);
+      });
+      expect(run.summaries, isEmpty, reason: 'no overflow');
+      expect(cut, isEmpty, reason: cut.join('\n'));
+      final known = known320[screen.name] ?? const <String>[];
+      final unexpected = [for (final f in found) if (!known.any(f.contains)) f];
+      expect(unexpected, isEmpty, reason: unexpected.join('\n'));
     });
   }
 }

@@ -1067,7 +1067,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                           child: _phoneWrap(
                             context,
                             [
-                              DropdownButton<String>(
+                              _phoneOneLine(context, DropdownButton<String>(
                                 value: selectedFY.value,
                                 onChanged: (val) {
                                   if (val != null) selectedFY.value = val;
@@ -1081,9 +1081,9 @@ class SalesBookingsScreen extends HookConsumerWidget {
                                 style: TextStyle(color: crmColors.primary, fontSize: 13.5, fontWeight: FontWeight.bold),
                                 underline: const SizedBox(),
                                 icon: Icon(Icons.keyboard_arrow_down, color: crmColors.primary, size: 18),
-                              ),
+                              )),
                               if (!context.isPhone) Container(margin: const EdgeInsets.symmetric(horizontal: 8), width: 1, height: 20, color: crmColors.primary.withValues(alpha: 0.2)),
-                              DropdownButton<String>(
+                              _phoneOneLine(context, DropdownButton<String>(
                                 value: dateBasis.value,
                                 onChanged: (val) {
                                   if (val != null) dateBasis.value = val;
@@ -1101,7 +1101,7 @@ class SalesBookingsScreen extends HookConsumerWidget {
                                 style: TextStyle(color: crmColors.primary, fontSize: 13.5, fontWeight: FontWeight.bold),
                                 underline: const SizedBox(),
                                 icon: Icon(Icons.keyboard_arrow_down, color: crmColors.primary, size: 18),
-                              ),
+                              )),
                             ],
                           ),
                         ),
@@ -1982,3 +1982,9 @@ class _DetailRow extends StatelessWidget {
 Widget _phoneWrap(BuildContext context, List<Widget> children) => context.isPhone
     ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: children)
     : Row(mainAxisSize: MainAxisSize.min, children: children);
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;

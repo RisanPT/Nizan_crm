@@ -4065,13 +4065,16 @@ class _LeadStatsRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    count.toString(),
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: crm.textPrimary,
-                        height: 1.0),
+                  _phoneOneLine(
+                    context,
+                    Text(
+                      count.toString(),
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: crm.textPrimary,
+                          height: 1.0),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -4332,3 +4335,9 @@ Future<void> _showDuplicateLeadDialog(BuildContext context, Map<String, dynamic>
     ),
   );
 }
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;

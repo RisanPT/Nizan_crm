@@ -294,10 +294,16 @@ class _Hero extends StatelessWidget {
                         Icon(Icons.calendar_today_rounded,
                             size: 12, color: Colors.white.withValues(alpha: 0.6)),
                         const SizedBox(width: 6),
-                        Text(dateStr,
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.6),
-                                fontSize: 12)),
+                        _phoneFlexible(
+                          context,
+                          _phoneOneLine(
+                            context,
+                            Text(dateStr,
+                                style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12)),
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -901,3 +907,9 @@ class _EodBannerCard extends StatelessWidget {
 
 /// Phones: [child] takes the room left in its Row (and wraps); wider screens: [child] as before.
 Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;

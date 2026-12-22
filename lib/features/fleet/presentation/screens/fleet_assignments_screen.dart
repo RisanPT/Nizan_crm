@@ -1394,12 +1394,15 @@ class _FleetAssignmentsScreenState
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 4.h,
-                                Text(
-                                  '#${booking.bookingNumber}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: crmColors.textSecondary,
+                                _phoneOneLine(
+                                  context,
+                                  Text(
+                                    '#${booking.bookingNumber}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: crmColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                                 if (booking.service.isNotEmpty) ...[
@@ -1721,3 +1724,9 @@ class _FleetAssignmentsScreenState
     );
   }
 }
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;
