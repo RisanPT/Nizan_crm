@@ -10,6 +10,7 @@ import '../../core/utils/responsive_builder.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import '../../core/theme/crm_theme.dart';
 import 'accounts_menu_sheet.dart';
+import 'phone_titles.dart';
 import 'fleet_menu_sheet.dart';
 import 'inventory_menu_sheet.dart';
 import 'sales_menu_sheet.dart';
@@ -331,7 +332,8 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
         ),
         appBar: showShellBar
             ? AppBar(
-                title: Text(widget.title),
+                // shrinks to fit, never cut; long titles have a shorter phone version (audit row 62)
+                title: PhoneAppBarTitle(widget.title),
                 actions: [
                   const WorkspaceSwitchAction(),
                   _MobileBell(
