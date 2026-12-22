@@ -396,7 +396,7 @@ class _FleetAssignmentsScreenState
               if (_filterByMonth) ...[
                 10.h,
                 Container(
-                  height: 40,
+                  height: 50, // phones: 48 px arrows inside the 1 px border (audit row 55)
                   decoration: BoxDecoration(
                     color: crmColors.primary.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
@@ -405,7 +405,7 @@ class _FleetAssignmentsScreenState
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 40,
+                        width: 48,
                         child: IconButton(
                           icon: Icon(Icons.chevron_left, size: 18, color: crmColors.primary),
                           onPressed: () => setState(() {
@@ -455,7 +455,7 @@ class _FleetAssignmentsScreenState
                         ),
                       ),
                       SizedBox(
-                        width: 40,
+                        width: 48,
                         child: IconButton(
                           icon: Icon(Icons.chevron_right, size: 18, color: crmColors.primary),
                           onPressed: () => setState(() {
