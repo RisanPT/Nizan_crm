@@ -31,7 +31,10 @@ class FleetStatStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final phone = context.isPhone;
+    final row = Row(
+      // phones (audit row 56): every pill as tall as the tallest (a shrunk label is a little shorter)
+      crossAxisAlignment: phone ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
       children: [
         for (var i = 0; i < stats.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
@@ -39,6 +42,7 @@ class FleetStatStrip extends StatelessWidget {
         ],
       ],
     );
+    return phone ? IntrinsicHeight(child: row) : row;
   }
 }
 
@@ -79,17 +83,23 @@ class _StatPill extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Text(
-            stat.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: labelColor,
-              height: 1.05,
-            ),
-          ),
+          () {
+            final label = Text(
+              stat.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: labelColor,
+                height: 1.05,
+              ),
+            );
+            // phones (audit row 56): a one-word label ("Outsource") can't wrap, so it shrinks just enough to show whole
+            return context.isPhone
+                ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: label)
+                : label;
+          }(),
         ],
       ),
     );

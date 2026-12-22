@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart'
     show FleetDateRange;
 
@@ -170,6 +171,28 @@ class FleetKpiGrid extends StatelessWidget {
       final cols = box.maxWidth < 560 ? 2 : (box.maxWidth < 1000 ? 3 : 4);
       const gap = 10.0;
       final w = (box.maxWidth - gap * (cols - 1)) / cols;
+      // phones (audit row 56): a label may take up to 3 lines and a caption 2; the tiles of a row share one height
+      if (context.isPhone) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < kpis.length; i += cols) ...[
+              if (i > 0) const SizedBox(height: gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + cols && j < kpis.length; j++) ...[
+                      if (j > i) const SizedBox(width: gap),
+                      SizedBox(width: w, child: _KpiTile(k: kpis[j], wrap: true)),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      }
       return Wrap(
         spacing: gap,
         runSpacing: gap,
@@ -183,7 +206,10 @@ class FleetKpiGrid extends StatelessWidget {
 
 class _KpiTile extends StatelessWidget {
   final FleetKpi k;
-  const _KpiTile({required this.k});
+
+  /// Phones: the label may take 3 lines and the caption 2 (see [FleetKpiGrid]).
+  final bool wrap;
+  const _KpiTile({required this.k, this.wrap = false});
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +246,7 @@ class _KpiTile extends StatelessWidget {
                           color: crm.textPrimary)),
                 ),
                 Text(k.label,
-                    maxLines: 1,
+                    maxLines: wrap ? 3 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 12,
@@ -228,7 +254,7 @@ class _KpiTile extends StatelessWidget {
                         color: crm.textSecondary)),
                 if (k.caption.isNotEmpty)
                   Text(k.caption,
-                      maxLines: 1,
+                      maxLines: wrap ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 11,
