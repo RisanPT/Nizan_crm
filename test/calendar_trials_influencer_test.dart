@@ -420,6 +420,12 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('18').first);
       await t.pumpAndSettle();
+      // the Week list is built as it scrolls in (mobile audit row 49): bring the day's cards on screen
+      final card = t.state<ScrollableState>(
+        find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first,
+      );
+      card.position.jumpTo(card.position.maxScrollExtent);
+      await t.pumpAndSettle();
       expect(find.byType(TrialCalendarCard), findsOneWidget);
       expect(find.text('INFLUENCER · PARTY'), findsOneWidget);
       expect(find.text('BRIDAL'), findsOneWidget);

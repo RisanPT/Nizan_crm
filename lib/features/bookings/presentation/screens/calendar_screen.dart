@@ -1408,6 +1408,21 @@ class CalendarScreen extends HookConsumerWidget {
       }
     }
 
+    // phones, Week view: the selected day's works under the strip, built as they scroll in — a sliver of the card's one
+    // scroll view, not a list built in full inside it (audit row 49)
+    final Widget? phoneWeekList = isMobile && viewMode.value != 'Month' && viewMode.value != 'Day'
+        ? _mobileDay(
+            context,
+            crmColors,
+            isSoloArtist,
+            [...shownBookings.where((b) => b.isOnDate(selectedDay))]
+              ..sort((a, b) => a.serviceStart.compareTo(b.serviceStart)),
+            calendarTrials,
+            selectedDay,
+            marks: shownMarks,
+          )
+        : null;
+
     return PopScope(
       // In the Day "inner page", back returns to the Month view instead of
       // leaving the calendar screen.
@@ -1550,7 +1565,7 @@ class CalendarScreen extends HookConsumerWidget {
                 ),
                 // phones: the toolbar, KPIs and colour key scroll with the grid (fixed, they left the grid ~30% of the
                 // screen and the page could not be pulled to refresh); desktop: fixed header, the grid scrolls
-                child: _phoneScroll(isMobile, Column(
+                child: _phoneScroll(isMobile, list: phoneWeekList, Column(
                   children: [
                     // Toolbar
                     Padding(
@@ -1871,6 +1886,8 @@ class CalendarScreen extends HookConsumerWidget {
                     ),
                     _CalendarGridArea(
                       phone: isMobile,
+                      // the Week day list follows as a sliver (row 49); the room for ＋ goes after it
+                      endRoom: phoneWeekList == null,
                         child: viewMode.value == 'Month'
                             ? _monthView(
                                 context,
@@ -1944,23 +1961,6 @@ class CalendarScreen extends HookConsumerWidget {
                                     calendarTrials,
                                     marks: shownMarks,
                                   ),
-                                  _mobileDay(
-                                    context,
-                                    crmColors,
-                                    isSoloArtist,
-                                    [
-                                      ...shownBookings.where(
-                                        (b) => b.isOnDate(selectedDay),
-                                      ),
-                                    ]..sort(
-                                      (a, b) => a.serviceStart.compareTo(
-                                        b.serviceStart,
-                                      ),
-                                    ),
-                                    calendarTrials,
-                                    selectedDay,
-                                    marks: shownMarks,
-                                  ),
                                 ],
                               ),
                       ),
@@ -1974,7 +1974,7 @@ class CalendarScreen extends HookConsumerWidget {
     );
   }
 
-  // ── Mobile: show bookings for selected day as a list ─────────────────────
+  // ── Mobile: show bookings for selected day as a list (a sliver: the phone card's CustomScrollView builds it as it scrolls)
   Widget _mobileDay(
     BuildContext context,
     CrmTheme crmColors,
@@ -2001,7 +2001,7 @@ class CalendarScreen extends HookConsumerWidget {
     if (marks.hasOn(day)) rows.insert(0, marks);
 
     if (rows.isEmpty) {
-      return Center(
+      return SliverToBoxAdapter(child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 24),
           child: Column(
@@ -2031,12 +2031,11 @@ class CalendarScreen extends HookConsumerWidget {
             ],
           ),
         ),
-      );
+      ));
     }
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverPadding(
       padding: const EdgeInsets.all(16),
+      sliver: SliverList.separated(
       itemCount: rows.length,
       separatorBuilder: (context, index) => 12.h,
       itemBuilder: (ctx, i) {
@@ -2163,7 +2162,8 @@ class CalendarScreen extends HookConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       constraints: BoxConstraints(
-                        maxWidth: influencer ? 150 : double.infinity,
+                        // phones: capped too — a long service name ran the card 83 px past the screen (it ends in "…")
+                        maxWidth: influencer || context.isPhone ? 150 : double.infinity,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -2219,6 +2219,7 @@ class CalendarScreen extends HookConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 
@@ -4358,20 +4359,31 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
   }
 }
 
-/// Phones: [child] (the calendar card's column) scrolls as one; desktop: [child] as is.
-Widget _phoneScroll(bool phone, Widget child) => phone ? SingleChildScrollView(child: child) : child;
+/// Phones: [child] (the calendar card's column) scrolls as one, then [list] (the Week view's day, a sliver built as it scrolls
+/// in) and room for the ＋ button; desktop: [child] as is.
+Widget _phoneScroll(bool phone, Widget child, {Widget? list}) => phone
+    ? CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: child),
+          if (list != null) ...[list, const SliverToBoxAdapter(child: SizedBox(height: 88))],
+        ],
+      )
+    : child;
 
 /// The calendar grid under the card's header. Desktop: it fills the rest of the card and scrolls on its own. Phones (inside the
 /// card's one scroll): at its own height, with room at the end for the ＋ button, which covered the Saturday column.
 class _CalendarGridArea extends StatelessWidget {
-  const _CalendarGridArea({required this.phone, required this.child});
+  const _CalendarGridArea({required this.phone, required this.child, this.endRoom = true});
 
   final bool phone;
   final Widget child;
 
+  /// Phones: room for ＋ under the grid (false when a list follows, which ends with it).
+  final bool endRoom;
+
   @override
   Widget build(BuildContext context) => phone
-      ? Padding(padding: const EdgeInsets.only(bottom: 88), child: child)
+      ? Padding(padding: EdgeInsets.only(bottom: endRoom ? 88 : 0), child: child)
       : Expanded(child: SingleChildScrollView(child: child));
 }
 
