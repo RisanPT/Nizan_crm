@@ -1190,6 +1190,47 @@ class _LeadGrowthCard extends StatelessWidget {
     final trendValue = '${series.trendPct >= 0 ? "+" : ""}${series.trendPct.toStringAsFixed(1)}%';
     final double barWidth = values.length > 12 ? 12.0 : 18.0;
 
+    // Toggle pill segment
+    final periodToggle = Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F6F8),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: ['Monthly', 'Weekly', 'Daily'].map((tab) {
+          final isSelected = tab == period;
+          return GestureDetector(
+            onTap: () => onPeriodChanged(tab),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                tab,
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? const Color(0xFF0B1B3B) : const Color(0xFF7B8694),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -1228,48 +1269,12 @@ class _LeadGrowthCard extends StatelessWidget {
                   ],
                   ),
                 ),
-                // Toggle pill segment
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F6F8),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: ['Monthly', 'Weekly', 'Daily'].map((tab) {
-                      final isSelected = tab == period;
-                      return GestureDetector(
-                        onTap: () => onPeriodChanged(tab),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: isSelected ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            tab,
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                              color: isSelected ? const Color(0xFF0B1B3B) : const Color(0xFF7B8694),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                // Toggle pill segment (phones: under the titles)
+                if (!context.isPhone) periodToggle,
               ],
             ),
+            // phones: under the titles (beside them, at 1.3× text the titles broke letter by letter)
+            if (context.isPhone) ...[12.h, periodToggle],
             24.h,
 
             // Cumulative Total Area
@@ -1784,6 +1789,40 @@ class _EnquiriesByLocationCard extends StatelessWidget {
       );
     }
 
+    // Live Indicator
+    final liveIndicator = Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: const BoxDecoration(
+            color: Color(0xFFD46A92),
+            shape: BoxShape.circle,
+          ),
+        ),
+        8.w,
+        Text(
+          'Enquiry volume',
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: const Color(0xFF7B8694),
+          ),
+        ),
+        16.w,
+        const Icon(Icons.flash_on, size: 12, color: Color(0xFFCBA052)),
+        4.w,
+        Text(
+          'Live',
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFFCBA052),
+          ),
+        ),
+      ],
+    );
+
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -1822,41 +1861,12 @@ class _EnquiriesByLocationCard extends StatelessWidget {
                   ],
                   ),
                 ),
-                // Live Indicator
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFD46A92),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    8.w,
-                    Text(
-                      'Enquiry volume',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF7B8694),
-                      ),
-                    ),
-                    16.w,
-                    const Icon(Icons.flash_on, size: 12, color: Color(0xFFCBA052)),
-                    4.w,
-                    Text(
-                      'Live',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFFCBA052),
-                      ),
-                    ),
-                  ],
-                ),
+                // Live Indicator (phones: under the titles)
+                if (!context.isPhone) liveIndicator,
               ],
             ),
+            // phones: under the titles (beside them, at 1.3× text the titles broke letter by letter)
+            if (context.isPhone) ...[12.h, liveIndicator],
             12.h,
             Text(
               '※ Click any district pin to see details',

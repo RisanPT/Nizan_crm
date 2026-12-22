@@ -2440,9 +2440,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: crmColors.border),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
+                  child: Builder(builder: (context) {
+                      final timeBox = Container(
                         width: 72,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -2461,10 +2460,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                             fontSize: 12,
                           ),
                         ),
-                      ),
-                      16.w,
-                      Expanded(
-                        child: Column(
+                      );
+                        final details = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
@@ -2526,10 +2523,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                               ),
                             ],
                           ],
-                        ),
-                      ),
-                      12.w,
-                      Container(
+                        );
+                      final statusPill = Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
@@ -2553,11 +2548,24 @@ class ManageBookingScreen extends HookConsumerWidget {
                                 : Colors.amber.shade800,
                           ),
                         ),
-                      ),
-                      12.w,
-                      Icon(Icons.chevron_right, color: crmColors.textSecondary),
-                    ],
-                  ),
+                      );
+                    final chevron = Icon(Icons.chevron_right, color: crmColors.textSecondary);
+                    // phones: time and status on a top line, the details the card's full width under them (at 1.3× text the one row
+                    // left the details 28–46 px wide: words broke letter by letter)
+                    if (context.isPhone) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [timeBox, const Spacer(), statusPill, 8.w, chevron]),
+                          10.h,
+                          details,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [timeBox, 16.w, Expanded(child: details), 12.w, statusPill, 12.w, chevron],
+                    );
+                  }),
                 ),
               ),
             ),

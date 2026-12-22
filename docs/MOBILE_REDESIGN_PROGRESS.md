@@ -207,8 +207,16 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 - Test note: `matchesGoldenFile` inside the harness's `inspect` callback does not fail the test on a mismatch; look
   for a `failures/` folder (or compare outside `inspect`).
 
+- Text-scale pass, part 1 (360 px, 1.3×). The overflow sweep only sees widgets running past their box; text squeezed
+  into a narrow column breaks words letter by letter instead, and an ellipsis can cut an amount. New guard
+  `test/mobile/text_scale_squeeze_test.dart` reads every phone screen and fails on a word broken inside text narrower
+  than 40 % of the screen, or a ₹ amount cut short. It found #69–#73 (Manage Booking's Today's Works card at 28 px,
+  the bride record labels, the Bookings stat cards "₹21….", the admin chart headers, the driver's booking number); all
+  fixed, phones only.
+
 ## In progress
-- Phase 4: text-scale pass; then Phase 5 (final check).
+- Phase 4: text-scale pass part 2 (the smallest phones, 320 px at 1.3×: bottom bar labels and 6 small overflows); then
+  Phase 5 (final check).
 
 ## Things to know
 - Full `flutter test`: 4 tests already fail on `main` (unrelated, `lib/` untouched): `test/quote_advance_test.dart` ×2 (advance
@@ -267,5 +275,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | Calendar Week, busy day (#49, #67) | every work's card built at once; a long service ran 83 px off screen | built as they scroll in; chip capped | 70aecd8 |
 | 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | 6b3ff82 |
 | 4 | Clients list, 60-client page (perf) | all 60 cards built on load | only the cards on screen | 55ad7c5 |
+| 4 | Bookings stat cards, Manage Booking works (1.3×, #69–#73) | "₹21….", "Forecas / t Sa…", place text 28 px wide | amounts whole, words whole | (this commit) |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.

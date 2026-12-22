@@ -232,12 +232,16 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                           color: Color(0xFF1A1A2E),
                         ),
                       ),
-                      Text(
-                        '#${job.bookingNumber}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[500],
-                          fontWeight: FontWeight.w500,
+                      // phones: one line, a little smaller if it must be (at 1.3× text it split as "…-10 / 40")
+                      _phoneOneLine(
+                        context,
+                        Text(
+                          '#${job.bookingNumber}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[500],
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],
@@ -763,3 +767,8 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
 /// desktop and tablet get [child] unchanged.
 Widget _phoneExpanded(BuildContext context, Widget child) =>
     context.isPhone ? Expanded(child: child) : child;
+
+/// Phones: [child] on one line, scaled down to fit if it must be; elsewhere as is.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child)
+    : child;

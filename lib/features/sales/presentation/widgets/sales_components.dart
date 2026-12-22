@@ -27,6 +27,40 @@ class _StatCardWithIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
+    // phones: two cards a row leave ~108 px inside a card; at 1.3× text the title beside the icon broke letter by
+    // letter ("Forecas / t Sa…") and the amount was cut ("₹21….") — so the icon goes above the title and the amount
+    // shrinks to fit
+    final phone = context.isPhone;
+    final iconBadge = Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, color: color, size: 20),
+    );
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+          color: crm.textSecondary,
+          fontSize: 13,
+          letterSpacing: 0.3,
+          height: 1.2,
+          fontWeight: FontWeight.w600),
+    );
+    final valueText = Text(
+      value,
+      maxLines: 1,
+      overflow: phone ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: TextStyle(
+          color: crm.textPrimary,
+          fontSize: 28,
+          height: 1.1,
+          letterSpacing: -0.5,
+          fontWeight: FontWeight.w800),
+    );
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 600),
@@ -65,49 +99,31 @@ class _StatCardWithIcon extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, color: color, size: 20),
-                    ),
-                    12.w,
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: crm.textSecondary,
-                            fontSize: 13,
-                            letterSpacing: 0.3,
-                            height: 1.2,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
+                if (phone) ...[
+                  iconBadge,
+                  10.h,
+                  titleText,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      iconBadge,
+                      12.w,
+                      Expanded(child: titleText),
+                    ],
+                  ),
                 16.h,
                 Tooltip(
                   // No tooltip when the figure is already shown in full.
                   message: exactValue ?? '',
                   waitDuration: const Duration(milliseconds: 400),
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: crm.textPrimary,
-                        fontSize: 28,
-                        height: 1.1,
-                        letterSpacing: -0.5,
-                        fontWeight: FontWeight.w800),
-                  ),
+                  child: phone
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: valueText,
+                        )
+                      : valueText,
                 ),
                 if (subtitle != null) ...[
                   6.h,
