@@ -253,6 +253,6 @@ Brief: `docs/MOBILE_FIXES_PORTFOLIO_BRIEF.md` (replaces the older `MOBILE_UI_RED
 | 4 | Competitors / Portfolio KPI cards (#59, 360) | 4–6 cards one a row, a screen before any content | two a row, the same cards | 393af31 |
 | 4 | App bar titles (#62, 360) | "Portfolio Managem…", "Marketing Intelligen…" (50 titles cut) | whole: "Portfolio", "Marketing Intel" | f8312c6 |
 | 4 | Calendar Week, busy day (#49, #67) | every work's card built at once; a long service ran 83 px off screen | built as they scroll in; chip capped | 70aecd8 |
-| 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | (this commit) |
+| 4 | Clients list (filter fold, #68, 360) | status, event date and date added chips fill the first screen | one "Filters" row; first client on screen | 6b3ff82 |
 
 Phase 1 shots: `.ux/p1_before/`, `.ux/p1_after/`, side by side in `.ux/p1_compare.png`.
