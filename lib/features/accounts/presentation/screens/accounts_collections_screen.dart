@@ -783,7 +783,7 @@ class _AccountsCollectionsScreenState
   ) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: crm.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: crm.border),
       ),
@@ -874,7 +874,7 @@ class _AccountsCollectionsScreenState
 
           // Search Field
           SizedBox(
-            height: 38,
+            height: context.isPhone ? 44 : 38, // phones: 44 px, a finger's height (audit row 54)
             child: TextField(
               key: const Key('searchField'),
               controller: _searchCtrl,
@@ -1350,7 +1350,7 @@ class _AccountsCollectionsScreenState
           if (context.mounted) action();
         });
     return Material(
-      color: Colors.white,
+      color: crm.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: crm.border),
@@ -1628,7 +1628,7 @@ class _AccountsCollectionsScreenState
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: crm.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: crm.border),
       ),
@@ -2892,7 +2892,7 @@ class _InvoiceBalancesTabState extends ConsumerState<_InvoiceBalancesTab> {
                   final scale = cons.maxWidth > baseWidth ? cons.maxWidth / baseWidth : 1.0;
                   return Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: crm.surface,
                       border: Border.all(color: crm.border.withValues(alpha: 0.8)),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
@@ -3090,7 +3090,7 @@ class _InvoiceBalancesTabState extends ConsumerState<_InvoiceBalancesTab> {
     final card1 = Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: crm.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: crm.border.withValues(alpha: 0.8)),
         boxShadow: [
@@ -3205,7 +3205,7 @@ class _InvoiceBalancesTabState extends ConsumerState<_InvoiceBalancesTab> {
     final card2 = Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: crm.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: crm.border.withValues(alpha: 0.8)),
         boxShadow: [
