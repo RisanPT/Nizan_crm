@@ -73,6 +73,20 @@ void main() {
       expect(_scaleOf(t), closeTo(PhoneFrame.maxTextScale, 1e-9));
     });
 
+    testWidgets('narrower than 360: the cap shrinks with the width (text takes no more of the screen than at 360)',
+        (t) async {
+      await _pump(t, const Size(320, 640), textScale: 1.3);
+      expect(_scaleOf(t), closeTo(1.3 * 320 / 360, 1e-9));
+      await _pump(t, const Size(340, 700), textScale: 1.6);
+      expect(_scaleOf(t), closeTo(1.3 * 340 / 360, 1e-9));
+      await _pump(t, const Size(320, 640), textScale: 1.1);
+      expect(_scaleOf(t), closeTo(1.1, 1e-9), reason: 'under the cap: kept');
+      await _pump(t, const Size(240, 480), textScale: 1.3);
+      expect(_scaleOf(t), closeTo(1.0, 1e-9), reason: 'never below the normal size');
+      await _pump(t, const Size(390, 844), textScale: 1.6);
+      expect(_scaleOf(t), closeTo(1.3, 1e-9), reason: 'wider phones: 1.3×');
+    });
+
     testWidgets('a smaller or normal text size is kept', (t) async {
       await _pump(t, const Size(360, 800), textScale: 0.9);
       expect(_scaleOf(t), closeTo(0.9, 1e-9));

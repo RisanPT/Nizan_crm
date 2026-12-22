@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:nizan_crm/presentation/common_widgets/phone_nav_labels.dart';
 import 'package:nizan_crm/core/models/auth_session.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/theme/app_theme.dart';
@@ -217,7 +218,8 @@ class PhoneShell extends StatelessWidget {
             )
           : null,
       body: SafeArea(child: AppPullToRefresh(child: child)),
-      bottomNavigationBar: NavigationBar(
+      // as the app's bar (main_layout.dart): labels on one line on the smallest phones
+      bottomNavigationBar: PhoneNavLabelsFit(bar: NavigationBar(
         selectedIndex: 0,
         destinations: const [
           NavigationDestination(
@@ -238,7 +240,7 @@ class PhoneShell extends StatelessWidget {
           ),
           NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
         ],
-      ),
+      )),
     );
   }
 }
