@@ -1051,6 +1051,120 @@ class Booking {
     }).expand((entries) => entries).toList();
   }
 
+  // ── One work per package line ───────────────────────────────────────────────
+  // A booking without package lines on several dates (the old Add Booking, the client booking form), or one package line on
+  // several dates, keeps ONE time, team, status, outfit, map and notes for all those dates, so typing one date's details
+  // changed the other dates (2026-12-22: a bride with works on 26 and 27 Dec). The editors (Manage Booking, the calendar's
+  // work popup) first give each such date its own package line (withOneWorkPerItem), so what is typed for a date stays on it.
+
+  /// The dates of each work group of [displayEntries], in order: one list per package line, or one for a booking without any.
+  List<List<DateTime>> get _workDateGroups {
+    final fallback = selectedDates.isNotEmpty ? selectedDates : <DateTime>[bookingDate];
+    if (bookingItems.isEmpty) return [fallback];
+    return [for (final it in bookingItems) it.selectedDates.isNotEmpty ? it.selectedDates : fallback];
+  }
+
+  /// Whether some date shares its details with another date of this booking (see above).
+  bool get datesShareOneRecord => _workDateGroups.any((dates) => dates.length > 1);
+
+  /// This booking with each date of a shared record as its own package line; the same booking when no date shares.
+  ///
+  /// Every line keeps the details the shared record had (a date's own map from [dateMaps]). The bill stays the same: the
+  /// first date keeps the package, its price, the advance and the add-ons (the booking's own add-ons move onto it, as a
+  /// booking of several lines bills add-ons per line); each further date is a custom line of the same service (no package, so
+  /// the server keeps its price) at the ₹3,000 extra-date charge a booking without lines was billed, or ₹0 for a further date
+  /// of a package line (billed once).
+  Booking withOneWorkPerItem() {
+    if (!datesShareOneRecord) return this;
+    String two(int v) => v.toString().padLeft(2, '0');
+    String hhmm(DateTime t) => '${two(t.hour)}:${two(t.minute)}';
+    final items = <BookingItem>[];
+    if (bookingItems.isEmpty) {
+      final dates = _workDateGroups.first;
+      final addonsTotal = addons.fold<double>(0, (sum, a) => sum + a.amount * a.persons);
+      final packageTotal = totalPrice > addonsTotal ? totalPrice - addonsTotal : 0.0;
+      final extras = dates.length - 1;
+      final extraEach = packageTotal >= _extraDateCharge * extras ? _extraDateCharge : 0.0;
+      final outfit = outfitDetails.trim().isNotEmpty
+          ? outfitDetails
+          : outfitLooks.map((l) => l.outfitDetails.trim()).where((o) => o.isNotEmpty).join(' | ');
+      for (var i = 0; i < dates.length; i++) {
+        final d = dates[i];
+        final dayMap = (dateMaps['${d.year}-${two(d.month)}-${two(d.day)}'] ?? '').trim();
+        items.add(
+          BookingItem(
+            packageId: i == 0 ? packageId : '',
+            service: service,
+            eventSlot: eventSlot,
+            selectedDates: [d],
+            totalPrice: i == 0 ? packageTotal - extraEach * extras : extraEach,
+            advanceAmount: i == 0 ? advanceAmount : 0,
+            assignedStaff: assignedStaff,
+            outfitDetails: outfit,
+            mapUrl: dayMap.isNotEmpty ? dayMap : mapUrl,
+            startTime: hhmm(serviceStart),
+            endTime: hhmm(serviceEnd),
+            travelMode: travelMode,
+            travelTime: travelTime,
+            travelDistanceKm: travelDistanceKm,
+            requiredRoomDetail: requiredRoomDetail,
+            staffInstructions: staffInstructions,
+            internalRemarks: internalRemarks,
+            districtId: districtId,
+            regionId: regionId,
+          ),
+        );
+      }
+    } else {
+      final groups = _workDateGroups;
+      for (var k = 0; k < bookingItems.length; k++) {
+        final it = bookingItems[k];
+        final dates = groups[k];
+        for (var j = 0; j < dates.length; j++) {
+          items.add(
+            j == 0
+                ? it.copyWith(selectedDates: [dates[j]])
+                : it.copyWith(
+                    packageId: '',
+                    selectedDates: [dates[j]],
+                    totalPrice: 0,
+                    advanceAmount: 0,
+                    addons: const <BookingAddon>[],
+                  ),
+          );
+        }
+      }
+    }
+    if (addons.isNotEmpty) {
+      items[0] = items[0].copyWith(addons: [...items[0].addons, ...addons]);
+    }
+    return copyWith(bookingItems: items, addons: const <BookingAddon>[]);
+  }
+
+  /// The package line of [withOneWorkPerItem] that holds the work of [entryId] (an id of [displayEntries]); −1 when no date
+  /// shares its record or the id is not one of this booking's works.
+  int oneWorkPerItemIndex(String? entryId) {
+    if (entryId == null || !datesShareOneRecord || !entryId.startsWith('$id::')) return -1;
+    final parts = entryId.substring(id.length + 2).split('::');
+    final group = int.tryParse(parts[0]);
+    final day = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+    final groups = _workDateGroups;
+    if (group == null || day == null || group < 0 || group >= groups.length || day < 0 || day >= groups[group].length) {
+      return -1;
+    }
+    var index = day;
+    for (var g = 0; g < group; g++) {
+      index += groups[g].length;
+    }
+    return index;
+  }
+
+  /// [entryId] as the id of the same work in [withOneWorkPerItem]'s [displayEntries] (unchanged when no date shares).
+  String? oneWorkPerItemEntryId(String? entryId) {
+    final index = oneWorkPerItemIndex(entryId);
+    return index < 0 ? entryId : '$id::$index::0';
+  }
+
   factory Booking.fromJson(Map<String, dynamic> json) {
     final parsedSelectedDates = ((json['selectedDates'] as List?) ?? const [])
         .map(_parseDateOnlyValue)
@@ -1503,6 +1617,9 @@ String _formatDateOnly(DateTime date) {
   final day = date.day.toString().padLeft(2, '0');
   return '$year-$month-$day';
 }
+
+/// What the server adds to a booking without package lines for each date after its first (bookingController EXTRA_DATE_AMOUNT).
+const double _extraDateCharge = 3000;
 
 /// Parses a "HH:mm" 24-h time string into hour and minute values.
 /// Returns null if the string is empty or malformed.

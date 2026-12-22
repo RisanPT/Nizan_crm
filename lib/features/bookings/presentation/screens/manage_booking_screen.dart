@@ -84,6 +84,10 @@ class ManageBookingScreen extends HookConsumerWidget {
     // after it would be disposed, and a failed delete then crashed resetting it
     // (hiding the real error).
     final isDeleting = useState(false);
+    // The work this screen was opened on, as its id once its dates have their own package lines (see `booking` below). Kept
+    // from the booking as first loaded, before the early returns (like isSaving), so the reload after a save — which brings
+    // the booking with its lines — keeps that work selected.
+    final workEntry = useRef<({String opened, String? id})?>(null);
 
     // Look up the booking from the provider by id
     final asyncSingleBooking = bookingId != 'new' ? ref.watch(singleBookingProvider(bookingId)) : null;
@@ -154,18 +158,27 @@ class ManageBookingScreen extends HookConsumerWidget {
             .where((service) => service.status.toLowerCase() == 'active')
             .toList();
     final availablePackages = asyncPackages.value ?? const <ServicePackage>[];
-    final Booking? booking = bookingId != 'new' 
+    final Booking? loadedBooking = bookingId != 'new'
         ? (asyncSingleBooking?.value ?? allBookings.cast<Booking?>().firstWhere(
             (b) => b?.id == bookingId,
             orElse: () => null,
           ))
         : null;
+    // A date that shares its details with the booking's other dates (several dates and no package lines, or one package on
+    // several dates) is edited as its own package line, so what is typed for this date never changes the other dates. The
+    // next save stores the lines; the bill stays the same (Booking.withOneWorkPerItem).
+    final openedKey = '$bookingId|$bookingEntryId';
+    if (loadedBooking != null && workEntry.value?.opened != openedKey) {
+      workEntry.value = (opened: openedKey, id: loadedBooking.oneWorkPerItemEntryId(bookingEntryId));
+    }
+    final workEntryId = workEntry.value?.id ?? bookingEntryId;
+    final Booking? booking = loadedBooking?.withOneWorkPerItem();
     final bookingEntries =
         booking?.displayEntries ?? const <BookingDisplayEntry>[];
     final selectedDisplayEntry = bookingEntries
         .cast<BookingDisplayEntry?>()
         .firstWhere(
-          (entry) => entry?.id == bookingEntryId,
+          (entry) => entry?.id == workEntryId,
           orElse: () => bookingEntries.isNotEmpty ? bookingEntries.first : null,
         );
     final selectedBookingItemIndex =

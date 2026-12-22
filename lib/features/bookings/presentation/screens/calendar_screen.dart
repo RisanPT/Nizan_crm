@@ -3674,8 +3674,13 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => f.saving = true);
     try {
-      final booking = _latest(f.entry.booking);
-      final idx = f.entry.bookingItemIndex;
+      // A date that shares its details with the booking's other dates is saved as its own package line, so this date's
+      // details never change the others (Booking.withOneWorkPerItem; the line is found from the booking the entry was made
+      // from, which still has the shared shape when an earlier save from this popup already gave the dates their own lines).
+      final booking = _latest(f.entry.booking).withOneWorkPerItem();
+      final idx = f.entry.booking.datesShareOneRecord
+          ? f.entry.booking.oneWorkPerItemIndex(f.entry.id)
+          : f.entry.bookingItemIndex;
       final isMultiItem = booking.bookingItems.length > 1;
 
       Booking updated;
