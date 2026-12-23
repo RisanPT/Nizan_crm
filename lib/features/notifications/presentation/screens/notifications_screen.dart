@@ -469,6 +469,9 @@ _TypeMeta _typeMeta(String type) {
     // a bride sent her own photos / videos through the upload link (to Marketing)
     case 'client_media_received':
       return const _TypeMeta(Icons.add_photo_alternate_outlined, Color(0xFF0F766E));
+    // the bride's booking page: to approve (CRM) / approved or a voice note (her artists)
+    case 'bridal_details':
+      return const _TypeMeta(Icons.assignment_ind_outlined, Color(0xFF7A1220));
     case 'portfolio_posted':
       return const _TypeMeta(Icons.campaign_outlined, Color(0xFFC13584));
     // her story was taken down by the Creative Director / admin, and why (opens her Portfolio)
@@ -487,6 +490,9 @@ _TypeMeta _typeMeta(String type) {
     // HR: a photo / video was rejected, someone on it needs a training — opens Artist Training
     case 'training_needed':
       return const _TypeMeta(Icons.assignment_late_outlined, Color(0xFFB45309));
+    // HR: a saved metric missed its target two periods in a row — opens HR Analytics
+    case 'hr_metric_flag':
+      return const _TypeMeta(Icons.trending_down_rounded, Color(0xFFB91C1C));
     // HR: a trainer submitted a training (with its result photos) — opens Training Assignments to approve it
     case 'training_submitted':
       return const _TypeMeta(Icons.fact_check_outlined, Color(0xFF1D4ED8));
@@ -516,6 +522,9 @@ _TypeMeta _typeMeta(String type) {
     // internal staff mail (opens the conversation)
     case 'mail_received':
       return const _TypeMeta(Icons.mail_outline_rounded, Color(0xFF2563EB));
+    case 'community_message':
+    case 'community_added':
+      return const _TypeMeta(Icons.forum_outlined, Color(0xFF601A29));
     default:
       return const _TypeMeta(Icons.notifications_outlined, Color(0xFF6B7280));
   }

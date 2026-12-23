@@ -5,6 +5,7 @@ import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/features/hr/shared/hr_ui.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/hr/analytics/service/hr_analytics_service.dart';
+import 'package:nizan_crm/features/hr/analytics/presentation/screens/hr_metrics_view.dart';
 
 /// HR Analytics — a headcount / workload dashboard: active vs inactive, new
 /// hires, department breakdown, and the in-flight workload (onboarding, exits,
@@ -16,9 +17,16 @@ class HrAnalyticsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
     final summary = ref.watch(hrAnalyticsSummaryProvider);
-    return Scaffold(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
       backgroundColor: crm.background,
-      body: RefreshIndicator(
+      appBar: const PreferredSize(
+        preferredSize: Size.fromHeight(48),
+        child: Material(child: TabBar(tabs: [Tab(text: 'Overview'), Tab(text: 'Recruitment & retention')])),
+      ),
+      body: TabBarView(children: [
+        RefreshIndicator(
         onRefresh: () async => ref.invalidate(hrAnalyticsSummaryProvider),
         child: summary.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -58,6 +66,9 @@ class HrAnalyticsScreen extends ConsumerWidget {
             ],
           ),
         ),
+        ),
+        const HrMetricsView(),
+      ]),
       ),
     );
   }

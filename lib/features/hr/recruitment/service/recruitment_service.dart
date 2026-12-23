@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nizan_crm/providers/dio_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/features/hr/recruitment/data/recruitment_models.dart';
+import 'package:nizan_crm/features/hr/letters/data/offer_letter_layout.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 
 class RecruitmentService {
@@ -97,6 +98,18 @@ class RecruitmentService {
 
   /// Interview rounds (2026-12-03): shortlist (next round / Offer), hold or reject
   /// one or many candidates. → the server's summary {message, next_round, to_offer, …}.
+  /// Walk-in interview: action = schedule (with date) | attended | no_show | clear.
+  Future<void> setWalkIn(String candidateId, String action, {DateTime? date}) async {
+    try {
+      await _dio.post('/recruitment/candidates/$candidateId/walk-in', data: {
+        'action': action,
+        if (date != null) 'date': date.toIso8601String(),
+      });
+    } catch (e) {
+      throw AppException(e, action: 'update the walk-in');
+    }
+  }
+
   Future<Map<String, dynamic>> roundDecision(List<String> ids, String decision, {String notes = '', int rating = 0}) async {
     try {
       final res = await _dio.post('/recruitment/candidates/round-decision', data: {
@@ -130,6 +143,36 @@ class RecruitmentService {
     }
   }
 
+  /// HR's offer-letter template (2026-12-23); empty = the standard layout.
+  Future<List<LetterSection>> getOfferLetterTemplate() => _letterSections('/recruitment/offer-letter-template');
+
+  /// Used by offers created from now on; existing offers keep their own copy.
+  Future<void> saveOfferLetterTemplate(List<LetterSection> sections) =>
+      _saveLetterSections('/recruitment/offer-letter-template', sections);
+
+  /// One offer's own letter layout.
+  Future<List<LetterSection>> getOfferLetter(String offerId) => _letterSections('/recruitment/offers/$offerId/letter');
+
+  Future<void> saveOfferLetter(String offerId, List<LetterSection> sections) =>
+      _saveLetterSections('/recruitment/offers/$offerId/letter', sections);
+
+  Future<List<LetterSection>> _letterSections(String path) async {
+    try {
+      final res = await _dio.get(path);
+      return LetterSection.listFrom(res.data is Map ? (res.data as Map)['sections'] : null);
+    } catch (e) {
+      throw AppException(e, action: 'load the letter layout');
+    }
+  }
+
+  Future<void> _saveLetterSections(String path, List<LetterSection> sections) async {
+    try {
+      await _dio.put(path, data: {'sections': [for (final s in sections) s.toJson()]});
+    } catch (e) {
+      throw AppException(e, action: 'save the letter');
+    }
+  }
+
   Future<void> acceptOffer(String id) async {
     try {
       await _dio.post('/recruitment/offers/$id/accept');
@@ -143,6 +186,15 @@ class RecruitmentService {
       await _dio.post('/recruitment/offers/$id/decline');
     } catch (e) {
       throw AppException(e, action: 'decline offer');
+    }
+  }
+
+  /// Marks an accepted offer as "did not join" (or undoes it). Feeds the offer drop-off metric.
+  Future<void> markOfferNoShow(String id, {bool undo = false}) async {
+    try {
+      await _dio.post('/recruitment/offers/$id/no-show', data: {'undo': undo});
+    } catch (e) {
+      throw AppException(e, action: 'update offer');
     }
   }
 

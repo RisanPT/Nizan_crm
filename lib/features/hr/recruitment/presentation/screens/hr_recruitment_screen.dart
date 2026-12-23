@@ -13,6 +13,8 @@ import 'package:nizan_crm/features/hr/recruitment/presentation/widgets/offer_res
 import 'package:nizan_crm/features/hr/recruitment/data/recruitment_models.dart';
 import 'package:nizan_crm/features/hr/recruitment/service/recruitment_service.dart';
 import 'package:nizan_crm/features/hr/recruitment/utils/recruitment_file_import.dart';
+import 'package:nizan_crm/features/hr/letters/presentation/widgets/offer_letter_editor.dart';
+import 'package:nizan_crm/features/hr/letters/data/offer_letter_layout.dart';
 import 'package:nizan_crm/features/hr/letters/utils/nizan_hr_document_pdf.dart';
 import 'package:nizan_crm/features/org/services/department_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_departments.dart';
@@ -1435,6 +1437,8 @@ class _CandidateBoard extends ConsumerWidget {
                     onCreateOffer(c);
                   } else if (action == 'edit') {
                     onEditCandidate(c);
+                  } else if (action == 'walk_in') {
+                    showWalkInDialog(context, ref, c);
                   } else if (action == 'delete') {
                     _confirmDeleteCandidate(context, ref, c);
                   } else if (const ['round_shortlist', 'round_hold', 'round_reject', 'round_history'].contains(action)) {
@@ -1493,6 +1497,7 @@ class _CandidateBoard extends ConsumerWidget {
                   ],
                   if (c.roundHistory.isNotEmpty && onRoundAction != null)
                     const PopupMenuItem(value: 'round_history', child: Text('Interview history')),
+                  const PopupMenuItem(value: 'walk_in', child: Text('Walk-in interview…')),
                   const PopupMenuItem(value: 'edit', child: Text('Edit Candidate Details')),
                   const PopupMenuItem(value: 'offer', child: Text('Generate Offer Letter')),
                   const PopupMenuItem(
@@ -4182,6 +4187,7 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
                   icon: Icon(Icons.more_vert_rounded, size: 18, color: crm.textSecondary),
                   onSelected: (v) {
                     if (v == 'edit') widget.onEditCandidate(c);
+                    if (v == 'walk_in') showWalkInDialog(context, ref, c);
                     if (v == 'offer') widget.onCreateOffer(c);
                     if (v == 'delete') _confirmDeleteCandidate(context, ref, c);
                     if (v == 'shortlist' || v == 'hold' || v == 'reject') _decide([c], v);
@@ -4200,6 +4206,7 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
                       const PopupMenuDivider(),
                     ],
                     if (c.roundHistory.isNotEmpty) const PopupMenuItem(value: 'history', child: Text('Interview history')),
+                    const PopupMenuItem(value: 'walk_in', child: Text('Walk-in interview…')),
                     const PopupMenuItem(value: 'edit', child: Text('Edit candidate')),
                     const PopupMenuItem(value: 'offer', child: Text('Generate offer letter')),
                     const PopupMenuItem(
@@ -4221,6 +4228,61 @@ class _CandidatesListTabState extends ConsumerState<_CandidatesListTab> {
   }
 }
 
+
+/// Walk-in interview: schedule a day, then mark attended / did not attend. The call date is stamped by the
+/// server the first time a walk-in is scheduled (HR metrics: walk-in time and show-up rate).
+Future<void> showWalkInDialog(BuildContext context, WidgetRef ref, Candidate c) async {
+  String label(String s) => switch (s) {
+        'scheduled' => 'Scheduled',
+        'attended' => 'Attended',
+        'no_show' => 'Did not attend',
+        _ => 'Not scheduled',
+      };
+  Future<void> run(BuildContext ctx, String action, {DateTime? date}) async {
+    try {
+      await ref.read(recruitmentServiceProvider).setWalkIn(c.id, action, date: date);
+      ref.invalidate(candidatesProvider);
+      if (ctx.mounted) Navigator.of(ctx).pop();
+    } catch (e) {
+      if (ctx.mounted) showErrorSnackBar(ctx, e);
+    }
+  }
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Walk-in · ${c.name}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Status: ${label(c.walkInStatus)}'),
+          if (c.walkInDate != null) Text('Walk-in day: ${_fmt(c.walkInDate)}'),
+        ],
+      ),
+      actions: [
+        if (c.walkInStatus.isNotEmpty) TextButton(onPressed: () => run(ctx, 'clear'), child: const Text('Clear')),
+        if (c.walkInStatus == 'scheduled' || c.walkInStatus == 'no_show')
+          TextButton(onPressed: () => run(ctx, 'attended'), child: const Text('Attended')),
+        if (c.walkInStatus == 'scheduled' || c.walkInStatus == 'attended')
+          TextButton(onPressed: () => run(ctx, 'no_show'), child: const Text('Did not attend')),
+        FilledButton(
+          onPressed: () async {
+            final now = DateTime.now();
+            final picked = await showDatePicker(
+              context: ctx,
+              initialDate: c.walkInDate ?? now,
+              firstDate: now.subtract(const Duration(days: 30)),
+              lastDate: now.add(const Duration(days: 365)),
+            );
+            if (picked != null && ctx.mounted) await run(ctx, 'schedule', date: picked);
+          },
+          child: Text(c.walkInStatus.isEmpty ? 'Schedule walk-in' : 'Change day'),
+        ),
+      ],
+    ),
+  );
+}
 
 // ─── Bulk Import Candidates Dialog ──────────────────────────────────────────
 
@@ -4948,6 +5010,60 @@ class _OffersTab extends ConsumerStatefulWidget {
 
 class _OffersTabState extends ConsumerState<_OffersTab> {
   String _filter = 'all';
+  bool _openingLetter = false;
+
+  /// Loads the layout, then opens the letter editor.
+  Future<void> _openEditor(Future<List<LetterSection>> Function() load, Future<bool> Function(List<LetterSection> sections) open, String saved) async {
+    if (_openingLetter) return;
+    setState(() => _openingLetter = true);
+    try {
+      final sections = await load();
+      if (!mounted) return;
+      if (await open(sections) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved)));
+      }
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _openingLetter = false);
+    }
+  }
+
+  Future<void> _editTemplate() {
+    final service = ref.read(recruitmentServiceProvider);
+    return _openEditor(
+      service.getOfferLetterTemplate,
+      (sections) => showOfferLetterEditor(
+        context,
+        title: 'Offer letter template',
+        note: 'Used for every new offer. Offers already made keep their letter. The preview shows example details.',
+        sections: sections,
+        offer: kSampleOffer,
+        onSave: service.saveOfferLetterTemplate,
+        resetLabel: 'Use standard layout',
+        onReset: () async => standardOfferLetterSections(),
+      ),
+      'Template saved. New offers will use it.',
+    );
+  }
+
+  Future<void> _editLetter(Offer o) {
+    final service = ref.read(recruitmentServiceProvider);
+    return _openEditor(
+      () => service.getOfferLetter(o.id),
+      (sections) => showOfferLetterEditor(
+        context,
+        title: 'Offer letter · ${o.candidateName}',
+        note: 'Changes this letter only. The template stays as it is.',
+        sections: sections,
+        offer: o,
+        onSave: (s) => service.saveOfferLetter(o.id, s),
+        resetLabel: 'Use HR template',
+        onReset: service.getOfferLetterTemplate,
+      ),
+      'Letter saved for ${o.candidateName}.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4968,11 +5084,19 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _chipBtn('all', 'All (${allOffers.length})'),
                   _chipBtn('sent', 'Sent / Pending'),
                   _chipBtn('accepted', 'Accepted'),
                   _chipBtn('declined', 'Declined'),
+                  // The template is for the whole company: HR-wide logins only.
+                  if (ref.watch(effectiveAccessProvider).isHrWideFor('recruitment'))
+                    OutlinedButton.icon(
+                      onPressed: _openingLetter ? null : _editTemplate,
+                      icon: const Icon(Icons.edit_document, size: 16),
+                      label: const Text('Letter template'),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -5100,9 +5224,10 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
                 onPressed: () async {
                   try {
                     final safeName = o.candidateName.replaceAll(RegExp(r'\s+'), '_');
+                    final sections = await ref.read(recruitmentServiceProvider).getOfferLetter(o.id);
                     await previewOrDownloadNizanHrDocument(
                       filename: 'Offer_Letter_$safeName',
-                      documentBuilder: () => generateOfferLetterPdf(offer: o),
+                      documentBuilder: () => generateOfferLetterPdf(offer: o, sections: sections),
                     );
                   } catch (e) {
                     if (mounted) {
@@ -5119,6 +5244,12 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
               ),
               const SizedBox(width: 8),
               if (isPending) ...[
+                OutlinedButton.icon(
+                  onPressed: _openingLetter ? null : () => _editLetter(o),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit letter'),
+                ),
+                const SizedBox(width: 8),
                 OutlinedButton(
                   onPressed: () async {
                     try {
@@ -5153,6 +5284,20 @@ class _OffersTabState extends ConsumerState<_OffersTab> {
                   icon: const Icon(Icons.check_rounded, size: 16),
                   label: const Text('Accept & Hire'),
                   style: FilledButton.styleFrom(backgroundColor: widget.crm.success),
+                ),
+              ],
+              if (o.status == 'accepted') ...[
+                OutlinedButton(
+                  onPressed: () async {
+                    try {
+                      await ref.read(recruitmentServiceProvider).markOfferNoShow(o.id, undo: o.noShowAt != null);
+                      ref.invalidate(offersProvider);
+                    } catch (e) {
+                      if (mounted) showErrorSnackBar(context, e);
+                    }
+                  },
+                  style: OutlinedButton.styleFrom(foregroundColor: o.noShowAt != null ? widget.crm.textSecondary : widget.crm.warning),
+                  child: Text(o.noShowAt != null ? 'Undo "did not join"' : 'Did not join'),
                 ),
               ],
               const SizedBox(width: 8),

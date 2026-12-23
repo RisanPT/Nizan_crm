@@ -16,6 +16,10 @@ import '../../core/utils/client_report_service.dart';
 import '../../models/customer.dart';
 import '../../services/customer_service.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
+import 'package:nizan_crm/core/auth/access_control.dart';
+import 'package:nizan_crm/core/providers/auth_provider.dart';
+import 'package:nizan_crm/features/crm/presentation/widgets/verification_pill.dart';
+import 'package:nizan_crm/features/crm/services/crm_verification_service.dart';
 
 // ── Labels ──────────────────────────────────────────────────────────────────
 
@@ -402,6 +406,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                         ),
                     ],
                   ),
+                  const _VerificationFilters(),
                   14.h,
                   Wrap(
                     spacing: 24,
@@ -1077,6 +1082,7 @@ class _AddedMenu extends StatelessWidget {
 
 class _FilterChip extends StatelessWidget {
   const _FilterChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.color,
@@ -1212,6 +1218,50 @@ class _StatusPill extends StatelessWidget {
         Text(status,
             style: TextStyle(
                 fontSize: 11.5, fontWeight: FontWeight.w700, color: c)),
+      ]),
+    );
+  }
+}
+
+/// CRM logins: where this client's verification stands, on her card.
+class _VerificationOf extends ConsumerWidget {
+  const _VerificationOf(this.phone);
+  final String? phone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!Access.of(ref.watch(authSessionProvider)).canSeeCrmWork) return const SizedBox.shrink();
+    final status = ref.watch(verificationByPhoneProvider)[phoneKey(phone)];
+    if (status == null) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(top: 4), child: VerificationPill(status));
+  }
+}
+
+/// CRM logins: the clients by verification — opens Client Verification with that filter.
+class _VerificationFilters extends ConsumerWidget {
+  const _VerificationFilters();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!Access.of(ref.watch(authSessionProvider)).canSeeCrmWork) return const SizedBox.shrink();
+    final counts = ref.watch(clientVerificationsProvider).value?.counts;
+    if (counts == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _Label('Verification'),
+        6.h,
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (k, l) in kVerificationStages.take(4))
+            _FilterChip(
+              key: Key('clientsVerification_$k'),
+              label: l,
+              count: counts[k],
+              selected: false,
+              color: context.crmColors.primary,
+              onTap: () => context.push('/crm/verification?status=$k'),
+            ),
+        ]),
       ]),
     );
   }
@@ -1409,6 +1459,7 @@ class _ClientTableRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: 11.5, color: crm.textSecondary)),
+                      _VerificationOf(c.phone),
                       // her team: trial artist, makeup, hair, draping
                       if (row.teamLine.isNotEmpty) _TeamLine(row.teamLine),
                     ],
@@ -1536,6 +1587,7 @@ class _ClientCard extends StatelessWidget {
                               color: crm.textPrimary)),
                       3.h,
                       _StatusPill(c.status),
+                      _VerificationOf(c.phone),
                     ],
                   ),
                 ),

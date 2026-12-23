@@ -50,6 +50,8 @@ import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show Mail
 import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.dart' show PostConsentButton;
 import 'package:nizan_crm/features/client_media/presentation/client_media_widgets.dart' show ClientPhotosButton;
 import 'package:nizan_crm/features/bookings/presentation/widgets/bride_record_card.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/bridal_details_card.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/client_messages_card.dart';
 import 'package:nizan_crm/core/config/work_type.dart';
 
 /// 'YYYY-MM-DD' key used for a booking's per-date map overrides (`dateMaps`).
@@ -1976,6 +1978,24 @@ class ManageBookingScreen extends HookConsumerWidget {
                 // ── CRM care: verified with the client, photos, client health ──
                 if (Access.of(ref.watch(authSessionProvider)).canSeeCrmWork) ...[
                   CrmBookingCareCard(bookingId: booking.id),
+                  24.h,
+                ],
+
+                // ── What the client was sent: details check (+ her answer), 48 h greeting, live updates ──
+                if (Access.of(ref.watch(authSessionProvider)).canSeeCrmWork || Access.of(ref.watch(authSessionProvider)).canSeeBookings) ...[
+                  ClientMessagesCard(bookingId: booking.id),
+                  24.h,
+                ],
+
+                // ── What the bride filled in on her page: approve for the artists, voice notes (CRM team, management) ──
+                if (Access.of(ref.watch(authSessionProvider)).canSeeCrmWork) ...[
+                  BridalDetailsCard(
+                    bookingId: booking.id,
+                    // the server put her extra number on the booking when it had none — keep it when this screen is saved
+                    onExtraPhone: (phone) {
+                      if (secondaryPhoneCtrl.text.trim().isEmpty) secondaryPhoneCtrl.text = phone;
+                    },
+                  ),
                   24.h,
                 ],
 

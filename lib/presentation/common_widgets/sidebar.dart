@@ -18,6 +18,7 @@ import 'package:nizan_crm/features/sales/services/goal_service.dart';
 import 'package:nizan_crm/features/sales/services/sales_target_service.dart';
 import 'package:nizan_crm/features/hr/approvals/service/approval_service.dart';
 import 'package:nizan_crm/features/hr/shared/hr_services_launcher.dart';
+import 'package:nizan_crm/features/community/controllers/community_api_service.dart';
 import 'package:nizan_crm/features/mail/controllers/mail_api_service.dart';
 import 'package:nizan_crm/features/portfolio/services/reel_review_service.dart';
 
@@ -303,6 +304,16 @@ class Sidebar extends ConsumerWidget {
                   isSelected: currentPath == '/mail' || currentPath.startsWith('/mail/'),
                   onTap: () => context.go('/mail'),
                   trailing: _mailUnreadBadge(ref, crmColors, isCollapsed),
+                ),
+                // Community groups — available to every role.
+                _SidebarItem(
+                  key: const Key('sidebar_community'),
+                  icon: Icons.forum_outlined,
+                  title: 'Community',
+                  isCollapsed: isCollapsed,
+                  isSelected: currentPath == '/community' || currentPath.startsWith('/community/'),
+                  onTap: () => context.go('/community'),
+                  trailing: _countBadge(ref.watch(communityUnreadProvider).asData?.value ?? 0, const Key('sidebar_community_badge'), crmColors, isCollapsed),
                 ),
                 // Reels to review — anyone of any department the Creative Director put on the review panel
                 if (access.reelReviewer)
@@ -2481,6 +2492,16 @@ class Sidebar extends ConsumerWidget {
           isSelected: currentPath.startsWith('/client') && !currentPath.startsWith('/client-chat'),
           onTap: () => context.go('/clients'),
         ),
+      // has each coming client checked and filled in her booking page
+      if (access.canSeeCrmWork)
+        _SidebarItem(
+          key: const Key('sidebar_client_verification'),
+          icon: Icons.fact_check_outlined,
+          title: 'Client Verification',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/crm/verification',
+          onTap: () => context.go('/crm/verification'),
+        ),
       if (access.canSeeCrmWork)
         _SidebarItem(
           key: const Key('sidebar_crm_cases'),
@@ -2567,6 +2588,16 @@ class Sidebar extends ConsumerWidget {
           onTap: () => context.go('/hr/lms?tab=training'),
         ),
       ],
+      // every artist's work times from the day-of flow (admin / manager / the Artist Head)
+      if (access.canSeeWorkTimeReport)
+        _SidebarItem(
+          key: const Key('sidebar_work_time'),
+          icon: Icons.timer_outlined,
+          title: 'Work Time',
+          isCollapsed: isCollapsed,
+          isSelected: currentPath == '/work-time',
+          onTap: () => context.go('/work-time'),
+        ),
       // every artist's finished work (the Artist Head, management)
       if (access.canSeeArtistGallery && !access.isCeo)
         _SidebarItem(
@@ -2716,14 +2747,16 @@ Widget? _reelReviewBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
 }
 
 /// Unread internal-mail badge for the sidebar Mail item (polled by [mailUnreadProvider]).
-Widget? _mailUnreadBadge(WidgetRef ref, CrmTheme crm, bool collapsed) {
-  final count = ref.watch(mailUnreadProvider).asData?.value ?? 0;
+Widget? _mailUnreadBadge(WidgetRef ref, CrmTheme crm, bool collapsed) =>
+    _countBadge(ref.watch(mailUnreadProvider).asData?.value ?? 0, const Key('sidebar_mail_unread_badge'), crm, collapsed);
+
+Widget? _countBadge(int count, Key key, CrmTheme crm, bool collapsed) {
   if (count <= 0) return null;
   if (collapsed) {
     return Container(width: 8, height: 8, decoration: BoxDecoration(color: crm.primary, shape: BoxShape.circle));
   }
   return Container(
-    key: const Key('sidebar_mail_unread_badge'),
+    key: key,
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(color: crm.primary, borderRadius: BorderRadius.circular(10)),
     constraints: const BoxConstraints(minWidth: 18),

@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:nizan_crm/core/utils/file_saver.dart';
 import 'package:nizan_crm/features/hr/letters/data/letter_models.dart';
 import 'package:nizan_crm/features/hr/recruitment/data/recruitment_models.dart';
+import 'package:nizan_crm/features/hr/letters/data/offer_letter_layout.dart';
 
 /// Official Nizan Brand Palette for PDF Documents
 const PdfColor kPdfNavy = PdfColor.fromInt(0xFF0D1333); // Nizan deep navy
@@ -617,150 +618,240 @@ const List<String> kDefaultMarketingResponsibilities = [
   'Revenue Contribution - Take responsibility for converting marketing efforts into measurable business growth, bookings, and revenue.',
 ];
 
-/// Helper to render bullet point with bold prefix before colon
-pw.Widget _buildOfferBulletPoint(String bulletText) {
-  final clean = _pdfSafe(bulletText).trim();
-  final colonIdx = clean.indexOf(':');
-  if (colonIdx != -1) {
-    final title = clean.substring(0, colonIdx + 1);
-    final rest = clean.substring(colonIdx + 1);
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Container(
-          width: 3.5,
-          height: 3.5,
-          margin: const pw.EdgeInsets.only(top: 4, right: 6),
-          decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
-        ),
-        pw.Expanded(
-          child: pw.RichText(
-            text: pw.TextSpan(
-              style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35),
-              children: [
-                pw.TextSpan(text: title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.TextSpan(text: rest),
-              ],
-            ),
+// ── Offer letter (HR's reference letter, 2026-12-23) ────────────────────────
+// The letter is a list of sections HR can edit (offer_letter_layout.dart).
+const double _kOfferBody = 10.8;
+const double _kOfferHeading = 12;
+
+pw.TextStyle _offerStyle({bool bold = false, double size = _kOfferBody, double line = 2.2}) => pw.TextStyle(
+      fontSize: size,
+      color: PdfColors.black,
+      lineSpacing: line,
+      fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
+
+/// Bold underlined section heading.
+pw.Widget _offerHeading(String text) => pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 10),
+      child: pw.Text(
+        letterPdfText(text),
+        style: _offerStyle(bold: true, size: _kOfferHeading).copyWith(decoration: pw.TextDecoration.underline),
+      ),
+    );
+
+/// A ● (or "1.") point with [spans] beside it.
+pw.Widget _offerPoint(List<pw.InlineSpan> spans, LetterSpacing spacing, {String? number, double indent = 0}) => pw.Padding(
+      padding: pw.EdgeInsets.only(left: 4 + indent, bottom: spacing.paragraph),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          if (number == null)
+            pw.Container(
+              width: 4,
+              height: 4,
+              margin: const pw.EdgeInsets.only(top: 4.5, right: 12),
+              decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
+            )
+          else
+            pw.SizedBox(width: 20, child: pw.Text(number, style: _offerStyle())),
+          pw.Expanded(
+            child: pw.RichText(text: pw.TextSpan(style: _offerStyle(line: spacing.line), children: spans)),
+          ),
+        ],
+      ),
+    );
+
+/// [heading] stays on the same page as the first of [items].
+List<pw.Widget> _offerKeepWithNext(pw.Widget? heading, List<pw.Widget> items) => heading == null
+    ? items
+    : [
+        pw.Inseparable(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [heading, if (items.isNotEmpty) items.first],
           ),
         ),
-      ],
-    );
-  }
-  return pw.Row(
-    crossAxisAlignment: pw.CrossAxisAlignment.start,
-    children: [
-      pw.Container(
-        width: 3.5,
-        height: 3.5,
-        margin: const pw.EdgeInsets.only(top: 4, right: 6),
-        decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
-      ),
-      pw.Expanded(
-        child: pw.Text(clean, style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35)),
-      ),
-    ],
-  );
-}
+        ...items.skip(1),
+      ];
 
-/// Helper to render detailed policies on page 4 with bold prefix before dash
-pw.Widget _buildOfferPolicyPoint(String policyText) {
-  final clean = _pdfSafe(policyText).trim();
-  final dashIdx = clean.indexOf(' - ');
-  if (dashIdx != -1) {
-    final title = clean.substring(0, dashIdx + 3);
-    final rest = clean.substring(dashIdx + 3);
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Container(
-          width: 3.5,
-          height: 3.5,
-          margin: const pw.EdgeInsets.only(top: 4, right: 6),
-          decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
-        ),
-        pw.Expanded(
-          child: pw.RichText(
-            text: pw.TextSpan(
-              style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35),
-              children: [
-                pw.TextSpan(text: title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.TextSpan(text: rest),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-  return pw.Row(
-    crossAxisAlignment: pw.CrossAxisAlignment.start,
-    children: [
-      pw.Container(
-        width: 3.5,
-        height: 3.5,
-        margin: const pw.EdgeInsets.only(top: 4, right: 6),
-        decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
-      ),
-      pw.Expanded(
-        child: pw.Text(clean, style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35)),
-      ),
-    ],
-  );
-}
-
-/// Offer letter responsibilities as numbered headings with ● bullets under
-/// them (2026-12-16), like the office letters: "1.Campaign Management" then
-/// its points. A list without any bullet lines prints as before (one numbered
-/// line each, "Title - text" with the title in bold).
-List<pw.Widget> _buildResponsibilityWidgets(List<String> lines) {
+/// The offer's responsibilities as numbered headings with ● bullets under
+/// them, like the office letters: "1.Campaign Management" then its points. A
+/// list without any bullet lines prints one numbered line each ("Title - text"
+/// with the title in bold).
+List<pw.Widget> _buildResponsibilityWidgets(List<String> lines, LetterSpacing spacing) {
   final sections = responsibilitySections(lines);
-  final structured = sections.any((s) => s.bullets.isNotEmpty);
-  if (!structured) {
+  if (!sections.any((s) => s.bullets.isNotEmpty)) {
     return [
       for (int i = 0; i < sections.length; i++)
         pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 6),
-          child: _buildNumberedResponsibility(number: i + 1, itemText: sections[i].title),
+          padding: pw.EdgeInsets.only(bottom: spacing.paragraph + 4.5),
+          child: _buildNumberedResponsibility(number: i + 1, itemText: sections[i].title, line: spacing.line),
         ),
     ];
   }
-  const body = pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35);
   final out = <pw.Widget>[];
   var n = 0;
   for (final s in sections) {
-    if (s.title.isNotEmpty) {
-      n++;
-      out.add(pw.Padding(
-        padding: pw.EdgeInsets.only(top: n == 1 ? 0 : 8, bottom: 5),
-        child: pw.Text('$n.${_pdfSafe(s.title)}',
-            style: pw.TextStyle(fontSize: 9.8, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
-      ));
+    final bullets = [for (final b in s.bullets) _offerPoint([pw.TextSpan(text: letterPdfText(b).trim())], spacing)];
+    if (s.title.isEmpty) {
+      out.addAll(bullets);
+      continue;
     }
-    for (final b in s.bullets) {
-      out.add(pw.Padding(
-        padding: const pw.EdgeInsets.only(left: 12, bottom: 2),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Container(
-              width: 3.5,
-              height: 3.5,
-              margin: const pw.EdgeInsets.only(top: 4, right: 8),
-              decoration: const pw.BoxDecoration(color: PdfColors.black, shape: pw.BoxShape.circle),
-            ),
-            pw.Expanded(child: pw.Text(_pdfSafe(b).trim(), style: body)),
-          ],
-        ),
-      ));
-    }
+    n++;
+    out.addAll(_offerKeepWithNext(
+      pw.Padding(
+        padding: pw.EdgeInsets.only(top: n == 1 ? 0 : 10, bottom: 8),
+        child: pw.Text('$n.${letterPdfText(s.title)}', style: _offerStyle(bold: true, size: 11)),
+      ),
+      bullets,
+    ));
   }
   return out;
 }
 
+double? _runSize(Object? v) => switch (v) {
+      'small' => 9,
+      'large' => 13,
+      'huge' => 17,
+      num n when n > 0 => n.toDouble().clamp(6, 40),
+      String s => double.tryParse(s)?.clamp(6, 40).toDouble(),
+      _ => null,
+    };
+
+/// A text section's formatted lines.
+List<pw.Widget> _buildLetterText(LetterSection s, Map<String, String> values) {
+  final out = <pw.Widget>[];
+  var number = 0;
+  final lines = letterLines(s.body);
+  // The editor always ends with an empty line; it is not extra space.
+  while (lines.isNotEmpty && lines.last.text.trim().isEmpty) {
+    lines.removeLast();
+  }
+  for (final l in lines) {
+    if (skipLetterLine(l, values)) continue;
+    final list = l.attrs['list'];
+    number = list == 'ordered' ? number + 1 : 0;
+    if (l.text.trim().isEmpty) {
+      out.add(pw.SizedBox(height: 15));
+      continue;
+    }
+    final headerSize = switch (l.attrs['header']) { 1 => 17.0, 2 => 13.5, 3 => 12.0, _ => null };
+    final spans = <pw.InlineSpan>[
+      for (final r in l.runs)
+        pw.TextSpan(
+          text: letterPdfText(fillLetterDetails(r.text, values)),
+          style: pw.TextStyle(
+            fontSize: _runSize(r.attrs['size']) ?? headerSize,
+            fontWeight: r.attrs['bold'] == true || headerSize != null ? pw.FontWeight.bold : null,
+            fontStyle: r.attrs['italic'] == true ? pw.FontStyle.italic : null,
+            decoration: pw.TextDecoration.combine([
+              if (r.attrs['underline'] == true) pw.TextDecoration.underline,
+              if (r.attrs['strike'] == true) pw.TextDecoration.lineThrough,
+            ]),
+          ),
+        ),
+    ];
+    final indent = ((l.attrs['indent'] as num?)?.toDouble() ?? 0) * 16;
+    if (list == 'bullet' || list == 'ordered') {
+      out.add(_offerPoint(spans, s.spacing, number: list == 'ordered' ? '$number.' : null, indent: indent));
+      continue;
+    }
+    out.add(pw.Padding(
+      padding: pw.EdgeInsets.only(left: indent, bottom: s.spacing.paragraph),
+      child: pw.SizedBox(
+        width: double.infinity,
+        child: pw.RichText(
+          // A paragraph longer than the page continues on the next one.
+          overflow: pw.TextOverflow.span,
+          textAlign: switch (l.attrs['align']) {
+            'center' => pw.TextAlign.center,
+            'right' => pw.TextAlign.right,
+            'justify' => pw.TextAlign.justify,
+            _ => pw.TextAlign.left,
+          },
+          text: pw.TextSpan(style: _offerStyle(line: s.spacing.line), children: spans),
+        ),
+      ),
+    ));
+  }
+  return out;
+}
+
+List<pw.Widget> _buildSalary(Offer offer) {
+  pw.Widget cell(String text, {bool bold = true}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+        child: pw.Center(child: pw.Text(text, style: _offerStyle(bold: bold))),
+      );
+  pw.TableRow row(String label, double amount, {bool boldLabel = false}) =>
+      pw.TableRow(children: [cell(label, bold: boldLabel), cell(letterAmount(amount))]);
+  pw.Widget note(List<pw.InlineSpan> spans) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 12),
+        child: pw.RichText(
+          text: pw.TextSpan(
+            style: _offerStyle(),
+            children: [pw.TextSpan(text: 'NOTE: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)), ...spans],
+          ),
+        ),
+      );
+
+  final incentive = offer.incentiveNote.isNotEmpty
+      ? offer.incentiveNote
+      : offer.incentive > 0
+          ? 'Rs. ${letterAmount(offer.incentive)} incentive will be applicable based on the company\'s predefined Performance criteria'
+          : '';
+  return [
+    pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 4),
+      child: pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.black, width: 0.8),
+        columnWidths: {0: const pw.FlexColumnWidth(8), 1: const pw.FlexColumnWidth(7)},
+        children: [
+          pw.TableRow(children: [cell('COMPONENT'), cell('AMOUNT')]),
+          row('BASIC SALARY', offer.effectiveBasicSalary),
+          if (offer.hra > 0) row('HRA', offer.hra),
+          row('NET SALARY', offer.salary, boldLabel: true),
+        ],
+      ),
+    ),
+    if (incentive.isNotEmpty) note([pw.TextSpan(text: letterPdfText(incentive))]),
+    // Salary after probation (2026-12-16), as on the office letters.
+    if (offer.probationMonths > 0 && offer.salaryAfterProbation > 0)
+      note([
+        const pw.TextSpan(text: 'After successful completion of the probation period, your salary will be revised to '),
+        pw.TextSpan(text: letterAmount(offer.salaryAfterProbation), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        const pw.TextSpan(text: ' per month.'),
+      ]),
+  ];
+}
+
+/// Left and right are laid out line by line so they stay level.
+pw.Widget _buildSignatures(List<SignatureRow> rows, Map<String, String> values) => pw.Inseparable(
+      child: pw.Column(
+        children: [
+          for (final r in rows)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 24),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Text(letterPdfText(fillLetterDetails(r.left, values)), style: _offerStyle(bold: r.boldLeft)),
+                  ),
+                  pw.SizedBox(width: 20),
+                  pw.Expanded(
+                    child: pw.Text(letterPdfText(fillLetterDetails(r.right, values)),
+                        textAlign: pw.TextAlign.right, style: _offerStyle(bold: r.boldRight)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
 /// Helper to render numbered responsibility items
-pw.Widget _buildNumberedResponsibility({required int number, required String itemText}) {
-  var clean = _pdfSafe(itemText).trim();
+pw.Widget _buildNumberedResponsibility({required int number, required String itemText, required double line}) {
+  var clean = letterPdfText(itemText).trim();
   final leadingNumRegex = RegExp(r'^\d+[\.\)]\s*');
   if (leadingNumRegex.hasMatch(clean)) {
     clean = clean.replaceFirst(leadingNumRegex, '');
@@ -772,7 +863,7 @@ pw.Widget _buildNumberedResponsibility({required int number, required String ite
     final rest = clean.substring(dashIdx + 3);
     return pw.RichText(
       text: pw.TextSpan(
-        style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35),
+        style: _offerStyle(line: line),
         children: [
           pw.TextSpan(text: '$number.$title', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
           pw.TextSpan(text: rest),
@@ -782,7 +873,7 @@ pw.Widget _buildNumberedResponsibility({required int number, required String ite
   }
   return pw.RichText(
     text: pw.TextSpan(
-      style: const pw.TextStyle(fontSize: 9.2, color: PdfColors.black, lineSpacing: 1.35),
+      style: _offerStyle(line: line),
       children: [
         pw.TextSpan(text: '$number. ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
         pw.TextSpan(text: clean),
@@ -875,10 +966,10 @@ pw.Widget _buildOfferPageBackground({required bool isFirstPage, required double 
           pw.Positioned.fill(
             child: pw.Center(
               child: pw.Opacity(
-                opacity: 0.045,
+                opacity: 1, // the image itself is already pale grey
                 child: pw.Image(
                   _nizanMonogramCache!,
-                  width: 320,
+                  width: 450,
                   fit: pw.BoxFit.contain,
                 ),
               ),
@@ -902,16 +993,10 @@ pw.Widget _buildOfferPageBackground({required bool isFirstPage, required double 
   );
 }
 
-String _fmtCurrency(double val) {
-  if (val % 1 == 0) {
-    return val.toInt().toString();
-  }
-  return val.toStringAsFixed(0);
-}
-
-/// Specialized Generator for Candidate Offer Letters matching the exact layout of SALMANUL FARIS -MM.pdf
+/// Specialized Generator for Candidate Offer Letters in the layout of HR's reference letter (JUMANA SHERIN OFFER LETTER)
 Future<Uint8List> generateOfferLetterPdf({
   required Offer offer,
+  List<LetterSection>? sections, // null or empty = standard layout
   DateTime? issueDate,
   String? candidateEmail,
   String? candidatePhone,
@@ -925,13 +1010,6 @@ Future<Uint8List> generateOfferLetterPdf({
   const a4Width = 595.28;
 
   final dateOfIssue = issueDate ?? DateTime.now();
-  final issueDateStr = DateFormat('dd/MM/yyyy').format(dateOfIssue);
-  final effectiveDateStr = offer.joiningDate != null
-      ? DateFormat('dd/MM/yyyy').format(offer.joiningDate!)
-      : DateFormat('dd/MM/yyyy').format(dateOfIssue.add(const Duration(days: 1)));
-
-  final reportingTo = offer.reportingTo.isNotEmpty ? offer.reportingTo : 'HR Manager';
-
   // Resolve responsibilities list: use offer's custom list, or marketing template, or general role template
   List<String> responsibilities = offer.responsibilities;
   if (responsibilities.isEmpty) {
@@ -958,358 +1036,44 @@ Future<Uint8List> generateOfferLetterPdf({
     }
   }
 
-  // Headings + bullets (2026-12-16). The letter flows from page to page, so
-  // all of them go in one run (it used to split 7 | rest).
-  final respWidgets = _buildResponsibilityWidgets(responsibilities);
+  final values = letterDetailValues(offer, dateOfIssue);
+  final content = <pw.Widget>[];
+  var breakPending = false;
+  for (final s in sections == null || sections.isEmpty ? standardOfferLetterSections() : sections) {
+    breakPending = breakPending || s.pageBreakBefore;
+    if (s.onlyWithProbation && offer.probationMonths <= 0) continue;
+    if (breakPending && content.isNotEmpty) content.add(pw.NewPage());
+    breakPending = false;
+    if (s.spaceBefore > 0) content.add(pw.SizedBox(height: s.spaceBefore.toDouble()));
 
-  final netSalary = offer.salary;
-  final basicSalary = offer.effectiveBasicSalary;
-  final hasHra = offer.hra > 0;
-  final hasIncentive = offer.incentive > 0 || offer.incentiveNote.isNotEmpty;
-  final incentiveNoteText = offer.incentiveNote.isNotEmpty
-      ? offer.incentiveNote
-      : 'Rs. ${NumberFormat('#,##,###').format(offer.incentive)} incentive will be applicable based on the company’s predefined Performance criteria';
+    final heading = s.title.trim().isEmpty ? null : _offerHeading(fillLetterDetails(s.title, values));
+    final items = switch (s.kind) {
+      LetterSectionKind.text => _buildLetterText(s, values),
+      LetterSectionKind.responsibilities => _buildResponsibilityWidgets(responsibilities, s.spacing),
+      LetterSectionKind.salary => _buildSalary(offer),
+      LetterSectionKind.signatures => [_buildSignatures(s.rows, values)],
+    };
+    // A very long first paragraph must be free to run over the page end.
+    final firstLine = s.kind == LetterSectionKind.text ? letterLines(s.body).firstOrNull?.text.length ?? 0 : 0;
+    if (heading != null && firstLine > 1500) {
+      content.addAll([heading, ...items]);
+    } else {
+      content.addAll(_offerKeepWithNext(heading, items));
+    }
+  }
 
-  // The letter FLOWS from page to page (2026-11-26). It used to be four fixed
-  // pages (intro + 7 responsibilities | the rest + salary | policies |
-  // additional policies + signatures), each starting on a new sheet however
-  // little was on the one before, which left half-empty pages. The content
-  // and its order are unchanged; only the forced page breaks are gone.
-
-  // Title, Issue Date, Salutation, Intro, Responsibilities 1-7
-  final page1 = <pw.Widget>[
-            pw.Center(
-              child: pw.Text(
-                'EMPLOYMENT OFFER LETTER',
-                style: pw.TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: pw.FontWeight.bold,
-                  decoration: pw.TextDecoration.underline,
-                  color: PdfColors.black,
-                ),
-              ),
-            ),
-            pw.SizedBox(height: 18),
-            pw.Text(
-              'ISSUE DATE:$issueDateStr',
-              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
-            ),
-            pw.SizedBox(height: 14),
-            pw.RichText(
-              text: pw.TextSpan(
-                style: const pw.TextStyle(fontSize: 10, color: PdfColors.black),
-                children: [
-                  const pw.TextSpan(text: 'Dear '),
-                  pw.TextSpan(
-                    text: _pdfSafe(offer.candidateName.toUpperCase()),
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                  ),
-                  const pw.TextSpan(text: ','),
-                ],
-              ),
-            ),
-            pw.SizedBox(height: 12),
-            pw.RichText(
-              textAlign: pw.TextAlign.justify,
-              text: pw.TextSpan(
-                style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black, lineSpacing: 1.4),
-                children: [
-                  const pw.TextSpan(text: 'We are pleased to offer you the position of '),
-                  pw.TextSpan(text: _pdfSafe(offer.designation), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  const pw.TextSpan(text: ' at '),
-                  pw.TextSpan(text: 'Nizan Beauty Ventures Pvt Ltd', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  const pw.TextSpan(text: ' effective on '),
-                  pw.TextSpan(text: effectiveDateStr, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  const pw.TextSpan(text: '. In this role, you will report directly to the '),
-                  pw.TextSpan(text: _pdfSafe(reportingTo), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  const pw.TextSpan(text: ' and will be responsible for the following key areas:'),
-                ],
-              ),
-            ),
-            pw.SizedBox(height: 14),
-            pw.Text(
-              'RESPONSIBILITIES:-',
-              style: pw.TextStyle(
-                fontSize: 10,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            ...respWidgets,
-  ];
-
-  // Responsibilities 8+, Salary Structure table, Incentive Note
-  final page2 = <pw.Widget>[
-            pw.SizedBox(height: 16),
-            pw.Text(
-              'Salary Structure:-',
-              style: pw.TextStyle(
-                fontSize: 10.5,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.black, width: 0.8),
-              columnWidths: {
-                0: const pw.FlexColumnWidth(3.2),
-                1: const pw.FlexColumnWidth(2),
-              },
-              children: [
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text('COMPONENT', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5)),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text('AMOUNT', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5)),
-                    ),
-                  ],
-                ),
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text('BASIC SALARY', style: const pw.TextStyle(fontSize: 9.5)),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text(_fmtCurrency(basicSalary), style: const pw.TextStyle(fontSize: 9.5)),
-                    ),
-                  ],
-                ),
-                if (hasHra)
-                  pw.TableRow(
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        child: pw.Text('HRA', style: const pw.TextStyle(fontSize: 9.5)),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        child: pw.Text(_fmtCurrency(offer.hra), style: const pw.TextStyle(fontSize: 9.5)),
-                      ),
-                    ],
-                  ),
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text('NET SALARY', style: const pw.TextStyle(fontSize: 9.5)),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      child: pw.Text(_fmtCurrency(netSalary), style: const pw.TextStyle(fontSize: 9.5)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            if (hasIncentive) ...[
-              pw.SizedBox(height: 10),
-              pw.RichText(
-                text: pw.TextSpan(
-                  style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black),
-                  children: [
-                    pw.TextSpan(text: 'Note:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                    pw.TextSpan(text: _pdfSafe(incentiveNoteText)),
-                  ],
-                ),
-              ),
-            ],
-            // Salary after probation (2026-12-16), as on the office letters.
-            if (offer.probationMonths > 0 && offer.salaryAfterProbation > 0) ...[
-              pw.SizedBox(height: 10),
-              pw.RichText(
-                text: pw.TextSpan(
-                  style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black, lineSpacing: 1.4),
-                  children: [
-                    pw.TextSpan(text: 'NOTE: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                    const pw.TextSpan(text: 'After successful completion of the probation period, your salary will be revised to '),
-                    pw.TextSpan(
-                      text: NumberFormat('#,##,###').format(offer.salaryAfterProbation),
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                    ),
-                    const pw.TextSpan(text: ' per month.'),
-                  ],
-                ),
-              ),
-            ],
-  ];
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // PAGE 3: Probation Period, Policies, Wedding Industry Specific Policies
-  // ══════════════════════════════════════════════════════════════════════════
-  // Probation chosen per offer (2026-12-16): "TWO (2) months"; none → the
-  // section and the policy line are left out.
-  final hasProbation = offer.probationMonths > 0;
-  final probationMonthsText = probationMonthsWords(offer.probationMonths);
-
-  final generalPolicies = [
-    if (hasProbation) 'Probation Period: Initial evaluation phase for new hires',
-    'Work Schedule: Standard working hours, overtime policy, and flexibility guidelines',
-    'Professional Conduct: Expected behavior, dress code, and professionalism with clients, team, and vendors',
-    'Anti-Harassment & Discrimination: Commitment to a safe and respectful workplace',
-    'Confidentiality: Protection of client data and company information',
-  ];
-
-  const weddingPolicies = [
-    'Client Communication: Maintain clear, professional communication, respect boundaries, and manage client expectations',
-    'Conflict Resolution: Handle difficult situations calmly and de-escalate client issues professionally',
-    'Vendor Management: Work with vendors in a professional manner and maintain positive relationships',
-    'Appearance & Attire: Follow neat and professional dress standards during events',
-    'Discretion: Maintain strict confidentiality of client and wedding details',
-    'Social Media During Events: Use social media only with proper permission from clients/company',
-  ];
-
-  // Probation Period, Policies, Wedding Industry Specific Policies
-  final page3 = <pw.Widget>[
-          if (hasProbation) ...[
-            pw.Text(
-              'PROBATION PERIOD',
-              style: pw.TextStyle(
-                fontSize: 10.5,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 6),
-            pw.RichText(
-              textAlign: pw.TextAlign.justify,
-              text: pw.TextSpan(
-                style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black, lineSpacing: 1.4),
-                children: [
-                  const pw.TextSpan(text: 'You will be placed under a probationary period of '),
-                  pw.TextSpan(text: probationMonthsText, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  const pw.TextSpan(
-                    text: ' commencing from your date of joining. During this period, your performance and suitability for the role will be evaluated.',
-                  ),
-                ],
-              ),
-            ),
-            pw.SizedBox(height: 18),
-          ],
-            pw.Text(
-              'POLICIES AND TERMS AND CONDITIONS',
-              style: pw.TextStyle(
-                fontSize: 10.5,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            for (final p in generalPolicies)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 5),
-                child: _buildOfferBulletPoint(p),
-              ),
-            pw.SizedBox(height: 18),
-            pw.Text(
-              'Wedding Industry Specific Policies',
-              style: pw.TextStyle(
-                fontSize: 10.5,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            for (final wp in weddingPolicies)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 5),
-                child: _buildOfferBulletPoint(wp),
-              ),
-  ];
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // PAGE 4: Additional Policies, SINCERELY / Acknowledge by Signatures
-  // ══════════════════════════════════════════════════════════════════════════
-  const additionalPolicies = [
-    'Leave Policy - Employees are entitled to one paid leave per month; any additional leave will be treated as Loss of Pay (LOP).',
-    'Attendance & Login Policy - Daily Time Box login is mandatory; failure to log work attendance will be considered Loss of Pay (LOP).',
-    'Annual Increment Policy - Yearly salary increments are granted based on individual performance and the company\'s approved increment structure.',
-    'Work Performance & Professional Conduct Policy - Employees are expected to complete assigned tasks within deadlines and maintain professional conduct; failure to do so may result in disciplinary action.',
-    'Termination Policy - The company reserves the right to terminate employment without a notice period in cases of serious misconduct, policy violations, or actions that adversely affect the organization.',
-  ];
-
-  // Additional Policies, SINCERELY / Acknowledge by Signatures
-  final page4 = <pw.Widget>[
-            pw.Text(
-              'Additional Policies:-',
-              style: pw.TextStyle(
-                fontSize: 10.5,
-                fontWeight: pw.FontWeight.bold,
-                decoration: pw.TextDecoration.underline,
-                color: PdfColors.black,
-              ),
-            ),
-            pw.SizedBox(height: 12),
-            for (final ap in additionalPolicies)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 14),
-                child: _buildOfferPolicyPoint(ap),
-              ),
-            pw.SizedBox(height: 48),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('SINCERELY,', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                    pw.SizedBox(height: 38),
-                    pw.Text('CEO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                    pw.Text('FEENIYA NIZAN', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                    pw.Text('Nizan Beauty Ventures Pvt Ltd', style: const pw.TextStyle(fontSize: 9.5)),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('Acknowledge by', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                    pw.SizedBox(height: 38),
-                    pw.Text(
-                      _pdfSafe(offer.candidateName.toUpperCase()),
-                      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
-                    ),
-                    pw.Text(
-                      _pdfSafe(offer.designation.toUpperCase()),
-                      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-  ];
-
-  // One flowing document. Page 1 has the tall header banner, so its content
-  // starts lower (the old page-1 top margin of 178 = 100 + 78 extra).
+  // Page 1 has the tall header banner, so its content starts lower.
   doc.addPage(
     pw.MultiPage(
+      maxPages: 60,
       pageTheme: pw.PageTheme(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.fromLTRB(48, 100, 48, 115),
+        margin: const pw.EdgeInsets.fromLTRB(68, 90, 56, 106),
         buildBackground: (ctx) => _buildOfferPageBackground(isFirstPage: ctx.pageNumber == 1, a4Width: a4Width),
       ),
       crossAxisAlignment: pw.CrossAxisAlignment.start,
-      header: (ctx) => ctx.pageNumber == 1 ? pw.SizedBox(height: 78) : pw.SizedBox(),
-      build: (ctx) => [
-        ...page1,
-        ...page2,
-        pw.SizedBox(height: 18),
-        ...page3,
-        pw.SizedBox(height: 18),
-        ...page4,
-      ],
+      header: (ctx) => ctx.pageNumber == 1 ? pw.SizedBox(height: 104) : pw.SizedBox(),
+      build: (ctx) => content,
     ),
   );
 

@@ -1,6 +1,6 @@
 // Offboarding models — mirror backend/models/Offboarding.js.
 
-const kOffboardingReasons = <String>['resignation', 'termination', 'retirement', 'end_of_contract', 'other'];
+const kOffboardingReasons = <String>['resignation', 'termination', 'retirement', 'end_of_contract', 'absconding', 'other'];
 
 String offboardingReasonLabel(String r) {
   switch (r) {
@@ -12,6 +12,8 @@ String offboardingReasonLabel(String r) {
       return 'Retirement';
     case 'end_of_contract':
       return 'End of contract';
+    case 'absconding':
+      return 'Absconding';
     default:
       return 'Other';
   }

@@ -17,9 +17,9 @@ import 'package:nizan_crm/features/mail/presentation/mail_extras.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_style.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_widgets.dart';
 
-const _maxAttachments = 5;
-const _maxFileBytes = 10 * 1024 * 1024;
-const _allowedExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp', 'gif'];
+const mailMaxAttachments = 5;
+const mailMaxFileBytes = 10 * 1024 * 1024;
+const mailFileExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp', 'gif'];
 
 /// What the compose window opens with: a blank mail, a reply / reply-all /
 /// forward, or an existing draft.
@@ -490,29 +490,29 @@ class _MailComposeViewState extends ConsumerState<MailComposeView> {
   }
 
   Future<void> _attach() async {
-    final room = _maxAttachments - _attachments.length - _uploading.length;
+    final room = mailMaxAttachments - _attachments.length - _uploading.length;
     if (room <= 0) {
       ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text('You can attach up to $_maxAttachments files.')));
+          ?.showSnackBar(const SnackBar(content: Text('You can attach up to $mailMaxAttachments files.')));
       return;
     }
     final picked = await FilePicker.pickFiles(
       allowMultiple: true,
       withData: true,
       type: FileType.custom,
-      allowedExtensions: _allowedExtensions,
+      allowedExtensions: mailFileExtensions,
     );
     if (picked == null || !mounted) return;
     final files = picked.files.take(room).toList();
     if (picked.files.length > room) {
       ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text('Only the first files were added (max $_maxAttachments).')));
+          ?.showSnackBar(const SnackBar(content: Text('Only the first files were added (max $mailMaxAttachments).')));
     }
     final api = ref.read(mailApiServiceProvider);
     for (final f in files) {
       final bytes = f.bytes;
       if (bytes == null) continue;
-      if (bytes.length > _maxFileBytes) {
+      if (bytes.length > mailMaxFileBytes) {
         ScaffoldMessenger.maybeOf(context)
             ?.showSnackBar(SnackBar(content: Text('${f.name} is larger than 10 MB.')));
         continue;
@@ -520,7 +520,7 @@ class _MailComposeViewState extends ConsumerState<MailComposeView> {
       final pending = _PendingFile(f.name);
       setState(() => _uploading.add(pending));
       try {
-        final att = await api.uploadAttachment(name: f.name, bytes: bytes, mime: _mimeFor(f.name));
+        final att = await api.uploadAttachment(name: f.name, bytes: bytes, mime: mailMimeFor(f.name));
         if (!mounted) return;
         setState(() {
           _uploading.remove(pending);
@@ -778,7 +778,7 @@ class _MailComposeViewState extends ConsumerState<MailComposeView> {
   }
 }
 
-String? _mimeFor(String name) {
+String? mailMimeFor(String name) {
   final ext = name.split('.').last.toLowerCase();
   return switch (ext) {
     'pdf' => 'application/pdf',

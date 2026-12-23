@@ -299,6 +299,7 @@ class _MarketingSidebarState extends ConsumerState<MarketingSidebar> {
             // Internal staff mail — every login has it.
             const SizedBox(height: 18),
             _NavTile(key: const Key('mkt_nav_mail'), icon: Icons.mail_outline_rounded, label: 'N Mail', selected: path.startsWith('/mail'), lit: path.startsWith('/mail'), collapsed: collapsed, onTap: () => _go(context, '/mail')),
+            _NavTile(key: const Key('mkt_nav_community'), icon: Icons.forum_outlined, label: 'Community', selected: path.startsWith('/community'), lit: path.startsWith('/community'), collapsed: collapsed, onTap: () => _go(context, '/community')),
           ]),
         ),
         Container(height: 1, color: Colors.white12),

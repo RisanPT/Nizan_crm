@@ -117,6 +117,9 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
       ref.refreshData.consultations();
     }
 
+    // A message in the group that is open right now needs no popup.
+    final here = GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri.path;
+    fresh.removeWhere((n) => n.type == 'community_message' && n.link == here);
     // Only pop the newest few so a burst can't flood the screen.
     final toShow = fresh.length > 3 ? fresh.sublist(fresh.length - 3) : fresh;
     for (final n in toShow) {
@@ -209,6 +212,8 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.check_circle_rounded;
       case 'client_media_received':
         return Icons.add_photo_alternate_rounded;
+      case 'bridal_details':
+        return Icons.assignment_ind_rounded;
       case 'portfolio_posted':
         return Icons.campaign_rounded;
       case 'story_removed':
@@ -217,6 +222,8 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.school_rounded;
       case 'training_needed':
         return Icons.assignment_late_rounded;
+      case 'hr_metric_flag':
+        return Icons.trending_down_rounded;
       case 'reel_review_assigned':
         return Icons.star_rate_rounded;
       case 'reel_review_due':
@@ -248,6 +255,9 @@ class _NotificationWatcherState extends ConsumerState<NotificationWatcher> {
         return Icons.logout_rounded;
       case 'probation_ending':
         return Icons.hourglass_bottom_rounded;
+      case 'community_message':
+      case 'community_added':
+        return Icons.forum_rounded;
       default:
         return Icons.notifications_active_rounded;
     }

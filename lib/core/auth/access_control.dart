@@ -364,6 +364,10 @@ class Access {
   bool get canSeeArtistHead =>
       role == AppRole.artistHead || artistHead;
 
+  /// Every artist's work times (the day-of flow): admin / manager and the Artist Head. An artist sees her own in My Works → My Time.
+  /// The server decides the same (controllers/workVisitController.js getWorkTimeReport).
+  bool get canSeeWorkTimeReport => isFullAccess || canSeeArtistHead;
+
   /// The artists' portfolio (her works — finished on Instagram, raw in Dropbox —, colleagues' work, her reviews): an artist or
   /// assistant login (backend utils/portfolioAccess.js isPortfolioArtist; the server also needs her linked artist profile).
   bool get canSeePortfolio => role == AppRole.artist;

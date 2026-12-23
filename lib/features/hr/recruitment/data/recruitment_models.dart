@@ -91,6 +91,9 @@ class Candidate {
   final int interviewRound;
   final String roundStatus;
   final List<RoundDecision> roundHistory;
+  /// Walk-in interview (HR metrics): the day HR set, and '' | scheduled | attended | no_show.
+  final DateTime? walkInDate;
+  final String walkInStatus;
 
   const Candidate({
     required this.id,
@@ -108,6 +111,8 @@ class Candidate {
     this.interviewRound = 1,
     this.roundStatus = 'pending',
     this.roundHistory = const [],
+    this.walkInDate,
+    this.walkInStatus = '',
   });
 
   bool get onHold => stage == 'interview' && roundStatus == 'hold';
@@ -131,6 +136,8 @@ class Candidate {
             .whereType<Map>()
             .map((e) => RoundDecision.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
+        walkInDate: _date(j['walkInDate']),
+        walkInStatus: j['walkInStatus'] as String? ?? '',
       );
 }
 
@@ -156,6 +163,8 @@ class Offer {
   final String status;
   final String employeeId;
   final String notes;
+  /// Set when an accepted offer's candidate never joined (HR metrics).
+  final DateTime? noShowAt;
 
   const Offer({
     required this.id,
@@ -176,6 +185,7 @@ class Offer {
     this.status = 'draft',
     this.employeeId = '',
     this.notes = '',
+    this.noShowAt,
   });
 
   /// Computed basic salary: if basicSalary is explicitly set > 0, use it;
@@ -212,6 +222,7 @@ class Offer {
       status: j['status'] as String? ?? 'draft',
       employeeId: _idOf(j['employeeId']),
       notes: j['notes'] as String? ?? '',
+      noShowAt: _date(j['noShowAt']),
     );
   }
 }

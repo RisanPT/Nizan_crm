@@ -6,7 +6,9 @@ import '../common_widgets/reference_images.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/bridal_details_card.dart';
+import 'package:nizan_crm/features/bookings/presentation/widgets/work_visit_card.dart';
+import 'package:nizan_crm/features/bookings/presentation/work_time_report.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/extensions/space_extension.dart';
 import 'package:nizan_crm/features/crm/presentation/widgets/crm_booking_care_card.dart';
@@ -490,7 +492,7 @@ class ArtistWorksScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tabController = useTabController(initialLength: 3);
+    final tabController = useTabController(initialLength: 4);
 
     final selectedMonth = useState<DateTime>(DateTime(DateTime.now().year, DateTime.now().month, 1));
 
@@ -520,6 +522,8 @@ class ArtistWorksScreen extends HookConsumerWidget {
         Tab(text: 'Upcoming'),
         Tab(text: 'Completed'),
         Tab(text: 'Trials'),
+        // her own work times (the day-of flow): avg work time vs the team, travel, bypasses, client stars
+        Tab(text: 'My Time'),
       ],
     );
     // On a phone the app's own top bar (menu, "My Works", notifications) sits above: here only the tabs — and, on Completed, the
@@ -589,6 +593,7 @@ class ArtistWorksScreen extends HookConsumerWidget {
                 );
               },
             ),
+            const WorkTimeReportView(),
           ],
         ),
       ),
@@ -1541,6 +1546,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                 booking: booking,
                 balance: balance,
                 myWorks: myWorks,
+                // the agenda row's own day; elsewhere today (or the next work day)
+                day: row?.day ?? WorkVisitCard.dayFor(booking),
               ),
           ],
         ),
@@ -1557,10 +1564,14 @@ class _ExpandedDetails extends ConsumerWidget {
   final double balance;
   final List<String> myWorks;
 
+  /// The work day this card stands for, 'YYYY-MM-DD' (the day-of flow is per day).
+  final String day;
+
   const _ExpandedDetails({
     required this.booking,
     required this.balance,
     required this.myWorks,
+    required this.day,
   });
 
   @override
@@ -1603,7 +1614,10 @@ class _ExpandedDetails extends ConsumerWidget {
               // her portfolio for this work: its posts, the raw files ("Add photos" from the phone) and the reviews
               if (ref.watch(effectiveAccessProvider).canSeePortfolio && !isPostponed && (booking.selectedDates.isEmpty || booking.selectedDates.any((d) => !d.isAfter(DateTime.now()))))
                 Padding(padding: const EdgeInsets.only(bottom: 10), child: PortfolioWorkButton(bookingId: booking.id)),
-              if (!isPostponed) WorkTimerWidget(booking: booking),
+              // the day-of flow: Start Trip → client code → timer → Complete → instant review → code (replaces the phone-only timer)
+              // what the CRM approved for this bride (outfit, times, photos) + its voice notes; the artist confirms she checked them
+              if (!isPostponed) BridalWorkCard(bookingId: booking.id),
+              if (!isPostponed) WorkVisitCard(booking: booking, day: day),
               if (isPostponed) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -3515,470 +3529,6 @@ class _ErrorView extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Work Timer Widget
-// ─────────────────────────────────────────────────────────────────────────────
-class WorkTimerWidget extends ConsumerStatefulWidget {
-  final Booking booking;
-
-  const WorkTimerWidget({
-    super.key,
-    required this.booking,
-  });
-
-  @override
-  ConsumerState<WorkTimerWidget> createState() => _WorkTimerWidgetState();
-}
-
-class _WorkTimerWidgetState extends ConsumerState<WorkTimerWidget> {
-  static const int _threeHoursSeconds = 3 * 3600; // 10800 seconds
-  
-  String get _stateKey => 'work_timer_state_${widget.booking.id}';
-  String get _dataKey => 'work_timer_data_${widget.booking.id}';
-
-  String _timerState = 'idle'; // 'idle', 'running', 'paused', 'completed'
-  bool _completing = false;
-  int _remainingSeconds = _threeHoursSeconds;
-  DateTime? _startTime;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadTimerState();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _loadTimerState() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedState = prefs.getString(_stateKey) ?? 'idle';
-    
-    // If the booking is already completed in backend, make sure we reflect that
-    if (widget.booking.status.toLowerCase() == 'completed') {
-      if (mounted) {
-        setState(() {
-          _timerState = 'completed';
-        });
-      }
-      return;
-    }
-
-    if (savedState == 'running') {
-      final savedStartStr = prefs.getString(_dataKey);
-      if (savedStartStr != null) {
-        final savedStart = DateTime.tryParse(savedStartStr);
-        if (savedStart != null) {
-          final elapsed = DateTime.now().difference(savedStart).inSeconds;
-          final remaining = _threeHoursSeconds - elapsed;
-          if (remaining > 0) {
-            _timerState = 'running';
-            _startTime = savedStart;
-            _remainingSeconds = remaining;
-            _startTicker();
-          } else {
-            // Timer expired while app was closed/minimized
-            _timerState = 'running';
-            _startTime = savedStart;
-            _remainingSeconds = 0;
-            _startTicker();
-          }
-        }
-      }
-    } else if (savedState == 'paused') {
-      final savedRemaining = prefs.getInt(_dataKey) ?? _threeHoursSeconds;
-      _timerState = 'paused';
-      _remainingSeconds = savedRemaining;
-    } else if (savedState == 'completed') {
-      _timerState = 'completed';
-    }
-
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _startTicker() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_startTime == null) return;
-      final elapsed = DateTime.now().difference(_startTime!).inSeconds;
-      final remaining = _threeHoursSeconds - elapsed;
-      if (remaining <= 0) {
-        if (mounted) {
-          setState(() {
-            _remainingSeconds = 0;
-          });
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _remainingSeconds = remaining;
-          });
-        }
-      }
-    });
-  }
-
-  Future<void> _startTimer() async {
-    final now = DateTime.now();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_stateKey, 'running');
-    await prefs.setString(_dataKey, now.toIso8601String());
-
-    if (mounted) {
-      setState(() {
-        _timerState = 'running';
-        _startTime = now;
-        _remainingSeconds = _threeHoursSeconds;
-      });
-      _startTicker();
-    }
-  }
-
-  Future<void> _pauseTimer() async {
-    _timer?.cancel();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_stateKey, 'paused');
-    await prefs.setInt(_dataKey, _remainingSeconds);
-
-    if (mounted) {
-      setState(() {
-        _timerState = 'paused';
-      });
-    }
-  }
-
-  Future<void> _resumeTimer() async {
-    final elapsed = _threeHoursSeconds - _remainingSeconds;
-    final effectiveStart = DateTime.now().subtract(Duration(seconds: elapsed));
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_stateKey, 'running');
-    await prefs.setString(_dataKey, effectiveStart.toIso8601String());
-
-    if (mounted) {
-      setState(() {
-        _timerState = 'running';
-        _startTime = effectiveStart;
-      });
-      _startTicker();
-    }
-  }
-
-  Future<void> _completeTimer() async {
-    if (_completing) return;
-    _completing = true;
-    try {
-      // Save to the server FIRST. Previously the timer was marked completed
-      // locally before the request, so a failed request (e.g. no internet)
-      // left the work looking finished here while the booking was never
-      // updated, with no way to retry.
-      try {
-        await ref.read(bookingProvider.notifier).updateBooking(
-          widget.booking.copyWith(status: 'completed'),
-        );
-      } catch (e) {
-        if (mounted) showErrorSnackBar(context, e);
-        return;
-      }
-
-      _timer?.cancel();
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_stateKey, 'completed');
-      } catch (_) {
-        // Local timer persistence is best-effort; the booking is saved.
-      }
-
-      if (mounted) {
-        setState(() {
-          _timerState = 'completed';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✓ Work Marked as Completed')),
-        );
-      }
-      // Kit usage is derived on the server from completed lead works, so
-      // completing a work needs no inventory call.
-      ref.refreshData.inventory();
-    } finally {
-      _completing = false;
-    }
-  }
-
-  String _formatDuration(int totalSeconds) {
-    final h = totalSeconds ~/ 3600;
-    final m = (totalSeconds % 3600) ~/ 60;
-    final s = totalSeconds % 60;
-    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final crm = context.crmColors;
-    
-    if (widget.booking.status.toLowerCase() == 'cancelled' || widget.booking.status.toLowerCase() == 'postponed') {
-      return const SizedBox.shrink();
-    }
-
-    if (_timerState == 'idle') {
-      return Container(
-        margin: const EdgeInsets.only(top: 8, bottom: 8),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: crm.primary.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: crm.primary.withValues(alpha: 0.15)),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.timer_outlined, color: crm.primary, size: 20),
-                8.w,
-                Expanded(
-                  child: Text(
-                    'Standard duration: 3 Hours',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: crm.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            12.h,
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _startTimer,
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('START WORK'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_timerState == 'completed' || widget.booking.status.toLowerCase() == 'completed') {
-      return Container(
-        margin: const EdgeInsets.only(top: 8, bottom: 8),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.green.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.task_alt_rounded, color: Colors.green, size: 22),
-            10.w,
-            const Text(
-              'Work Completed Successfully',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.green,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final progress = (_threeHoursSeconds - _remainingSeconds) / _threeHoursSeconds;
-    final isRunning = _timerState == 'running';
-
-    return Container(
-      margin: const EdgeInsets.only(top: 8, bottom: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isRunning 
-            ? crm.primary.withValues(alpha: 0.05)
-            : Colors.orange.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isRunning 
-              ? crm.primary.withValues(alpha: 0.2)
-              : Colors.orange.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  _PulsingDot(color: isRunning ? Colors.green : Colors.orange),
-                  8.w,
-                  Text(
-                    isRunning ? 'WORK IN PROGRESS' : 'WORK PAUSED',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: isRunning ? Colors.green : Colors.orange,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                _remainingSeconds > 0 ? 'Remaining' : 'Time Over limit',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: crm.textSecondary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          10.h,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                _formatDuration(_remainingSeconds),
-                style: TextStyle(
-                  fontSize: 26,
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w900,
-                  color: isRunning ? crm.textPrimary : Colors.orange,
-                ),
-              ),
-              Text(
-                'Goal: 03:00:00',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: crm.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          12.h,
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress.clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: crm.border,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _remainingSeconds > 0 
-                    ? (isRunning ? crm.primary : Colors.orange) 
-                    : Colors.red,
-              ),
-            ),
-          ),
-          16.h,
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: isRunning ? _pauseTimer : _resumeTimer,
-                  icon: Icon(
-                    isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: 16,
-                  ),
-                  label: Text(isRunning ? 'PAUSE' : 'RESUME'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isRunning ? Colors.orange : Colors.green,
-                    side: BorderSide(
-                      color: isRunning ? Colors.orange : Colors.green,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-              12.w,
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _completeTimer,
-                  icon: const Icon(Icons.check_rounded, size: 16),
-                  label: const Text('FINISH WORK'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Pulsing Dot Component
-// ─────────────────────────────────────────────────────────────────────────────
-class _PulsingDot extends HookWidget {
-  final Color color;
-
-  const _PulsingDot({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = useAnimationController(
-      duration: const Duration(milliseconds: 1000),
-    );
-
-    useEffect(() {
-      controller.repeat(reverse: true);
-      return null;
-    }, []);
-
-    final animation = useAnimation(
-      ColorTween(
-        begin: color.withValues(alpha: 0.3),
-        end: color,
-      ).animate(controller),
-    );
-
-    return Container(
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(
-        color: animation,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.4),
-            blurRadius: 4,
-            spreadRadius: 1,
-          ),
-        ],
       ),
     );
   }

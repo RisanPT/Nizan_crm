@@ -15,6 +15,8 @@ import '../../presentation/screens/artist_profile_screen.dart';
 import '../../presentation/screens/clients_directory_screen.dart';
 import '../../presentation/screens/client_profile_screen.dart';
 import 'package:nizan_crm/features/bookings/presentation/screens/calendar_screen.dart';
+import 'package:nizan_crm/features/bookings/presentation/work_time_report.dart';
+import 'package:nizan_crm/features/crm/presentation/screens/client_verification_screen.dart';
 import '../../presentation/screens/staff_management_screen.dart';
 import '../../presentation/screens/staff_details_screen.dart';
 import '../../core/models/employee.dart';
@@ -167,6 +169,7 @@ import 'package:nizan_crm/features/finance/presentation/screens/bank_transaction
 import 'package:nizan_crm/features/reports/presentation/screens/company_reports_screen.dart';
 import 'package:nizan_crm/features/reviews/presentation/screens/reviews_screen.dart';
 import 'package:nizan_crm/features/client_chat/presentation/client_chat_inbox_page.dart';
+import 'package:nizan_crm/features/community/presentation/community_page.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_home_page.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_thread_view.dart';
 import 'package:nizan_crm/features/client_chat/presentation/client_chat_thread_page.dart';
@@ -431,6 +434,7 @@ const _ceoScreens = [
   '/artist-management',
   '/notifications',
   '/mail',
+  '/community',
   '/profile',
 ];
 
@@ -449,6 +453,8 @@ bool isRouteAllowed(String path, Access access,
   if (!kShowHrPreviewScreens && (path == '/hr/department-scoring' || path == '/hr/policies')) return false;
   // Internal staff mail: every signed-in login (the server shows each person only their own mailbox).
   if (path == '/mail' || path.startsWith('/mail/')) return true;
+  // Community groups: every signed-in login (the server shows each person only the groups they are in).
+  if (path == '/community' || path.startsWith('/community/')) return true;
   // Reels to review: anyone the Creative Director puts on the review panel, of any department — open to every login (the server gives
   // each only the reels given to them), so the notice's link works before the menu knows they are on the panel
   if (path == '/reel-reviews') return true;
@@ -463,6 +469,8 @@ bool isRouteAllowed(String path, Access access,
   if (path.startsWith('/artist-head')) {
     return access.canSeeArtistHead;
   }
+  // every artist's work times from the day-of flow: admin / manager / the Artist Head
+  if (path == '/work-time') return access.canSeeWorkTimeReport;
   // the videos artists sent the Creative Director (approve / send back): the CD and admin / management (before the artists' own rule)
   if (path == '/portfolio-submissions') return access.canManageArtistGallery;
   // the approved videos Marketing posts on Instagram (posted with its link / not posting): Marketing, the CD, admin / management
@@ -883,6 +891,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             title = 'Leave';
           } else if (state.uri.path == '/mail' || state.uri.path.startsWith('/mail/')) {
             title = 'N Mail';
+          } else if (state.uri.path == '/community' || state.uri.path.startsWith('/community/')) {
+            title = 'Community';
           } else if (state.uri.path == '/hr/approvals') {
             title = 'Approvals';
           } else if (state.uri.path == '/hr/home') {
@@ -1259,6 +1269,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/artist-head',
             builder: (context, state) => const ArtistHeadDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/work-time',
+            builder: (context, state) => const WorkTimeReportScreen(),
           ),
           GoRoute(
             path: '/artist-head/artists',
@@ -2015,6 +2029,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             path: '/mail/thread/:id',
             builder: (context, state) => MailThreadPage(threadId: state.pathParameters['id'] ?? ''),
           ),
+          // Community: private team groups (members only)
+          GoRoute(path: '/community', builder: (context, state) => const CommunityPage()),
+          GoRoute(
+            path: '/community/:id',
+            builder: (context, state) => CommunityPage(groupId: state.pathParameters['id']),
+          ),
           GoRoute(
             path: '/app-clients',
             builder: (context, state) => const AppClientsInboxPage(),
@@ -2061,6 +2081,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/crm/cases/:id',
             builder: (context, state) => CrmCaseScreen(caseId: state.pathParameters['id'] ?? ''),
+          ),
+          GoRoute(
+            path: '/crm/verification',
+            builder: (context, state) => ClientVerificationScreen(initialStatus: state.uri.queryParameters['status'] ?? 'pending'),
           ),
           GoRoute(
             path: '/crm/re-engagement',
