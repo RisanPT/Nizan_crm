@@ -26,7 +26,12 @@ class CrmReportService {
         _body(
           await _dio.get(
             '/crm-report/registers/${q.key}',
-            queryParameters: {...q.period.toQuery(), 'page': q.page, if (q.q.isNotEmpty) 'q': q.q},
+            queryParameters: {
+              ...q.period.toQuery(),
+              'page': q.page,
+              if (q.q.isNotEmpty) 'q': q.q,
+              if (q.source.isNotEmpty) 'source': q.source,
+            },
           ),
         ),
       );
@@ -35,18 +40,18 @@ class CrmReportService {
     }
   }
 
-  /// A row typed by hand.
-  Future<void> addRow(String key, Map<String, dynamic> cells) async {
+  /// A row added by hand (what the ERP missed), and why. The server refuses a row the ERP already has (409).
+  Future<void> addRow(String key, Map<String, dynamic> cells, {String reason = ''}) async {
     try {
-      await _dio.post('/crm-report/registers/$key', data: {'cells': cells});
+      await _dio.post('/crm-report/registers/$key', data: {'cells': cells, if (reason.isNotEmpty) 'reason': reason});
     } catch (e) {
       throw AppException(e, action: 'add the row');
     }
   }
 
-  Future<void> updateRow(String key, String id, Map<String, dynamic> cells) async {
+  Future<void> updateRow(String key, String id, Map<String, dynamic> cells, {String? reason}) async {
     try {
-      await _dio.put('/crm-report/registers/$key/rows/$id', data: {'cells': cells});
+      await _dio.put('/crm-report/registers/$key/rows/$id', data: {'cells': cells, 'reason': ?reason});
     } catch (e) {
       throw AppException(e, action: 'save the row');
     }
@@ -166,3 +171,8 @@ const kCrmRegisterKeys = [
   'changes',
   'staff',
 ];
+
+/// The registers that fill in from the ERP and also take rows added by hand: a row added there says why the ERP missed it, and the
+/// server refuses one the ERP already has. (Verification forms and staff requests are only ever typed; trials, bookings and leave
+/// only come from the ERP.)
+const kCrmErpAndHandRegisters = {'support', 'reviews', 'photos', 'outsource', 'shoots', 'changes'};

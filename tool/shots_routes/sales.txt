@@ -1,0 +1,8 @@
+# sales: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/sales/home
+/sales/leads
+/calendar
+/booking/requests
+/booking/add
+/booking/manage/{booking1}
+/notifications

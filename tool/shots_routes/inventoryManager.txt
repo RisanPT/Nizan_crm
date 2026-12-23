@@ -1,0 +1,7 @@
+# inventoryManager: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/inventory
+/inventory/stock
+/inventory/kits
+/inventory/alerts
+/inventory/my
+/notifications

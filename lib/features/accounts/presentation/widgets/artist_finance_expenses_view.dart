@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nizan_crm/features/accounts/data/artist_expense.dart';
 import 'package:nizan_crm/features/accounts/data/finance_list.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_common.dart';
+import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_dates.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/artist_finance_list_kit.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/finance_list_widgets.dart';
 import 'package:nizan_crm/features/accounts/presentation/widgets/list_common.dart' show NameOption;
@@ -59,7 +60,8 @@ class ArtistFinanceExpensesView extends StatelessWidget {
   });
 
   static const _columns = [
-    AfColumn('Date', width: 104),
+    AfColumn('Work date', width: 124),
+    AfColumn('Entry date', width: 104),
     AfColumn('Artist', flex: 3),
     AfColumn('Work', flex: 3),
     AfColumn('Category', flex: 3),
@@ -223,7 +225,8 @@ class ArtistFinanceExpensesView extends StatelessWidget {
     final (client, sub, warn) = _work(e);
     final detail = _detail(e);
     return [
-      AfCellText(afDay(e.date), muted: true),
+      AfWorkDateCell(work: expenseWorkDays(e), own: e.date, ownLabel: 'Spent'),
+      AfEntryDateCell(at: e.createdAt),
       Row(
         children: [
           AfInitialsAvatar(name: _artist(e), size: 26),
@@ -283,7 +286,7 @@ class ArtistFinanceExpensesView extends StatelessWidget {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            AfCellText(afDay(e.date), muted: true),
+            AfCellText(afDatesLine(expenseWorkDays(e), e.date, 'Spent', e.createdAt), muted: true),
             AfCategoryBadge(category: e.category),
             AfStatusBadge(status: e.status),
           ],

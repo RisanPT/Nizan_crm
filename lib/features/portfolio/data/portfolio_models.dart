@@ -44,16 +44,19 @@ String creditLine(List<Credit> credits) {
 }
 
 /// The first name [creditLine] shows (makeup before hair before draping, then anyone with no part): '' when nobody is named.
-String leadCredit(List<Credit> credits) {
+String leadCredit(List<Credit> credits) => leadCreditOf(credits)?.name ?? '';
+
+/// Who [leadCredit] names (null = nobody).
+Credit? leadCreditOf(List<Credit> credits) {
   for (final (key, _) in kParts) {
     for (final c in credits) {
-      if (c.part == key && c.name.isNotEmpty) return c.name;
+      if (c.part == key && c.name.isNotEmpty) return c;
     }
   }
   for (final c in credits) {
-    if (c.name.isNotEmpty) return c.name;
+    if (c.name.isNotEmpty) return c;
   }
-  return '';
+  return null;
 }
 
 /// The areas an artist's work is rated on (backend utils/workReviewRules.js RATING_AREAS).
@@ -359,7 +362,7 @@ class PortfolioMe {
 
 /// A colleague's post (never the client).
 class OthersPost {
-  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection, this.mine = false, this.credits = const [], this.locked = false, this.sentBack, this.version = 1, this.consent, this.instagram = '', this.status = ''});
+  const OthersPost({required this.id, this.contentType = '', this.mediaType = '', this.picture = '', this.permalink = '', this.publishedDay = '', this.likes = 0, this.views = 0, this.tags = const [], this.artists = const [], this.myReviews = const {}, this.source = 'instagram', this.fileName = '', this.bookingId = '', this.title = '', this.workDay = '', this.client = '', this.rejected = false, this.rejection, this.mine = false, this.credits = const [], this.locked = false, this.sentBack, this.version = 1, this.consent, this.instagram = '', this.status = '', this.photos = const {}});
   final String id, contentType, mediaType, picture, permalink, publishedDay;
 
   /// Where a Dropbox work is (published / rejected / submitted / returned) — sent with one the Creative Director or a head just changed.
@@ -403,6 +406,16 @@ class OthersPost {
   final List<String> tags;
   final List<({String id, String name})> artists;
 
+  /// artist id → her profile photo (only the ones that have one): the video player's avatar.
+  final Map<String, String> photos;
+
+  /// The photo of the artist the player's avatar names ([leadCredit]; with no credits, the first artist): '' = her initials.
+  String get avatarPhoto {
+    final lead = leadCreditOf(credits);
+    final id = lead?.id ?? (artists.isEmpty ? '' : artists.first.id);
+    return photos[id] ?? '';
+  }
+
   /// artist id → the stars the viewer gave her on this post
   final Map<String, int> myReviews;
   bool get isVideo => mediaType == 'video' || contentType == 'reel' || contentType == 'video';
@@ -420,6 +433,7 @@ class OthersPost {
         views: _i(j['views']),
         tags: _ls(j['tags']),
         artists: [for (final a in _l(j['artists'])) (id: _s(a['id']), name: _s(a['name']))],
+        photos: {for (final e in _m(j['photos']).entries) if (_s(e.value).isNotEmpty) e.key: _s(e.value)},
         myReviews: {for (final r in _l(j['myReviews'])) _s(r['artistId']): _i(r['overall'])},
         source: _s(j['source']).isEmpty ? 'instagram' : _s(j['source']),
         fileName: _s(j['fileName']),

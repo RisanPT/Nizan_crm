@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/widgets/side_scroll_hint.dart';
 
 // Building blocks for the dashboard's analytics tabs (Sales, Marketing,
 // Finance): cards, KPI tiles, and the charts.
@@ -876,8 +877,8 @@ class DashTable extends StatelessWidget {
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const EmptyNote('No rows for this period');
     return LayoutBuilder(
-      builder: (context, c) => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+      // phones: "Swipe for more →" while columns are off screen (side_scroll_hint.dart); desktop: the plain sideways scroll
+      builder: (context, c) => SideScrollHint(
       child: ConstrainedBox(
       constraints: BoxConstraints(minWidth: c.maxWidth),
       child: DataTable(

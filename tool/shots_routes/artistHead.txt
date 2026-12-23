@@ -1,0 +1,7 @@
+# artistHead: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/artist-head
+/artist-head/artists
+/artist-head/reviews
+/calendar
+/portfolio
+/notifications

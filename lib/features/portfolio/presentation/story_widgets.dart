@@ -560,8 +560,14 @@ void _photoChanged(ProviderContainer p) {
   p.invalidate(storyArchiveProvider);
 }
 
-/// A photo SHE set (sent from the app — kept in the company Dropbox); only that one she may take off herself. One HR set stays.
-bool isOwnProfilePhoto(String url) => RegExp(r'/api/artist-portfolio/photos/[a-f0-9]{32}(?:[?#]|$)').hasMatch(url);
+/// A photo SHE set (sent from the app); only that one she may take off herself. One HR set stays. The same rule as the
+/// server's (utils/storyRules.js isOwnProfilePhoto): kept in Cloudinary's folder team_n_profile_photos since 21 Dec 2026
+/// (HR's photos go to team_n_crm), or, set before then, shown through our own address `/api/artist-portfolio/photos/<token>`.
+bool isOwnProfilePhoto(String url) =>
+    _ownCloudinaryPhoto.hasMatch(url) || RegExp(r'/api/artist-portfolio/photos/[a-f0-9]{32}(?:[?#]|$)').hasMatch(url);
+
+final _ownCloudinaryPhoto =
+    RegExp(r'^https://res\.cloudinary\.com/[^/]+/image/upload/(?:[^/?#]+/)*team_n_profile_photos/[^/?#]+$');
 
 /// The Profile screen's 📷: change her photo — or, when she set the one showing, change it or take it off.
 Future<void> profilePhotoActions(BuildContext context, {required String photo}) async {
@@ -601,7 +607,7 @@ Future<void> profilePhotoActions(BuildContext context, {required String photo}) 
   }
 }
 
-/// "Remove photo" — asked first (its file is deleted from Dropbox); her initials show instead.
+/// "Remove photo" — asked first (its file is deleted); her initials show instead.
 Future<void> removeProfilePhoto(BuildContext context) async {
   final at = _anchorOf(context);
   final ok = await showDialog<bool>(
@@ -654,7 +660,7 @@ Future<void> changeProfilePhoto(BuildContext context) async {
   _tell(at, const SnackBar(key: Key('photo_saved'), content: Text('Your profile photo is changed.')));
 }
 
-/// The photo she picked, round as it will show, and Save (it goes to the company Dropbox).
+/// The photo she picked, round as it will show, and Save (the server keeps it in Cloudinary).
 class ProfilePhotoDialog extends ConsumerStatefulWidget {
   const ProfilePhotoDialog({super.key, required this.pick});
   final StoryPick pick;

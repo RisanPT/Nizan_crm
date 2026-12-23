@@ -134,32 +134,44 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
     Widget chip(String label, bool selected, VoidCallback onTap) =>
         ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
 
+    // the "New entry" menu: Cash In / Cash Out / Transfer
+    Widget newEntry(Widget child) => PopupMenuButton<String>(
+          tooltip: 'New entry',
+          onSelected: (t) => _openForm(type: t),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'in', child: ListTile(leading: Icon(Icons.south_west_rounded), title: Text('Cash In'))),
+            PopupMenuItem(value: 'out', child: ListTile(leading: Icon(Icons.north_east_rounded), title: Text('Cash Out'))),
+            PopupMenuItem(value: 'transfer', child: ListTile(leading: Icon(Icons.swap_horiz_rounded), title: Text('Transfer'))),
+          ],
+          child: child,
+        );
+    // phones with no entries (audit row 58): the empty state carries the button, so nothing floats over its message
+    final emptyOnPhone = context.isPhone && (async.value?.rows.isEmpty ?? false);
+
     return Scaffold(
       backgroundColor: crm.background,
-      floatingActionButton: PopupMenuButton<String>(
-        tooltip: 'New entry',
-        onSelected: (t) => _openForm(type: t),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'in', child: ListTile(leading: Icon(Icons.south_west_rounded), title: Text('Cash In'))),
-          PopupMenuItem(value: 'out', child: ListTile(leading: Icon(Icons.north_east_rounded), title: Text('Cash Out'))),
-          PopupMenuItem(value: 'transfer', child: ListTile(leading: Icon(Icons.swap_horiz_rounded), title: Text('Transfer'))),
-        ],
-        child: FloatingActionButton.extended(
-          onPressed: null,
-          backgroundColor: crm.primary,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add),
-          label: const Text('New entry'),
-        ),
-      ),
+      floatingActionButton: emptyOnPhone
+          ? null
+          : newEntry(
+              FloatingActionButton.extended(
+                onPressed: null,
+                backgroundColor: crm.primary,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add),
+                label: const Text('New entry'),
+              ),
+            ),
       body: RefreshIndicator(
         onRefresh: () async => _refresh(),
         child: ListView(
           padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, 16, isMobile ? 16 : 24, 96),
           children: [
-            Text('Cash In / Out',
-                style: TextStyle(fontSize: isMobile ? 22 : 28, fontWeight: FontWeight.w800, color: crm.textPrimary)),
-            const SizedBox(height: 4),
+            // phones: the app bar already says "Cash In / Out" (audit row 44)
+            if (!context.isPhone) ...[
+              Text('Cash In / Out',
+                  style: TextStyle(fontSize: isMobile ? 22 : 28, fontWeight: FontWeight.w800, color: crm.textPrimary)),
+              const SizedBox(height: 4),
+            ],
             Text('Money received and paid by Accounts. Every entry posts to the books and moves Bank & Cash balances.',
                 style: TextStyle(fontSize: 13, color: crm.textSecondary)),
             const SizedBox(height: 16),
@@ -192,9 +204,31 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
                 child: Center(child: CircularProgressIndicator()),
               ),
               error: (e, _) => AppErrorView(error: e, onRetry: () => ref.invalidate(cashTransactionsProvider(filter))),
-              data: (page) => Column(
+              data: (page) {
+                final tiles = [
+                  _Tile('Money In', page.totals.moneyIn, crm.success),
+                  _Tile('Money Out', page.totals.moneyOut, crm.destructive),
+                  _Tile('Net', page.totals.net, page.totals.net >= 0 ? crm.success : crm.destructive),
+                  _Tile('Transfers', page.totals.transfer, crm.textSecondary),
+                ];
+                return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // phones: 2 a row, as tall as their text needs (a fixed grid height cut them at 1.3× text)
+                  if (context.isPhone)
+                    for (var i = 0; i < tiles.length; i += 2) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 72),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [Expanded(child: tiles[i]), const SizedBox(width: 12), Expanded(child: tiles[i + 1])],
+                          ),
+                        ),
+                      ),
+                    ]
+                  else
                   GridView.count(
                     crossAxisCount: isMobile ? 2 : 4,
                     shrinkWrap: true,
@@ -202,12 +236,7 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
                     childAspectRatio: isMobile ? 2.1 : 2.8,
-                    children: [
-                      _Tile('Money In', page.totals.moneyIn, crm.success),
-                      _Tile('Money Out', page.totals.moneyOut, crm.destructive),
-                      _Tile('Net', page.totals.net, page.totals.net >= 0 ? crm.success : crm.destructive),
-                      _Tile('Transfers', page.totals.transfer, crm.textSecondary),
-                    ],
+                    children: tiles,
                   ),
                   const SizedBox(height: 16),
                   if (page.rows.isEmpty)
@@ -217,12 +246,32 @@ class _CashTransactionsScreenState extends ConsumerState<CashTransactionsScreen>
                         Icon(Icons.receipt_long_outlined, size: 48, color: crm.textSecondary),
                         const SizedBox(height: 8),
                         Text('No entries for this period.', style: TextStyle(color: crm.textSecondary)),
+                        if (emptyOnPhone) ...[
+                          const SizedBox(height: 16),
+                          newEntry(
+                            // the menu takes the tap; the button only shows it
+                            IgnorePointer(
+                              child: FilledButton.icon(
+                                key: const Key('cash_empty_new_entry'),
+                                onPressed: () {},
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: crm.primary,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(0, 48),
+                                ),
+                                icon: const Icon(Icons.add),
+                                label: const Text('New entry'),
+                              ),
+                            ),
+                          ),
+                        ],
                       ]),
                     )
                   else
                     for (final t in page.rows) _row(crm, t),
                 ],
-              ),
+              );
+              },
             ),
           ],
         ),

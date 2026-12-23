@@ -13,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/extensions/space_extension.dart';
 import '../../core/theme/crm_theme.dart';
 import '../../core/utils/client_report_service.dart';
+import '../../core/utils/responsive_builder.dart';
+import '../../core/widgets/side_scroll_hint.dart';
 import '../../models/customer.dart';
 import '../../services/customer_service.dart';
 import 'package:nizan_crm/core/state/data_refresh.dart';
@@ -120,6 +122,8 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
     final eventRange = useState<DateTimeRange?>(null);
     final added = useState(_Added.any);
     final addedRange = useState<DateTimeRange?>(null);
+    // phones: Status, Event date and Date added fold under one "Filters" row (they filled the first screen)
+    final filtersOpen = useState(false);
     final debounce = useRef<Timer?>(null);
     final isExporting = useState(false);
     useEffect(() => () => debounce.value?.cancel(), const []);
@@ -253,9 +257,112 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
         _exportReport(context, ref, isExporting: isExporting);
 
     return LayoutBuilder(builder: (context, box) {
-      final width = box.maxWidth;
+      // Phones: a 16 px margin on each side (the shell gives none); the widths below are the room inside it.
+      final gutter = context.isPhone ? kPhonePageGutter : 0.0;
+      final width = box.maxWidth - gutter * 2;
       final narrow = width < 760;
       final wide = width >= 1000;
+
+      // Thin loading bar while a new page/filter is fetched.
+      Widget loadingBar() => SizedBox(
+            height: 3,
+            child: async.isLoading && data != null
+                ? LinearProgressIndicator(
+                    backgroundColor: Colors.transparent,
+                    color: crm.primary)
+                : null,
+          );
+      Widget showing(ClientPage data) => Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Showing ${(data.page - 1) * data.limit + 1}–'
+                    '${(data.page - 1) * data.limit + data.items.length}'
+                    ' of ${data.totalItems} client${data.totalItems == 1 ? '' : 's'}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: crm.textPrimary),
+                  ),
+                ),
+                if (!narrow)
+                  Text('Sorted by ${_sortLabels[sort.value]}',
+                      style: TextStyle(
+                          fontSize: 12, color: crm.textSecondary)),
+              ],
+            ),
+          );
+      Widget pagination(ClientPage data) => _Pagination(
+            narrow: narrow,
+            page: data.page,
+            pages: data.totalPages,
+            pageSize: pageSize.value,
+            onPage: (p) => page.value = p,
+            onPageSize: (s) {
+              pageSize.value = s;
+              resetPage();
+            },
+          );
+
+      // Phones: the page's clients (up to 100) are built as they scroll in — the results card is a sliver of the page,
+      // not one column laid out in full. Same look: the card's fill, border and round corners.
+      final rows = data;
+      final Widget? phoneRows = context.isPhone &&
+              !(async.hasError && !async.isLoading) &&
+              rows != null &&
+              rows.items.isNotEmpty
+          ? DecoratedSliver(
+              decoration: BoxDecoration(
+                color: crm.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: crm.border),
+              ),
+              // Container puts its child inside the border (1 px); the clips follow the card's corners inside it
+              sliver: SliverPadding(
+                padding: const EdgeInsets.all(1),
+                sliver: SliverMainAxisGroup(slivers: [
+                SliverToBoxAdapter(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        loadingBar(),
+                        showing(rows),
+                        Divider(height: 1, color: crm.border),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList.builder(
+                  itemCount: rows.items.length,
+                  itemBuilder: (context, i) {
+                    final row = rows.items[i];
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _ClientCard(
+                          row: row,
+                          onOpen: () => context.go('/client/${row.customer.id}'),
+                          onDelete: () => deleteClient(row.customer),
+                        ),
+                        Divider(height: 1, color: crm.border),
+                      ],
+                    );
+                  },
+                ),
+                SliverToBoxAdapter(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(15)),
+                    child: pagination(rows),
+                  ),
+                ),
+              ]),
+              ),
+            )
+          : null;
 
       return RefreshIndicator(
         onRefresh: () async {
@@ -266,8 +373,9 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
             // The list shows its own error state.
           }
         },
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+        child: _ClientsScroll(
+          gutter: gutter,
+          rows: phoneRows,
           children: [
             // ── Header ──
             _Header(
@@ -385,6 +493,17 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       },
                     ),
                   ],
+                  if (context.isPhone) ...[
+                    10.h,
+                    _FiltersToggle(
+                      open: filtersOpen.value,
+                      active: [status.value != 'All', event.value != 'any', added.value != _Added.any]
+                          .where((on) => on)
+                          .length,
+                      onTap: () => filtersOpen.value = !filtersOpen.value,
+                    ),
+                  ],
+                  if (!context.isPhone || filtersOpen.value) ...[
                   14.h,
                   // Status chips with live counts from the server.
                   _Label('Status'),
@@ -476,6 +595,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       ),
                     ],
                   ),
+                  ],
                   if (hasFilters) ...[
                     12.h,
                     Align(
@@ -498,15 +618,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Thin loading bar while a new page/filter is fetched.
-                  SizedBox(
-                    height: 3,
-                    child: async.isLoading && data != null
-                        ? LinearProgressIndicator(
-                            backgroundColor: Colors.transparent,
-                            color: crm.primary)
-                        : null,
-                  ),
+                  loadingBar(),
                   if (async.hasError && !async.isLoading)
                     Padding(
                       padding: const EdgeInsets.all(24),
@@ -527,27 +639,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                       onNewBooking: () => showAddBookingModeChooser(context),
                     )
                   else ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Showing ${(data.page - 1) * data.limit + 1}–'
-                              '${(data.page - 1) * data.limit + data.items.length}'
-                              ' of ${data.totalItems} client${data.totalItems == 1 ? '' : 's'}',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: crm.textPrimary),
-                            ),
-                          ),
-                          if (!narrow)
-                            Text('Sorted by ${_sortLabels[sort.value]}',
-                                style: TextStyle(
-                                    fontSize: 12, color: crm.textSecondary)),
-                        ],
-                      ),
-                    ),
+                    showing(data),
                     if (wide) _TableHeader(crm: crm),
                     Divider(height: 1, color: crm.border),
                     for (final row in data.items) ...[
@@ -564,17 +656,7 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
                             ),
                       Divider(height: 1, color: crm.border),
                     ],
-                    _Pagination(
-                      narrow: narrow,
-                      page: data.page,
-                      pages: data.totalPages,
-                      pageSize: pageSize.value,
-                      onPage: (p) => page.value = p,
-                      onPageSize: (s) {
-                        pageSize.value = s;
-                        resetPage();
-                      },
-                    ),
+                    pagination(data),
                   ],
                 ],
               ),
@@ -583,6 +665,33 @@ class ClientsDirectoryScreen extends HookConsumerWidget {
         ),
       );
     });
+  }
+}
+
+/// The Clients page's scroll view: [children] in a list; on phones with clients, [rows] (the results card as a sliver,
+/// built as it scrolls in) takes the place of the last child (the results card).
+class _ClientsScroll extends StatelessWidget {
+  const _ClientsScroll({required this.gutter, required this.rows, required this.children});
+
+  final double gutter;
+  final Widget? rows;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = this.rows;
+    if (rows == null) {
+      return ListView(padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24), children: children);
+    }
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          sliver: SliverList.list(children: children.sublist(0, children.length - 1)),
+        ),
+        SliverPadding(padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24), sliver: rows),
+      ],
+    );
   }
 }
 
@@ -750,6 +859,58 @@ class _StatsUnavailable extends StatelessWidget {
   }
 }
 
+/// Phones: the row that opens and folds the Status / Event date / Date added filters; says how many are on.
+class _FiltersToggle extends StatelessWidget {
+  const _FiltersToggle({required this.open, required this.active, required this.onTap});
+
+  final bool open;
+  final int active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = context.crmColors;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        key: const Key('clients_filters_toggle'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 20, color: crm.primary),
+              8.w,
+              Text('Filters', style: TextStyle(fontWeight: FontWeight.w700, color: crm.textPrimary)),
+              if (active > 0) ...[
+                8.w,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: crm.primary, borderRadius: BorderRadius.circular(10)),
+                  child: Text('$active on',
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ],
+              8.w,
+              Expanded(
+                child: Text(open ? 'Hide' : 'Status, dates',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
+              ),
+              4.w,
+              Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: crm.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;
@@ -873,8 +1034,24 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = width < 520 ? 2 : (width < 1000 ? 3 : 6);
     const gap = 12.0;
+    if (context.isPhone) {
+      // Phones: one row, two cards in view, swiped sideways for the rest (three rows took half the screen).
+      final w = (width - gap) / 2;
+      return SideScrollHint(
+        fadeColor: Theme.of(context).scaffoldBackgroundColor,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < stats.length; i++) ...[
+              if (i > 0) const SizedBox(width: gap),
+              SizedBox(width: w, child: _StatCard(stat: stats[i])),
+            ],
+          ],
+        ),
+      );
+    }
+    final cols = width < 520 ? 2 : (width < 1000 ? 3 : 6);
     final w = (width - gap * (cols - 1)) / cols;
     return Wrap(
       spacing: gap,
@@ -893,6 +1070,8 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final crm = context.crmColors;
+    // Phones: the card grows with large text instead of a fixed 108 px that its text overflowed at 1.3x.
+    final phone = context.isPhone;
     return Material(
       color: stat.selected ? stat.color.withValues(alpha: 0.06) : crm.surface,
       borderRadius: BorderRadius.circular(16),
@@ -900,7 +1079,8 @@ class _StatCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: stat.onTap,
         child: Container(
-          height: 108,
+          height: phone ? null : 108,
+          constraints: phone ? const BoxConstraints(minHeight: 108) : null,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -932,7 +1112,7 @@ class _StatCard extends StatelessWidget {
                   child: Icon(stat.icon, size: 16, color: stat.color),
                 ),
               ]),
-              const Spacer(),
+              if (phone) 8.h else const Spacer(),
               Text(stat.value,
                   style: TextStyle(
                       fontSize: 24,
@@ -1331,16 +1511,18 @@ class _ContactActions extends StatelessWidget {
     final d = _digits(phone);
     if (d.length < 10) return const SizedBox.shrink();
     final wa = d.length == 10 ? '91$d' : d;
+    // phones (audit row 52): the default size, a 48 px tap area; compact elsewhere
+    final density = context.isPhone ? null : VisualDensity.compact;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
         tooltip: 'Call',
-        visualDensity: VisualDensity.compact,
+        visualDensity: density,
         icon: Icon(Icons.call_outlined, size: 18, color: crm.primary),
         onPressed: () => _launch(context, Uri.parse('tel:$d')),
       ),
       IconButton(
         tooltip: 'WhatsApp',
-        visualDensity: VisualDensity.compact,
+        visualDensity: density,
         icon: const Icon(Icons.chat_outlined, size: 18, color: Color(0xFF16A34A)),
         onPressed: () => _launch(context, Uri.parse('https://wa.me/$wa')),
       ),
@@ -1586,7 +1768,15 @@ class _ClientCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: crm.textPrimary)),
                       3.h,
-                      _StatusPill(c.status),
+                      // phones: shrinks to fit beside Call / WhatsApp / menu (ran 23 px over at 320 px, 1.3×), never cut
+                      if (context.isPhone)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _StatusPill(c.status),
+                        )
+                      else
+                        _StatusPill(c.status),
                       _VerificationOf(c.phone),
                     ],
                   ),

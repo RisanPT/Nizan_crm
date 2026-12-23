@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/core/extensions/space_extension.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
 import 'package:nizan_crm/core/utils/phone_utils.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
+import 'package:nizan_crm/core/widgets/keyboard_visibility.dart';
 import 'package:nizan_crm/features/bookings/data/booking.dart';
 import 'package:nizan_crm/features/bookings/presentation/widgets/booking_date_picker.dart';
 import 'package:nizan_crm/features/bookings/controllers/booking_provider.dart';
@@ -1186,19 +1188,29 @@ class AddBookingScreen extends HookConsumerWidget {
     final percentOver =
         discountType.value == 'percent' && discountValue.value > 100;
 
-    final summaryBar = Material(
+    // phones with the keyboard up: one short line (the balance + the main button), so more of the form shows above the
+    // keyboard (the full bar left ~170 px of form); otherwise, and on desktop, the full bar as before
+    final summaryBar = KeyboardVisibilityBuilder(
+      builder: (context, keyboardUp) {
+        final compact = keyboardUp && context.isPhone;
+        return Material(
       color: crm.surface,
       elevation: 8,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: compact ? 8 : 12),
           child: Wrap(
             spacing: 24,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
             children: [
+              if (compact)
+                nonPaying
+                    ? _Figure('Charged', _inr(0), crm.accent)
+                    : _Figure('Balance', _inr(balance), crm.textPrimary)
+              else
               Wrap(
                 spacing: 24,
                 runSpacing: 8,
@@ -1228,9 +1240,9 @@ class AddBookingScreen extends HookConsumerWidget {
                 onPressed: isSubmitting.value || loadingArtists.value ? null : (useArtistStep ? next : submit),
                 style: FilledButton.styleFrom(
                   backgroundColor: crm.primary,
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 28,
-                    vertical: 18,
+                    vertical: compact ? 12 : 18,
                   ),
                 ),
                 icon: isSubmitting.value || loadingArtists.value
@@ -1261,6 +1273,8 @@ class AddBookingScreen extends HookConsumerWidget {
           ),
         ),
       ),
+    );
+      },
     );
 
     final detailsStep = Column(

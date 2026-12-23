@@ -410,12 +410,14 @@ class BookingDisplayEntry {
   /// Per-package status for this entry: the item's own status when set, else the
   /// booking-level status. Lets each package show its own status on the calendar.
   String get status {
-    if (bookingItemIndex >= 0 && bookingItemIndex < booking.bookingItems.length) {
-      final s = booking.bookingItems[bookingItemIndex].status.trim();
-      if (s.isNotEmpty) return s;
-    }
-    return booking.status;
+    final s = _ownLine?.status.trim() ?? '';
+    return s.isNotEmpty ? s : booking.status;
   }
+
+  /// This work's own package line when the booking has SEVERAL lines; null for a booking with one line (or none). A booking of
+  /// one line keeps that line and the booking in step (every editor writes both), and some changes are written only to the
+  /// booking (accepting a request, the artist's timer, older calendar edits), so the booking's own fields are its newest.
+  BookingItem? get _ownLine => booking.bookingItems.length > 1 ? item : null;
 
   /// The BookingItem this entry belongs to, or null for a non-item (single-date /
   /// legacy) booking.
@@ -427,14 +429,18 @@ class BookingDisplayEntry {
   // Per-package detail fields for THIS entry. For a package entry these return
   // the package's own value (empty when unset — never another package's), so the
   // calendar popup shows/saves per-package. Non-item entries use booking-level.
-  String get travelMode => item?.travelMode ?? booking.travelMode;
-  String get travelTime => item?.travelTime ?? booking.travelTime;
-  double get travelDistanceKm => item?.travelDistanceKm ?? booking.travelDistanceKm;
-  String get requiredRoomDetail => item?.requiredRoomDetail ?? booking.requiredRoomDetail;
-  String get staffInstructions => item?.staffInstructions ?? booking.staffInstructions;
-  String get internalRemarks => item?.internalRemarks ?? booking.internalRemarks;
-  String get mapUrl => item?.mapUrl ?? booking.mapUrl;
-  String get outfitDetails => item?.outfitDetails ?? booking.outfitDetails;
+  // (A booking of one line reads the booking's own fields: see [_ownLine].)
+  String get travelMode => _ownLine?.travelMode ?? booking.travelMode;
+  String get travelTime => _ownLine?.travelTime ?? booking.travelTime;
+  double get travelDistanceKm => _ownLine?.travelDistanceKm ?? booking.travelDistanceKm;
+  String get requiredRoomDetail => _ownLine?.requiredRoomDetail ?? booking.requiredRoomDetail;
+  String get staffInstructions => _ownLine?.staffInstructions ?? booking.staffInstructions;
+  String get internalRemarks => _ownLine?.internalRemarks ?? booking.internalRemarks;
+  String get mapUrl => _ownLine?.mapUrl ?? booking.mapUrl;
+  String get outfitDetails => _ownLine?.outfitDetails ?? _bookingOutfit;
+  String get _bookingOutfit => booking.outfitDetails.trim().isNotEmpty
+      ? booking.outfitDetails
+      : booking.outfitLooks.map((l) => l.outfitDetails.trim()).where((o) => o.isNotEmpty).join(' | ');
 }
 
 class BookingPageSummary {
@@ -1051,6 +1057,309 @@ class Booking {
     }).expand((entries) => entries).toList();
   }
 
+  // ── One work per package line ───────────────────────────────────────────────
+  // A booking without package lines on several dates (the old Add Booking, the client booking form), or one package line on
+  // several dates, keeps ONE time, team, status, outfit, map and notes for all those dates, so typing one date's details
+  // changed the other dates (2026-12-22: a bride with works on 26 and 27 Dec). The editors (Manage Booking, the calendar's
+  // work popup) first give each such date its own package line (withOneWorkPerItem), so what is typed for a date stays on it.
+
+  /// The dates of each work group of [displayEntries], in order: one list per package line, or one for a booking without any.
+  List<List<DateTime>> get _workDateGroups {
+    final fallback = selectedDates.isNotEmpty ? selectedDates : <DateTime>[bookingDate];
+    if (bookingItems.isEmpty) return [fallback];
+    return [for (final it in bookingItems) it.selectedDates.isNotEmpty ? it.selectedDates : fallback];
+  }
+
+  /// Whether some date shares its details with another date of this booking (see above).
+  bool get datesShareOneRecord => _workDateGroups.any((dates) => dates.length > 1);
+
+  /// This booking with each date of a shared record as its own package line; the same booking when no date shares.
+  ///
+  /// Every line keeps the details the shared record had (a date's own map from [dateMaps]). The bill stays the same: the
+  /// first date keeps the package, its price, the advance and the add-ons (the booking's own add-ons move onto it, as a
+  /// booking of several lines bills add-ons per line); each further date is a custom line of the same service (no package, so
+  /// the server keeps its price) at the ₹3,000 extra-date charge a booking without lines was billed, or ₹0 for a further date
+  /// of a package line (billed once).
+  Booking withOneWorkPerItem() {
+    if (!datesShareOneRecord) return this;
+    String two(int v) => v.toString().padLeft(2, '0');
+    String hhmm(DateTime t) => '${two(t.hour)}:${two(t.minute)}';
+    final items = <BookingItem>[];
+    if (bookingItems.isEmpty) {
+      final dates = _workDateGroups.first;
+      final addonsTotal = addons.fold<double>(0, (sum, a) => sum + a.amount * a.persons);
+      final packageTotal = totalPrice > addonsTotal ? totalPrice - addonsTotal : 0.0;
+      final extras = dates.length - 1;
+      final extraEach = packageTotal >= _extraDateCharge * extras ? _extraDateCharge : 0.0;
+      final outfit = outfitDetails.trim().isNotEmpty
+          ? outfitDetails
+          : outfitLooks.map((l) => l.outfitDetails.trim()).where((o) => o.isNotEmpty).join(' | ');
+      for (var i = 0; i < dates.length; i++) {
+        final d = dates[i];
+        final dayMap = (dateMaps['${d.year}-${two(d.month)}-${two(d.day)}'] ?? '').trim();
+        items.add(
+          BookingItem(
+            packageId: i == 0 ? packageId : '',
+            service: service,
+            eventSlot: eventSlot,
+            selectedDates: [d],
+            totalPrice: i == 0 ? packageTotal - extraEach * extras : extraEach,
+            advanceAmount: i == 0 ? advanceAmount : 0,
+            assignedStaff: assignedStaff,
+            outfitDetails: outfit,
+            mapUrl: dayMap.isNotEmpty ? dayMap : mapUrl,
+            startTime: hhmm(serviceStart),
+            endTime: hhmm(serviceEnd),
+            travelMode: travelMode,
+            travelTime: travelTime,
+            travelDistanceKm: travelDistanceKm,
+            requiredRoomDetail: requiredRoomDetail,
+            staffInstructions: staffInstructions,
+            internalRemarks: internalRemarks,
+            districtId: districtId,
+            regionId: regionId,
+          ),
+        );
+      }
+    } else {
+      final groups = _workDateGroups;
+      for (var k = 0; k < bookingItems.length; k++) {
+        final it = bookingItems[k];
+        final dates = groups[k];
+        for (var j = 0; j < dates.length; j++) {
+          items.add(
+            j == 0
+                ? it.copyWith(selectedDates: [dates[j]])
+                : it.copyWith(
+                    packageId: '',
+                    selectedDates: [dates[j]],
+                    totalPrice: 0,
+                    advanceAmount: 0,
+                    addons: const <BookingAddon>[],
+                  ),
+          );
+        }
+      }
+    }
+    if (addons.isNotEmpty) {
+      items[0] = items[0].copyWith(addons: [...items[0].addons, ...addons]);
+    }
+    return copyWith(bookingItems: items, addons: const <BookingAddon>[]);
+  }
+
+  /// The package line of [withOneWorkPerItem] that holds the work of [entryId] (an id of [displayEntries]); −1 when no date
+  /// shares its record or the id is not one of this booking's works.
+  int oneWorkPerItemIndex(String? entryId) {
+    if (entryId == null || !datesShareOneRecord || !entryId.startsWith('$id::')) return -1;
+    final parts = entryId.substring(id.length + 2).split('::');
+    final group = int.tryParse(parts[0]);
+    final day = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+    final groups = _workDateGroups;
+    if (group == null || day == null || group < 0 || group >= groups.length || day < 0 || day >= groups[group].length) {
+      return -1;
+    }
+    var index = day;
+    for (var g = 0; g < group; g++) {
+      index += groups[g].length;
+    }
+    return index;
+  }
+
+  /// [entryId] as the id of the same work in [withOneWorkPerItem]'s [displayEntries] (unchanged when no date shares).
+  String? oneWorkPerItemEntryId(String? entryId) {
+    final index = oneWorkPerItemIndex(entryId);
+    return index < 0 ? entryId : '$id::$index::0';
+  }
+
+  /// The id of [displayEntries] whose work is package line [line] of [withOneWorkPerItem] (the reverse of
+  /// [oneWorkPerItemIndex]), so a link to a line of the split booking opens that work.
+  String workLineEntryId(int line) {
+    if (!datesShareOneRecord) return '$id::$line::0';
+    final groups = _workDateGroups;
+    var rest = line;
+    for (var g = 0; g < groups.length; g++) {
+      if (rest < groups[g].length) {
+        if (bookingItems.isEmpty) return rest == 0 ? '$id::0' : '$id::0::$rest';
+        return '$id::$g::$rest';
+      }
+      rest -= groups[g].length;
+    }
+    return '$id::$line::0';
+  }
+
+  static String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// The indexes of the package lines on [day] ('YYYY-MM-DD') that [employeeId] is on, else all of the day's lines.
+  List<int> _artistDayLines(Booking b, String day, String employeeId) {
+    final fallback = b.selectedDates.isNotEmpty ? b.selectedDates : <DateTime>[b.bookingDate];
+    final onDay = [
+      for (var i = 0; i < b.bookingItems.length; i++)
+        if ((b.bookingItems[i].selectedDates.isNotEmpty ? b.bookingItems[i].selectedDates : fallback)
+            .any((d) => _dayKey(d) == day))
+          i,
+    ];
+    final mine = [
+      for (final i in onDay)
+        if (employeeId.isNotEmpty && b.bookingItems[i].assignedStaff.any((s) => s.employeeId == employeeId)) i,
+    ];
+    return mine.isNotEmpty ? mine : onDay;
+  }
+
+  /// This booking as [employeeId] sees her work on [day] ('YYYY-MM-DD') in My Works: with several package lines, the day's line
+  /// she is on (else the day's first line) gives the work's own service, slot, status, map, outfit, notes, room and travel; a
+  /// booking without lines shows that day's own map. For SHOWING only: never save it (save the booking itself).
+  Booking forArtistDay(String day, String employeeId) {
+    if (bookingItems.length <= 1) {
+      final dayMap = (dateMaps[day] ?? '').trim();
+      return bookingItems.isEmpty && dayMap.isNotEmpty ? copyWith(mapUrl: dayMap) : this;
+    }
+    final lines = _artistDayLines(this, day, employeeId);
+    if (lines.isEmpty) return this;
+    final line = bookingItems[lines.first];
+    final dayMap = (dateMaps[day] ?? '').trim();
+    final map = line.mapUrl.trim().isNotEmpty ? line.mapUrl : (dayMap.isNotEmpty ? dayMap : mapUrl);
+    // Lines made before work details were kept per line carry none: those read the booking's (as Manage Booking does).
+    final ownDetail = bookingItems.any((it) =>
+        it.travelMode.trim().isNotEmpty ||
+        it.travelTime.trim().isNotEmpty ||
+        it.requiredRoomDetail.trim().isNotEmpty ||
+        it.staffInstructions.trim().isNotEmpty ||
+        it.internalRemarks.trim().isNotEmpty ||
+        it.outfitDetails.trim().isNotEmpty ||
+        it.mapUrl.trim().isNotEmpty);
+    final outfit = line.outfitDetails.trim();
+    return copyWith(
+      // the booking's add-ons and this work's own (a booking of several lines keeps add-ons on its lines)
+      addons: [...addons, ...line.addons],
+      service: line.service.trim().isNotEmpty ? line.service : service,
+      eventSlot: line.eventSlot.trim().isNotEmpty ? line.eventSlot : eventSlot,
+      status: line.status.trim().isNotEmpty ? line.status : status,
+      mapUrl: map,
+      outfitDetails: ownDetail ? outfit : outfitDetails,
+      outfitLooks: !ownDetail
+          ? outfitLooks
+          : outfit.isEmpty
+          ? const <OutfitLook>[]
+          : [OutfitLook(outfitDetails: outfit, mapUrl: line.mapUrl)],
+      requiredRoomDetail: ownDetail ? line.requiredRoomDetail : requiredRoomDetail,
+      staffInstructions: ownDetail ? line.staffInstructions : staffInstructions,
+      internalRemarks: ownDetail ? line.internalRemarks : internalRemarks,
+      travelMode: ownDetail ? line.travelMode : travelMode,
+      travelTime: ownDetail ? line.travelTime : travelTime,
+      travelDistanceKm: ownDetail ? line.travelDistanceKm : travelDistanceKm,
+    );
+  }
+
+  /// The package line of [employeeId]'s work on [day] ('YYYY-MM-DD') in a booking of several lines (as [forArtistDay] shows
+  /// it); −1 for a booking of one line or none.
+  int artistDayLine(String day, String employeeId) {
+    if (bookingItems.length <= 1) return -1;
+    final lines = _artistDayLines(this, day, employeeId);
+    return lines.isEmpty ? -1 : lines.first;
+  }
+
+  /// This booking with an add-on taken off ([remove]) and/or put on ([add]) where it belongs: an add-on is changed where it
+  /// is kept (the booking's own list, else package line [line]'s); a new one goes on [line] when given (a booking of several
+  /// lines bills add-ons per line), else on the booking. The total moves by the difference (the server recounts it anyway).
+  Booking withAddonChange({BookingAddon? remove, BookingAddon? add, int line = -1}) {
+    double worth(BookingAddon? a) => a == null ? 0 : a.amount * a.persons;
+    int find(List<BookingAddon> list) => remove == null ? -1 : list.indexWhere((a) => identical(a, remove));
+    final onLine = line >= 0 && line < bookingItems.length;
+    final inBooking = find(addons);
+    final inLine = onLine ? find(bookingItems[line].addons) : -1;
+    List<BookingAddon> changed(List<BookingAddon> list, int at) {
+      final next = [...list];
+      if (at >= 0) {
+        if (add != null) {
+          next[at] = add;
+        } else {
+          next.removeAt(at);
+        }
+      } else if (add != null) {
+        next.add(add);
+      }
+      return next;
+    }
+
+    final delta = worth(add) - ((inBooking >= 0 || inLine >= 0) ? worth(remove) : 0);
+    if (inBooking < 0 && (inLine >= 0 || (remove == null && onLine))) {
+      final items = [...bookingItems];
+      items[line] = items[line].copyWith(addons: changed(items[line].addons, inLine));
+      return copyWith(bookingItems: items, totalPrice: totalPrice + delta);
+    }
+    if (inBooking < 0 && remove != null && add == null) return this; // not on this booking any more
+    return copyWith(addons: changed(addons, inBooking), totalPrice: totalPrice + delta);
+  }
+
+  /// This booking with [status] for the booking AND each of its works (package lines): a decision on the whole booking (accepting
+  /// or turning down a request). A line keeping the status it had would still show it on the calendar, which reads the line's.
+  Booking withStatusForAllWorks(String status) => copyWith(
+    status: status,
+    bookingItems: [for (final it in bookingItems) it.status.trim().isEmpty ? it : it.copyWith(status: status)],
+  );
+
+  /// What the artist's timer saves when [employeeId] finishes her work on [day] ('YYYY-MM-DD'). With several works (package
+  /// lines, or dates sharing one record, which first get their own lines as in [withOneWorkPerItem]) only that day's lines she
+  /// is on (all of the day's lines when she is on none) are completed, and the booking itself once every line is done; the
+  /// other days stay on her list. A booking of one work is completed as before.
+  Booking completeArtistDay(String day, String employeeId) {
+    final b = withOneWorkPerItem();
+    final lines = b.bookingItems.length > 1 ? _artistDayLines(b, day, employeeId) : const <int>[];
+    if (lines.isEmpty) {
+      return b.copyWith(
+        status: 'completed',
+        bookingItems: [for (final it in b.bookingItems) it.copyWith(status: 'completed')],
+      );
+    }
+    final items = [
+      for (var i = 0; i < b.bookingItems.length; i++)
+        lines.contains(i) ? b.bookingItems[i].copyWith(status: 'completed') : b.bookingItems[i],
+    ];
+    const over = {'completed', 'cancelled', 'canceled', 'rejected', 'lost'};
+    final allDone = items.every(
+      (it) => over.contains((it.status.trim().isEmpty ? b.status : it.status).trim().toLowerCase()),
+    );
+    return b.copyWith(bookingItems: items, status: allDone ? 'completed' : b.status);
+  }
+
+  /// What the visit card saves when leads of [day] ('YYYY-MM-DD') have closed their work ([closedLeads]: their employee ids).
+  /// With several works, only that day's lines whose lead has closed are completed; the other days stay to be done, and the
+  /// booking itself is completed once every line is over or [bookingDone] (the server: last day, every lead closed). Null:
+  /// nothing to save.
+  Booking? completeVisitDay(String day, Set<String> closedLeads, {required bool bookingDone}) {
+    if (status.trim().toLowerCase() == 'completed') return null;
+    final b = withOneWorkPerItem();
+    if (b.bookingItems.length <= 1 && !bookingDone) return null;
+    const over = {'completed', 'cancelled', 'canceled', 'rejected', 'lost'};
+    String stateOf(BookingItem it) => (it.status.trim().isEmpty ? b.status : it.status).trim().toLowerCase();
+    // the line's lead, as the server picks it: the staff marked 'lead', else its first artist
+    String leadOf(BookingItem it) {
+      final staff = it.assignedStaff.isNotEmpty ? it.assignedStaff : b.assignedStaff;
+      final artists = staff.where((s) => s.roleType != 'driver' && s.employeeId.isNotEmpty);
+      return (artists.where((s) => s.roleType == 'lead').firstOrNull ?? artists.firstOrNull)?.employeeId ?? '';
+    }
+
+    final onDay = _artistDayLines(b, day, '');
+    var changed = false;
+    final items = [
+      for (var i = 0; i < b.bookingItems.length; i++)
+        if (onDay.contains(i) &&
+            !over.contains(stateOf(b.bookingItems[i])) &&
+            stateOf(b.bookingItems[i]) != 'postponed' &&
+            (bookingDone || closedLeads.contains(leadOf(b.bookingItems[i]))))
+          () {
+            changed = true;
+            return b.bookingItems[i].copyWith(status: 'completed');
+          }()
+        else
+          b.bookingItems[i],
+    ];
+    if (!changed && !bookingDone) return null;
+    final allDone = bookingDone || items.every((it) => over.contains(stateOf(it)));
+    return b.copyWith(bookingItems: items, status: allDone ? 'completed' : b.status);
+  }
+
   factory Booking.fromJson(Map<String, dynamic> json) {
     final parsedSelectedDates = ((json['selectedDates'] as List?) ?? const [])
         .map(_parseDateOnlyValue)
@@ -1503,6 +1812,9 @@ String _formatDateOnly(DateTime date) {
   final day = date.day.toString().padLeft(2, '0');
   return '$year-$month-$day';
 }
+
+/// What the server adds to a booking without package lines for each date after its first (bookingController EXTRA_DATE_AMOUNT).
+const double _extraDateCharge = 3000;
 
 /// Parses a "HH:mm" 24-h time string into hour and minute values.
 /// Returns null if the string is empty or malformed.

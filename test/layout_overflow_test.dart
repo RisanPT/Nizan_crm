@@ -1,6 +1,10 @@
 // Layout checks at phone (390px) and desktop (1440px) widths with long,
 // realistic text. A RenderFlex overflow shows up as an exception, so each
 // test asserts `tester.takeException()` is null.
+//
+// "main phone screens" (at the end): every main phone screen at 360x800, and
+// again with the system text at 1.3x, must lay out without an overflow or
+// layout exception. Screens that overflow today are in _knownPhoneOverflows.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +25,9 @@ import 'package:nizan_crm/services/state_service.dart';
 import 'package:nizan_crm/services/user_service.dart';
 import 'package:nizan_crm/services/zone_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'layout_overflow/phone_harness.dart';
+import 'layout_overflow/phone_screens.dart';
 
 const _desktop = Size(1440, 1400);
 const _phone = Size(390, 1400);
@@ -200,6 +207,49 @@ Future<void> _openEditUser(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+// ── Main phone screens at 360x800 (mobile fix-up, Phase 0) ──────────────────
+//
+// Each screen in layout_overflow/phone_screens.dart is pumped in the phone shell
+// with long fake data (no network), scrolled to its end, and every Flutter error
+// is collected. Screens that overflow TODAY are listed here and skipped, so any
+// NEW overflow on the others fails. When one is fixed, delete its entry. To run
+// the listed ones anyway (to see which are fixed):
+//   flutter test test/layout_overflow_test.dart --dart-define=LAYOUT_RUN_KNOWN=true
+
+/// 'screen @ size' → what overflows today (first line — the widget's file:line).
+const _knownPhoneOverflows = <String, List<String>>{
+};
+
+const _runKnown = bool.fromEnvironment('LAYOUT_RUN_KNOWN');
+
+void _phoneScreens() {
+  // Real glyph widths for these tests only: declared last, so the tests above
+  // keep the default test font.
+  setUpAll(() async => expect(await loadRealFonts(), isTrue, reason: 'Roboto from the Flutter SDK'));
+
+  test('every known-overflow entry names a screen and size', () {
+    final keys = {for (final c in [phone360, phone360Large]) for (final s in phoneScreens()) '${s.name} @ ${c.label}'};
+    expect(_knownPhoneOverflows.keys.where((k) => !keys.contains(k)), isEmpty);
+  });
+
+  for (final config in [phone360, phone360Large]) {
+    for (final screen in phoneScreens()) {
+      final key = '${screen.name} @ ${config.label}';
+      final known = _knownPhoneOverflows.containsKey(key) && !_runKnown;
+      group(key, skip: known ? 'known overflow at 360 — see docs/MOBILE_BROKEN_UI_AUDIT.md' : null, () {
+        testWidgets('lays out without overflow (${screen.file})', (tester) async {
+          final run = await pumpPhoneScreen(tester, screen, config);
+          final seen = <String, int>{};
+          for (final s in run.summaries) {
+            seen[s] = (seen[s] ?? 0) + 1;
+          }
+          expect(seen.keys, isEmpty, reason: [for (final e in seen.entries) '${e.key}${e.value > 1 ? ' (x${e.value})' : ''}'].join('\n'));
+        });
+      });
+    }
+  }
+}
+
 void main() {
   for (final (label, size) in [('desktop 1440', _desktop), ('phone 390', _phone)]) {
     group(label, () {
@@ -256,4 +306,6 @@ void main() {
       expect(r.right, lessThanOrEqualTo(1280), reason: stage);
     }
   });
+
+  group('main phone screens', _phoneScreens);
 }

@@ -1,0 +1,7 @@
+# marketingAdmin: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/marketing/dashboard
+/marketing/competitors
+/marketing/scores
+/marketing/portfolio
+/marketing/calendar
+/notifications

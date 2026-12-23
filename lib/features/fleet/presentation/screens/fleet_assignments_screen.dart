@@ -396,7 +396,7 @@ class _FleetAssignmentsScreenState
               if (_filterByMonth) ...[
                 10.h,
                 Container(
-                  height: 40,
+                  height: 50, // phones: 48 px arrows inside the 1 px border (audit row 55)
                   decoration: BoxDecoration(
                     color: crmColors.primary.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
@@ -405,7 +405,7 @@ class _FleetAssignmentsScreenState
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 40,
+                        width: 48,
                         child: IconButton(
                           icon: Icon(Icons.chevron_left, size: 18, color: crmColors.primary),
                           onPressed: () => setState(() {
@@ -455,7 +455,7 @@ class _FleetAssignmentsScreenState
                         ),
                       ),
                       SizedBox(
-                        width: 40,
+                        width: 48,
                         child: IconButton(
                           icon: Icon(Icons.chevron_right, size: 18, color: crmColors.primary),
                           onPressed: () => setState(() {
@@ -1394,12 +1394,15 @@ class _FleetAssignmentsScreenState
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 4.h,
-                                Text(
-                                  '#${booking.bookingNumber}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: crmColors.textSecondary,
+                                _phoneOneLine(
+                                  context,
+                                  Text(
+                                    '#${booking.bookingNumber}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: crmColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                                 if (booking.service.isNotEmpty) ...[
@@ -1721,3 +1724,9 @@ class _FleetAssignmentsScreenState
     );
   }
 }
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;

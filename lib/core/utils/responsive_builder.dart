@@ -11,6 +11,15 @@ class ResponsiveBreakpoints {
   static const double twoPane = 840;
 }
 
+/// The side margin of a phone page (the gap between the screen edge and cards, titles and lists).
+const double kPhonePageGutter = 16;
+
+extension PhoneLayout on BuildContext {
+  /// The phone layout: the window is narrower than [ResponsiveBreakpoints.mobile] (600). Phone-only fixes go behind this so
+  /// tablets and desktop (≥ 600) keep exactly what they have.
+  bool get isPhone => ResponsiveBuilder.isMobile(this);
+}
+
 /// A utility widget that returns different layouts based on screen constraints.
 class ResponsiveBuilder extends StatelessWidget {
   final Widget mobile;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 /// A single stat rendered inside [FleetStatStrip].
 ///
@@ -30,7 +31,10 @@ class FleetStatStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final phone = context.isPhone;
+    final row = Row(
+      // phones (audit row 56): every pill as tall as the tallest (a shrunk label is a little shorter)
+      crossAxisAlignment: phone ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
       children: [
         for (var i = 0; i < stats.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
@@ -38,6 +42,7 @@ class FleetStatStrip extends StatelessWidget {
         ],
       ],
     );
+    return phone ? IntrinsicHeight(child: row) : row;
   }
 }
 
@@ -78,17 +83,23 @@ class _StatPill extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Text(
-            stat.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: labelColor,
-              height: 1.05,
-            ),
-          ),
+          () {
+            final label = Text(
+              stat.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: labelColor,
+                height: 1.05,
+              ),
+            );
+            // phones (audit row 56): a one-word label ("Outsource") can't wrap, so it shrinks just enough to show whole
+            return context.isPhone
+                ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: label)
+                : label;
+          }(),
         ],
       ),
     );
@@ -141,18 +152,20 @@ class FleetMobileHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: crmColors.textPrimary,
-                      letterSpacing: -0.4,
-                      height: 1.1,
+                  // phones: the app bar already names the page (audit row 44: "Fleet Assignments" / "Assignments")
+                  if (!context.isPhone)
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: crmColors.textPrimary,
+                        letterSpacing: -0.4,
+                        height: 1.1,
+                      ),
                     ),
-                  ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 2),
+                    if (!context.isPhone) const SizedBox(height: 2),
                     Text(
                       subtitle!,
                       style: TextStyle(

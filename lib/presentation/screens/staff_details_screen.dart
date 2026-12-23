@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:dio/dio.dart';
-import 'dart:typed_data';
 import '../../core/models/employee.dart';
 import '../../core/theme/crm_theme.dart';
 import '../../services/employee_service.dart';
 import '../../core/models/salary_increment.dart';
-import '../../providers/dio_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nizan_crm/features/hr/data/evaluation_models.dart';
@@ -20,6 +16,8 @@ import 'package:nizan_crm/features/hr/onboarding/presentation/widgets/complete_o
 import 'package:nizan_crm/features/hr/audit/change_history_card.dart';
 import 'package:nizan_crm/features/mail/presentation/mail_extras.dart' show MailRecordButton;
 import 'package:nizan_crm/features/portfolio/presentation/skills_chips.dart';
+import 'package:nizan_crm/features/hr/shared/employee_photo.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 final staffIncrementsProvider = FutureProvider.family.autoDispose<List<SalaryIncrement>, String>((ref, employeeId) {
   return ref.watch(employeeServiceProvider).getIncrements(employeeId);
@@ -100,7 +98,6 @@ class StaffDetailsScreen extends ConsumerStatefulWidget {
 class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
   late Employee _employee;
   bool _isUploading = false;
-  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -108,77 +105,56 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
     _employee = widget.employee;
   }
 
-  Future<void> _pickAndUploadImage() async {
+  /// A new photo for this employee: picked, sent to Cloudinary, saved as their photo.
+  Future<void> _changePhoto() async {
+    setState(() => _isUploading = true);
     try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 50,
-        maxWidth: 1080,
-      );
-      if (image == null) return;
-
-      setState(() {
-        _isUploading = true;
-      });
-
-      final Uint8List bytes = await image.readAsBytes();
-      
-      final formData = FormData.fromMap({
-        'image': MultipartFile.fromBytes(
-          bytes,
-          filename: image.name,
-        ),
-      });
-
-      final dio = ref.read(dioProvider);
-      final response = await dio.post('/upload', data: formData);
-      
-      if (response.statusCode == 200) {
-        final imageUrl = response.data['url'] as String;
-        
-        final updatedEmployee = await ref.read(employeeServiceProvider).saveEmployee(
-          id: _employee.id,
-          name: _employee.name,
-          email: _employee.email,
-          type: _employee.type,
-          artistRole: _employee.artistRole,
-          specialization: _employee.specialization,
-          phone: _employee.phone,
-          status: _employee.status,
-          regionId: _employee.regionId,
-          category: _employee.category,
-          department: _employee.department,
-          profileImage: imageUrl,
-          zoneId: _employee.zoneId,
-          stateId: _employee.stateId,
-          districtId: _employee.districtId,
-          pincodeId: _employee.pincodeId,
-        );
-
-        if (!mounted) return;
-        setState(() {
-          _employee = updatedEmployee;
-        });
-
-        ref.refreshData.employees();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Profile image updated successfully')),
-          );
-        }
-      }
+      final url = await pickAndUploadEmployeePhoto(ref);
+      if (url != null) await _savePhoto(url, 'Photo updated');
     } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(context, e);
-      }
+      if (mounted) showErrorSnackBar(context, e);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isUploading = false;
-        });
-      }
+      if (mounted) setState(() => _isUploading = false);
     }
+  }
+
+  /// Takes the photo off (asked first); their initial shows instead.
+  Future<void> _removePhoto() async {
+    if (!await confirmRemoveEmployeePhoto(context, _employee.name)) return;
+    setState(() => _isUploading = true);
+    try {
+      await _savePhoto('', 'Photo removed');
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  /// Saves [url] as the employee's photo ('' = none) — the other fields go as they are.
+  Future<void> _savePhoto(String url, String done) async {
+    final updatedEmployee = await ref.read(employeeServiceProvider).saveEmployee(
+      id: _employee.id,
+      name: _employee.name,
+      email: _employee.email,
+      type: _employee.type,
+      artistRole: _employee.artistRole,
+      specialization: _employee.specialization,
+      phone: _employee.phone,
+      status: _employee.status,
+      regionId: _employee.regionId,
+      category: _employee.category,
+      department: _employee.department,
+      profileImage: url,
+      zoneId: _employee.zoneId,
+      stateId: _employee.stateId,
+      districtId: _employee.districtId,
+      pincodeId: _employee.pincodeId,
+    );
+    if (!mounted) return;
+    setState(() => _employee = updatedEmployee);
+    ref.refreshData.employees();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
   }
 
   Future<void> _showAddIncrementDialog() async {
@@ -269,6 +245,17 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
     return const Color(0xFF6B7280);
   }
 
+  /// A card's title with its button on the right. On phones (audit row 65) the button goes under the title when both don't fit.
+  Widget _cardHeader(Widget title, Widget action) => context.isPhone
+      ? Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [title, action],
+        )
+      : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [title, action]);
+
   /// 5-Pillar Scorecard — latest evaluation's pillar bars + composite, with a
   /// link to the HR Evaluation screen to add/edit. Read-only here.
   Widget _scorecardCard(ThemeData theme, CrmTheme crmColors) {
@@ -284,9 +271,7 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+            _cardHeader(
                 Text('5-Pillar Scorecard',
                     style: theme.textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.bold)),
@@ -295,7 +280,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   icon: const Icon(Icons.open_in_new, size: 16),
                   label: const Text('Evaluate'),
                 ),
-              ],
             ),
             const SizedBox(height: 16),
             async.when(
@@ -327,13 +311,16 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                                 fontWeight: FontWeight.w900,
                                 color: _scoreColor(latest.composite))),
                         const SizedBox(width: 8),
-                        Padding(
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                               'composite · ${_mon[latest.month]} ${latest.year}',
                               style: TextStyle(
                                   fontSize: 12,
                                   color: crmColors.textSecondary)),
+                          ),
                         ),
                       ],
                     ),
@@ -448,44 +435,57 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
       ),
       backgroundColor: crmColors.background,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.all(context.isPhone ? kPhonePageGutter : 24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // the photo, big (tap: full screen); HR adds, changes or removes it from the button on its corner
             Center(
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  CircleAvatar(
-                    radius: 60,
-                    backgroundColor: levelColor.withValues(alpha: 0.1),
-                    backgroundImage: _employee.profileImage.isNotEmpty 
-                        ? NetworkImage(_employee.profileImage) 
-                        : null,
-                    child: _employee.profileImage.isEmpty
-                        ? Text(
-                            _employee.name.isNotEmpty
-                                ? _employee.name.substring(0, 1).toUpperCase()
-                                : '?',
-                            style: TextStyle(
-                              color: levelColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 48,
-                            ),
-                          )
-                        : null,
+                  EmployeePhoto(
+                    key: const Key('staff_photo'),
+                    url: _employee.profileImage,
+                    name: _employee.name,
+                    size: context.isPhone ? 200 : 240,
+                    color: levelColor,
+                    onTap: _employee.profileImage.isEmpty
+                        ? null
+                        : () => showEmployeePhotoViewer(context, url: _employee.profileImage, name: _employee.name),
                   ),
                   Positioned(
-                    bottom: 0,
-                    right: 0,
+                    bottom: -8,
+                    right: -8,
                     child: _isUploading
-                        ? const CircularProgressIndicator()
-                        : CircleAvatar(
-                            backgroundColor: crmColors.primary,
-                            radius: 20,
-                            child: IconButton(
-                              icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
-                              onPressed: _pickAndUploadImage,
-                            ),
+                        ? Container(
+                            width: 44,
+                            height: 44,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: crmColors.surface, shape: BoxShape.circle),
+                            child: const CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Material(
+                            color: crmColors.primary,
+                            shape: const CircleBorder(),
+                            elevation: 2,
+                            child: _employee.profileImage.isEmpty
+                                ? IconButton(
+                                    key: const Key('staff_photo_edit'),
+                                    tooltip: 'Add photo',
+                                    icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                                    onPressed: _changePhoto,
+                                  )
+                                : PopupMenuButton<String>(
+                                    key: const Key('staff_photo_edit'),
+                                    tooltip: 'Photo',
+                                    icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                                    onSelected: (v) => v == 'remove' ? _removePhoto() : _changePhoto(),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(value: 'change', child: Text('Change photo')),
+                                      PopupMenuItem(value: 'remove', child: Text('Remove photo')),
+                                    ],
+                                  ),
                           ),
                   ),
                 ],
@@ -854,9 +854,7 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
+                      _cardHeader(
                           Text(
                             'Salary History',
                             style: theme.textTheme.titleLarge?.copyWith(
@@ -868,7 +866,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                             icon: const Icon(Icons.add),
                             label: const Text('Add Increment'),
                           ),
-                        ],
                       ),
                       const Divider(height: 32),
                       _buildInfoRow(Icons.payments_outlined, 'Current Base Salary', '₹${_employee.baseSalary.toStringAsFixed(0)}', crmColors),
@@ -925,10 +922,9 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+            _cardHeader(
                 Row(
+                  mainAxisSize: context.isPhone ? MainAxisSize.min : MainAxisSize.max,
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
@@ -939,12 +935,15 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                       child: const Icon(Icons.fingerprint, color: Colors.teal, size: 22),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'Timebox Biometric Integration',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    () {
+                      final title = Text(
+                        'Timebox Biometric Integration',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      );
+                      return context.isPhone ? Flexible(child: title) : title;
+                    }(),
                   ],
                 ),
                 OutlinedButton.icon(
@@ -960,7 +959,6 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   ),
                   label: Text(_employee.isTimeboxLinked ? 'Manage Binding' : 'Link Timebox'),
                 ),
-              ],
             ),
             const Divider(height: 32),
             if (_employee.isTimeboxLinked) ...[
@@ -1061,12 +1059,9 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
                 ),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, color: Colors.amber.shade900, size: 24),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
+                child: () {
+                  final icon = Icon(Icons.info_outline, color: Colors.amber.shade900, size: 24);
+                  final texts = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -1083,10 +1078,8 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                             style: TextStyle(fontSize: 12, color: crmColors.textSecondary),
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton.icon(
+                  );
+                  final button = FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.teal,
                         foregroundColor: Colors.white,
@@ -1099,9 +1092,25 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
                       },
                       icon: const Icon(Icons.link, size: 16),
                       label: const Text('Link Account'),
-                    ),
-                  ],
-                ),
+                  );
+                  // phones (audit row 65): the button goes under the text
+                  if (context.isPhone) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [icon, const SizedBox(width: 14), Expanded(child: texts)],
+                        ),
+                        const SizedBox(height: 12),
+                        button,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [icon, const SizedBox(width: 14), Expanded(child: texts), const SizedBox(width: 12), button],
+                  );
+                }(),
               ),
             ],
           ],
@@ -1117,11 +1126,8 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
   }
 
   Widget _buildInfoRow(IconData icon, String label, String value, dynamic crmColors) {
-    return Row(
-      children: [
-        Icon(icon, color: crmColors.textSecondary, size: 20),
-        const SizedBox(width: 12),
-        Column(
+    // phones (audit row 65): a long value (an e-mail, the department, the emergency contact) wraps instead of running off
+    final text = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -1140,7 +1146,12 @@ class _StaffDetailsScreenState extends ConsumerState<StaffDetailsScreen> {
               ),
             ),
           ],
-        ),
+    );
+    return Row(
+      children: [
+        Icon(icon, color: crmColors.textSecondary, size: 20),
+        const SizedBox(width: 12),
+        context.isPhone ? Flexible(child: text) : text,
       ],
     );
   }

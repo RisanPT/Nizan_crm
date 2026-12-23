@@ -1058,15 +1058,19 @@ class _AnimatedWorkCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final crm = context.crmColors;
+    // Get the logged in artist's employeeId to only show their assigned works
+    final authSession = ref.watch(authSessionProvider);
+    final employeeId = authSession?.employeeId ?? '';
+    // A booking of several works (package lines) shows THIS day's work: its own status, map, outfit, notes and add-ons
+    // (Booking.forArtistDay). Saves (timer, add-ons) go to the booking itself ([source]).
+    final source = this.booking;
+    final booking = row != null ? source.forArtistDay(row!.day, employeeId) : source;
     final statusColor = _statusColor(booking.status);
     final balance =
         (booking.totalPrice - booking.advanceAmount - booking.discountAmount)
             .clamp(0, double.infinity)
             .toDouble();
 
-    // Get the logged in artist's employeeId to only show their assigned works
-    final authSession = ref.watch(authSessionProvider);
-    final employeeId = authSession?.employeeId ?? '';
     final allStaff = booking.allAssignedStaff;
 
     // My assigned works for this booking
@@ -1153,7 +1157,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                     ? crm.textSecondary
                                     : crm.textPrimary,
                               ),
-                              maxLines: 1,
+                              // phones: two lines; beside the time and status the name was cut to ~12 letters (audit row 29)
+                              maxLines: context.isPhone ? 2 : 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             4.h,
@@ -1167,6 +1172,11 @@ class _AnimatedWorkCard extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            // phones: the status sits here, so the name gets the width it had beside it (audit row 29)
+                            if (context.isPhone) ...[
+                              6.h,
+                              _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
+                            ],
                             if (row != null && (isNext || row!.isMultiDay || row!.autoDone)) ...[
                               6.h,
                               Wrap(spacing: 6, runSpacing: 4, children: [
@@ -1206,14 +1216,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             color: crm.primary,
                                           ),
                                           4.w,
-                                          Text(
+                                          _phoneFlexibleLine(context, Text(
                                             'POC: ${booking.pocName}',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w700,
                                               color: crm.primary,
                                             ),
-                                          ),
+                                          )),
                                         ],
                                       ),
                                     ),
@@ -1239,14 +1249,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             color: Colors.orange,
                                           ),
                                           4.w,
-                                          Text(
+                                          _phoneFlexibleLine(context, Text(
                                             'CAPTURE: ${booking.captureStaffDetails}',
                                             style: const TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w700,
                                               color: Colors.orange,
                                             ),
-                                          ),
+                                          )),
                                         ],
                                       ),
                                     ),
@@ -1338,8 +1348,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                             ],
                             if (booking.phone.trim().isNotEmpty || booking.mapUrl.isNotEmpty || booking.outfitLooks.any((l) => l.mapUrl.isNotEmpty)) ...[
                               8.h,
-                              Row(
-                                children: [
+                              // phones: MAP goes to a second line when it doesn't fit (the row overflowed by 2-23 px)
+                              _phoneWrapRow(context, [
                                   if (booking.phone.trim().isNotEmpty) ...[
                                     Material(
                                       color: Colors.transparent,
@@ -1354,7 +1364,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _makePhoneCall(primary, context);
                                           }
                                         },
-                                        child: Container(
+                                        // phones: a 44 px tap area around the same circle (it was ~29 px)
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(
                                             color: crm.primary.withValues(alpha: 0.1),
@@ -1365,7 +1376,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             size: 15,
                                             color: crm.primary,
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ),
                                     6.w,
@@ -1382,7 +1393,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _openWhatsApp(primary, context);
                                           }
                                         },
-                                        child: Container(
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(
                                             color: const Color(0xFF25D366).withValues(alpha: 0.1),
@@ -1393,7 +1404,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             size: 15,
                                             color: Color(0xFF25D366),
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ),
                                   ],
@@ -1416,6 +1427,7 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                     return <Widget>[
                                       if (booking.phone.trim().isNotEmpty) 8.w,
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onTap: () {
                                           if (mapLooks.length == 1) {
                                             _openMapUrl(mapLooks.first.mapUrl, context);
@@ -1423,7 +1435,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                             _showMapSelectionBottomSheet(context, booking, mapLooks);
                                           }
                                         },
-                                        child: Container(
+                                        // phones: a 44 px tall tap area around the same chip (it was ~20 px)
+                                        child: _phoneTapArea(context, Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 8,
                                             vertical: 4,
@@ -1455,12 +1468,11 @@ class _AnimatedWorkCard extends ConsumerWidget {
                                               ),
                                             ],
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ];
                                   }(),
-                                ],
-                              ),
+                              ]),
                             ],
                           ],
                         ),
@@ -1471,8 +1483,10 @@ class _AnimatedWorkCard extends ConsumerWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
-                          12.h,
+                          if (!context.isPhone) ...[
+                            _StatusChip(status: row?.autoDone == true ? 'completed' : booking.status),
+                            12.h,
+                          ],
                           Icon(
                             isExpanded
                                 ? Icons.keyboard_arrow_up_rounded
@@ -1544,6 +1558,8 @@ class _AnimatedWorkCard extends ConsumerWidget {
             if (isExpanded)
               _ExpandedDetails(
                 booking: booking,
+                source: source,
+                line: row != null ? source.artistDayLine(row!.day, employeeId) : -1,
                 balance: balance,
                 myWorks: myWorks,
                 // the agenda row's own day; elsewhere today (or the next work day)
@@ -1560,7 +1576,14 @@ class _AnimatedWorkCard extends ConsumerWidget {
 //  Expanded Details (shown when card is tapped)
 // ─────────────────────────────────────────────────────────────────────────────
 class _ExpandedDetails extends ConsumerWidget {
+  /// What is shown: the day's own work ([Booking.forArtistDay]).
   final Booking booking;
+
+  /// The booking itself: every save starts from it, never from [booking] (which carries one work's details).
+  final Booking source;
+
+  /// The work's package line in a booking of several lines (Booking.artistDayLine); −1 otherwise.
+  final int line;
   final double balance;
   final List<String> myWorks;
 
@@ -1569,6 +1592,8 @@ class _ExpandedDetails extends ConsumerWidget {
 
   const _ExpandedDetails({
     required this.booking,
+    required this.source,
+    this.line = -1,
     required this.balance,
     required this.myWorks,
     required this.day,
@@ -1617,7 +1642,7 @@ class _ExpandedDetails extends ConsumerWidget {
               // the day-of flow: Start Trip → client code → timer → Complete → instant review → code (replaces the phone-only timer)
               // what the CRM approved for this bride (outfit, times, photos) + its voice notes; the artist confirms she checked them
               if (!isPostponed) BridalWorkCard(bookingId: booking.id),
-              if (!isPostponed) WorkVisitCard(booking: booking, day: day),
+              if (!isPostponed) WorkVisitCard(booking: source, day: day),
               if (isPostponed) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -2345,7 +2370,7 @@ class _ExpandedDetails extends ConsumerWidget {
                             color: Colors.transparent,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => _showEditAddonModal(context, ref, booking, addon),
+                              onTap: () => _showEditAddonModal(context, ref, source, addon),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
                                 decoration: BoxDecoration(
@@ -2366,7 +2391,7 @@ class _ExpandedDetails extends ConsumerWidget {
                             color: Colors.transparent,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => _confirmDeleteAddon(context, ref, booking, addon),
+                              onTap: () => _confirmDeleteAddon(context, ref, source, addon),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
                                 decoration: BoxDecoration(
@@ -2394,7 +2419,7 @@ class _ExpandedDetails extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () => _showAddAddonModal(context, ref, booking),
+                  onPressed: () => _showAddAddonModal(context, ref, source),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Add Add-on'),
                   style: OutlinedButton.styleFrom(
@@ -2565,7 +2590,7 @@ class _ExpandedDetails extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _AddAddonSheet(booking: booking),
+      builder: (context) => _AddAddonSheet(booking: booking, line: line),
     );
   }
 
@@ -2574,7 +2599,7 @@ class _ExpandedDetails extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _AddAddonSheet(booking: booking, existingAddon: addon),
+      builder: (context) => _AddAddonSheet(booking: booking, existingAddon: addon, line: line),
     );
   }
 
@@ -2605,13 +2630,8 @@ class _ExpandedDetails extends ConsumerWidget {
     if (shouldDelete != true) return;
 
     try {
-      final updatedAddons = booking.addons.where((a) => a != addon).toList();
-      final newTotalPrice = booking.totalPrice - (addon.amount * addon.persons);
-
-      final updatedBooking = booking.copyWith(
-        addons: updatedAddons,
-        totalPrice: newTotalPrice,
-      );
+      // taken off where it is kept: the booking's own list or this work's package line
+      final updatedBooking = booking.withAddonChange(remove: addon, line: line);
 
       await ref.read(bookingProvider.notifier).updateBooking(updatedBooking);
 
@@ -2637,7 +2657,10 @@ class _ExpandedDetails extends ConsumerWidget {
 class _AddAddonSheet extends ConsumerStatefulWidget {
   final Booking booking;
   final BookingAddon? existingAddon;
-  const _AddAddonSheet({required this.booking, this.existingAddon});
+
+  /// The work's package line in a booking of several lines (a new add-on goes there); −1: the booking's own list.
+  final int line;
+  const _AddAddonSheet({required this.booking, this.existingAddon, this.line = -1});
 
   @override
   ConsumerState<_AddAddonSheet> createState() => _AddAddonSheetState();
@@ -2901,32 +2924,11 @@ class _AddAddonSheetState extends ConsumerState<_AddAddonSheet> {
         description: _description,
       );
 
-      final currentBooking = widget.booking;
-      List<BookingAddon> updatedAddons;
-      double newTotalPrice;
-
-      if (isEditing) {
-        // Find the index of the existing addon and replace it
-        final index = currentBooking.addons.indexOf(widget.existingAddon!);
-        updatedAddons = [...currentBooking.addons];
-        if (index != -1) {
-          updatedAddons[index] = newAddon;
-        } else {
-          updatedAddons.add(newAddon);
-        }
-        
-        // Recalculate price: subtract old addon price, add new addon price
-        final oldAddonTotal = widget.existingAddon!.amount * widget.existingAddon!.persons;
-        final newAddonTotal = newAddon.amount * newAddon.persons;
-        newTotalPrice = currentBooking.totalPrice - oldAddonTotal + newAddonTotal;
-      } else {
-        updatedAddons = [...currentBooking.addons, newAddon];
-        newTotalPrice = currentBooking.totalPrice + (newAddon.amount * newAddon.persons);
-      }
-
-      final updatedBooking = currentBooking.copyWith(
-        addons: updatedAddons,
-        totalPrice: newTotalPrice,
+      // changed where it is kept (the booking's own list or this work's package line); a new one goes on this work's line
+      final updatedBooking = widget.booking.withAddonChange(
+        remove: widget.existingAddon,
+        add: newAddon,
+        line: widget.line,
       );
 
       await ref.read(bookingProvider.notifier).updateBooking(updatedBooking);
@@ -3704,3 +3706,22 @@ Future<void> _openMonthPickerDialog(
     selectedMonth.value = pickedMonth;
   }
 }
+
+/// Phones: [child] looks the same but its tap area grows to at least 44 x 44; desktop: [child] as is.
+Widget _phoneTapArea(BuildContext context, Widget child) => context.isPhone
+    ? ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      )
+    : child;
+
+/// Phones: [text] takes what is left of its Row and ends with "…" on one line (the POC / CAPTURE chips ran past the card,
+/// audit row 28); desktop: the text as before.
+Widget _phoneFlexibleLine(BuildContext context, Widget text) => context.isPhone
+    ? Flexible(child: DefaultTextStyle.merge(maxLines: 1, overflow: TextOverflow.ellipsis, child: text))
+    : text;
+
+/// Phones: [children] in a Wrap (what doesn't fit goes to the next line); desktop: the Row as before.
+Widget _phoneWrapRow(BuildContext context, List<Widget> children) => context.isPhone
+    ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: children)
+    : Row(children: children);

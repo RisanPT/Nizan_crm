@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nizan_crm/core/widgets/side_scroll_hint.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/crm/presentation/widgets/crm_booking_care_card.dart';
@@ -85,6 +86,10 @@ class ManageBookingScreen extends HookConsumerWidget {
     // after it would be disposed, and a failed delete then crashed resetting it
     // (hiding the real error).
     final isDeleting = useState(false);
+    // The work this screen was opened on, as its id once its dates have their own package lines (see `booking` below). Kept
+    // from the booking as first loaded, before the early returns (like isSaving), so the reload after a save — which brings
+    // the booking with its lines — keeps that work selected.
+    final workEntry = useRef<({String opened, String? id})?>(null);
 
     // Look up the booking from the provider by id
     final asyncSingleBooking = bookingId != 'new' ? ref.watch(singleBookingProvider(bookingId)) : null;
@@ -155,18 +160,27 @@ class ManageBookingScreen extends HookConsumerWidget {
             .where((service) => service.status.toLowerCase() == 'active')
             .toList();
     final availablePackages = asyncPackages.value ?? const <ServicePackage>[];
-    final Booking? booking = bookingId != 'new' 
+    final Booking? loadedBooking = bookingId != 'new'
         ? (asyncSingleBooking?.value ?? allBookings.cast<Booking?>().firstWhere(
             (b) => b?.id == bookingId,
             orElse: () => null,
           ))
         : null;
+    // A date that shares its details with the booking's other dates (several dates and no package lines, or one package on
+    // several dates) is edited as its own package line, so what is typed for this date never changes the other dates. The
+    // next save stores the lines; the bill stays the same (Booking.withOneWorkPerItem).
+    final openedKey = '$bookingId|$bookingEntryId';
+    if (loadedBooking != null && workEntry.value?.opened != openedKey) {
+      workEntry.value = (opened: openedKey, id: loadedBooking.oneWorkPerItemEntryId(bookingEntryId));
+    }
+    final workEntryId = workEntry.value?.id ?? bookingEntryId;
+    final Booking? booking = loadedBooking?.withOneWorkPerItem();
     final bookingEntries =
         booking?.displayEntries ?? const <BookingDisplayEntry>[];
     final selectedDisplayEntry = bookingEntries
         .cast<BookingDisplayEntry?>()
         .firstWhere(
-          (entry) => entry?.id == bookingEntryId,
+          (entry) => entry?.id == workEntryId,
           orElse: () => bookingEntries.isNotEmpty ? bookingEntries.first : null,
         );
     final selectedBookingItemIndex =
@@ -1412,6 +1426,8 @@ class ManageBookingScreen extends HookConsumerWidget {
       child: Stack(
         children: [
           SingleChildScrollView(
+            // phones: the cards stood against the screen edges (audit row 50)
+            padding: context.isPhone ? const EdgeInsets.symmetric(horizontal: kPhonePageGutter) : null,
             child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1615,7 +1631,9 @@ class ManageBookingScreen extends HookConsumerWidget {
                 24.h,
                 if (booking.bookingItems.isNotEmpty) ...[
                   _buildBookingItemsOverview(
-                      context, ref, crmColors, booking, selectedBookingItemIndex, selectedPrintItemIndices),
+                      context, ref, crmColors, booking, selectedBookingItemIndex, selectedPrintItemIndices,
+                      // a line of a booking whose dates still share one record opens as the work it will become
+                      lineEntryId: loadedBooking?.workLineEntryId),
                   24.h,
                 ],
                 // ── Core details ──────────────────────────────────────────
@@ -1628,6 +1646,111 @@ class ManageBookingScreen extends HookConsumerWidget {
                       LayoutBuilder(
                         builder: (ctx, constraints) {
                           final narrow = constraints.maxWidth < 600;
+                          final coreFields = <Widget>[
+                            _buildDropdown(
+                              context,
+                              'STATUS',
+                              [
+                                'pending',
+                                'confirmed',
+                                'completed',
+                                // its shoot postpones or cancels it (Shoot Planner)
+                                if (!shootLocked || statusState.value == 'postponed') 'postponed',
+                                if (!shootLocked) 'cancelled',
+                              ],
+                              statusState.value,
+                              (v) =>
+                                  statusState.value = v ?? statusState.value,
+                            ),
+                            _buildField(context, 'CUSTOMER NAME', nameCtrl),
+                            _buildField(
+                              context,
+                              'CONTACT NUMBER',
+                              phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                            ),
+                            _buildField(
+                              context,
+                              'EMAIL',
+                              emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                            ),
+                            _lockedByShoot(shootLocked, _buildField(context, 'ADDRESS', addressCtrl)),
+                            _buildField(
+                              context,
+                              'PINCODE',
+                              pincodeCtrl,
+                              keyboardType: TextInputType.number,
+                            ),
+                            _lockedByShoot(shootLocked, _buildField(
+                              context,
+                              'EVENT DATE',
+                              bookingDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                final initialDate =
+                                    _parseDateInput(
+                                      bookingDateCtrl.text.trim(),
+                                    ) ??
+                                    canonicalBookingDate ??
+                                    booking.bookingDate;
+                                final picked = await showWorkDatePicker(
+                                  context,
+                                  ref,
+                                  initialDate: initialDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked != null) {
+                                  bookingDateCtrl.text = _formatDateOnly(
+                                    picked,
+                                  );
+                                }
+                              },
+                              suffixIcon: const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 18,
+                              ),
+                            )),
+                            _buildField(
+                              context,
+                              'BOOKED DATE',
+                              bookedDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                final initialDate =
+                                    _parseDateInput(
+                                      bookedDateCtrl.text.trim(),
+                                    ) ??
+                                    booking.createdAt ??
+                                    DateTime.now();
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: initialDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked != null) {
+                                  bookedDateCtrl.text = _formatDateOnly(
+                                    picked,
+                                  );
+                                }
+                              },
+                              suffixIcon: const Icon(
+                                Icons.bookmark_added_outlined,
+                                size: 18,
+                              ),
+                            ),
+                          ];
+                          // phones: the fields stack at their own height (1-column tiles were a fixed ~66 px: an error
+                          // line or 1.3x text overflowed); desktop and tablets: the grid as before
+                          if (narrow && context.isPhone) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 16,
+                              children: coreFields,
+                            );
+                          }
                           return GridView.count(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
@@ -1635,102 +1758,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                             mainAxisSpacing: 16,
                             crossAxisSpacing: 16,
                             childAspectRatio: narrow ? 5 : 2.5,
-                            children: [
-                              _buildDropdown(
-                                context,
-                                'STATUS',
-                                [
-                                  'pending',
-                                  'confirmed',
-                                  'completed',
-                                  // its shoot postpones or cancels it (Shoot Planner)
-                                  if (!shootLocked || statusState.value == 'postponed') 'postponed',
-                                  if (!shootLocked) 'cancelled',
-                                ],
-                                statusState.value,
-                                (v) =>
-                                    statusState.value = v ?? statusState.value,
-                              ),
-                              _buildField(context, 'CUSTOMER NAME', nameCtrl),
-                              _buildField(
-                                context,
-                                'CONTACT NUMBER',
-                                phoneCtrl,
-                                keyboardType: TextInputType.phone,
-                              ),
-                              _buildField(
-                                context,
-                                'EMAIL',
-                                emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                              ),
-                              _lockedByShoot(shootLocked, _buildField(context, 'ADDRESS', addressCtrl)),
-                              _buildField(
-                                context,
-                                'PINCODE',
-                                pincodeCtrl,
-                                keyboardType: TextInputType.number,
-                              ),
-                              _lockedByShoot(shootLocked, _buildField(
-                                context,
-                                'EVENT DATE',
-                                bookingDateCtrl,
-                                readOnly: true,
-                                onTap: () async {
-                                  final initialDate =
-                                      _parseDateInput(
-                                        bookingDateCtrl.text.trim(),
-                                      ) ??
-                                      canonicalBookingDate ??
-                                      booking.bookingDate;
-                                  final picked = await showWorkDatePicker(
-                                    context,
-                                    ref,
-                                    initialDate: initialDate,
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    bookingDateCtrl.text = _formatDateOnly(
-                                      picked,
-                                    );
-                                  }
-                                },
-                                suffixIcon: const Icon(
-                                  Icons.calendar_today_outlined,
-                                  size: 18,
-                                ),
-                              )),
-                              _buildField(
-                                context,
-                                'BOOKED DATE',
-                                bookedDateCtrl,
-                                readOnly: true,
-                                onTap: () async {
-                                  final initialDate =
-                                      _parseDateInput(
-                                        bookedDateCtrl.text.trim(),
-                                      ) ??
-                                      booking.createdAt ??
-                                      DateTime.now();
-                                  final picked = await showDatePicker(
-                                    context: context,
-                                    initialDate: initialDate,
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    bookedDateCtrl.text = _formatDateOnly(
-                                      picked,
-                                    );
-                                  }
-                                },
-                                suffixIcon: const Icon(
-                                  Icons.bookmark_added_outlined,
-                                  size: 18,
-                                ),
-                              ),
-                            ],
+                            children: coreFields,
                           );
                         },
                       ),
@@ -2382,7 +2410,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ],
                   ),
                 ),
-                48.h,
+                // phones: room under the form for the floating Save, which covered the form's own SAVE CHANGES (24 + 48 + 24)
+                (context.isPhone ? 96 : 48).h,
               ],
             ),
           ),
@@ -2446,9 +2475,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: crmColors.border),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
+                  child: Builder(builder: (context) {
+                      final timeBox = Container(
                         width: 72,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -2467,10 +2495,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                             fontSize: 12,
                           ),
                         ),
-                      ),
-                      16.w,
-                      Expanded(
-                        child: Column(
+                      );
+                        final details = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
@@ -2532,10 +2558,8 @@ class ManageBookingScreen extends HookConsumerWidget {
                               ),
                             ],
                           ],
-                        ),
-                      ),
-                      12.w,
-                      Container(
+                        );
+                      final statusPill = Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
@@ -2559,11 +2583,24 @@ class ManageBookingScreen extends HookConsumerWidget {
                                 : Colors.amber.shade800,
                           ),
                         ),
-                      ),
-                      12.w,
-                      Icon(Icons.chevron_right, color: crmColors.textSecondary),
-                    ],
-                  ),
+                      );
+                    final chevron = Icon(Icons.chevron_right, color: crmColors.textSecondary);
+                    // phones: time and status on a top line, the details the card's full width under them (at 1.3× text the one row
+                    // left the details 28–46 px wide: words broke letter by letter)
+                    if (context.isPhone) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [timeBox, const Spacer(), statusPill, 8.w, chevron]),
+                          10.h,
+                          details,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [timeBox, 16.w, Expanded(child: details), 12.w, statusPill, 12.w, chevron],
+                    );
+                  }),
                 ),
               ),
             ),
@@ -2619,7 +2656,8 @@ class ManageBookingScreen extends HookConsumerWidget {
         children: [
           LayoutBuilder(
             builder: (ctx, constraints) {
-              final narrow = constraints.maxWidth < 400;
+              // one column on every phone (audit row 23: 412–599 px phones got two cramped columns)
+              final narrow = constraints.maxWidth < 400 || ctx.isPhone;
               return Column(
                crossAxisAlignment: CrossAxisAlignment.start,
                children: [
@@ -3076,8 +3114,9 @@ class ManageBookingScreen extends HookConsumerWidget {
     CrmTheme crm,
     Booking booking,
     int currentItemIndex,
-    ValueNotifier<Set<int>> selectedPrintItemIndices,
-  ) {
+    ValueNotifier<Set<int>> selectedPrintItemIndices, {
+    String Function(int line)? lineEntryId,
+  }) {
     const mo = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
@@ -3169,6 +3208,28 @@ class ManageBookingScreen extends HookConsumerWidget {
               final slot = item.eventSlot.trim();
               final dates = datesLabel(item);
               final isSelectedForPrint = selectedPrintItemIndices.value.contains(index);
+              // phones (audit row 22): the price goes under the name and edit / PDF / remove into one ⋯ menu
+              final phone = context.isPhone;
+              final removable = items.length > 1 && !shootDecidesMakeup(booking);
+              void editPackage() => context.go(
+                  '/booking/manage/${booking.id}?entry=${Uri.encodeComponent(lineEntryId?.call(index) ?? '${booking.id}::$index::0')}');
+              Future<void> printPackage() async {
+                final singleItemBooking = booking.copyWith(
+                  bookingItems: [item],
+                  totalPrice: item.totalPrice,
+                  advanceAmount: item.advanceAmount,
+                );
+                try {
+                  await printBookingDetails(
+                    singleItemBooking,
+                    variant: BookingPrintVariant.clientConfirmation,
+                  );
+                } catch (e) {
+                  if (context.mounted) showErrorSnackBar(context, e);
+                }
+              }
+              void removePackage() => _removeBookingItem(
+                  context, ref, booking, index, currentItemIndex);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -3218,13 +3279,21 @@ class ManageBookingScreen extends HookConsumerWidget {
                                 ].join(' · '),
                                 style: TextStyle(
                                     fontSize: 12, color: crm.textSecondary)),
+                            if (phone) ...[
+                              2.h,
+                              Text('₹${item.totalPrice.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800)),
+                            ],
                           ],
                         ),
                       ),
-                      8.w,
-                      Text('₹${item.totalPrice.toStringAsFixed(0)}',
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w800)),
+                      if (!phone) ...[
+                        8.w,
+                        Text('₹${item.totalPrice.toStringAsFixed(0)}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                      ],
                       6.w,
                       if (isCurrent)
                         Container(
@@ -3240,44 +3309,66 @@ class ManageBookingScreen extends HookConsumerWidget {
                                   fontSize: 9,
                                   fontWeight: FontWeight.w800)),
                         )
-                      else
+                      else if (!phone)
                         IconButton(
                           tooltip: 'Edit this package',
                           visualDensity: VisualDensity.compact,
                           icon: Icon(Icons.edit_outlined,
                               size: 18, color: crm.textSecondary),
-                          onPressed: () => context.go(
-                              '/booking/manage/${booking.id}?entry=${Uri.encodeComponent('${booking.id}::$index::0')}'),
+                          onPressed: editPackage,
                         ),
-                      IconButton(
-                        tooltip: 'Print single PDF',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.picture_as_pdf_outlined,
-                            size: 18, color: Colors.blueGrey),
-                        onPressed: () async {
-                          final singleItemBooking = booking.copyWith(
-                            bookingItems: [item],
-                            totalPrice: item.totalPrice,
-                            advanceAmount: item.advanceAmount,
-                          );
-                          try {
-                            await printBookingDetails(
-                              singleItemBooking,
-                              variant: BookingPrintVariant.clientConfirmation,
-                            );
-                          } catch (e) {
-                            if (context.mounted) showErrorSnackBar(context, e);
-                          }
-                        },
-                      ),
-                      if (items.length > 1 && !shootDecidesMakeup(booking))
+                      if (!phone)
+                        IconButton(
+                          tooltip: 'Print single PDF',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(Icons.picture_as_pdf_outlined,
+                              size: 18, color: Colors.blueGrey),
+                          onPressed: printPackage,
+                        ),
+                      if (!phone && removable)
                         IconButton(
                           tooltip: 'Remove this package',
                           visualDensity: VisualDensity.compact,
                           icon: Icon(Icons.delete_outline,
                               size: 18, color: crm.destructive),
-                          onPressed: () => _removeBookingItem(
-                              context, ref, booking, index, currentItemIndex),
+                          onPressed: removePackage,
+                        ),
+                      if (phone)
+                        PopupMenuButton<String>(
+                          key: Key('package_menu_$index'),
+                          tooltip: 'Package actions',
+                          icon: Icon(Icons.more_vert, color: crm.textSecondary),
+                          onSelected: (v) => switch (v) {
+                            'edit' => editPackage(),
+                            'pdf' => printPackage(),
+                            'remove' => removePackage(),
+                            _ => null,
+                          },
+                          itemBuilder: (_) => [
+                            if (!isCurrent)
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: ListTile(
+                                  leading: Icon(Icons.edit_outlined),
+                                  title: Text('Edit this package'),
+                                ),
+                              ),
+                            const PopupMenuItem(
+                              value: 'pdf',
+                              child: ListTile(
+                                leading: Icon(Icons.picture_as_pdf_outlined),
+                                title: Text('Print single PDF'),
+                              ),
+                            ),
+                            if (removable)
+                              const PopupMenuItem(
+                                value: 'remove',
+                                child: ListTile(
+                                  leading: Icon(Icons.delete_outline),
+                                  title: Text('Remove this package'),
+                                ),
+                              ),
+                          ],
                         ),
                     ],
                   ),
@@ -3650,18 +3741,21 @@ class ManageBookingScreen extends HookConsumerWidget {
               ),
             ),
           ),
-          child: Row(
+          // phones: the name shortens with … instead of pushing REMOVE off (it overflowed 14 px, 92 at 1.3x); desktop as before
+          child: Builder(builder: (context) => Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
+              _phoneExpanded(context, Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(
+                      _phoneFlexible(context, Text(
                         lead.artistName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                      )),
                       8.w,
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -3706,7 +3800,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                     ),
                   ),
                 ],
-              ),
+              )),
               if (!artistsLocked || isDriver)
               TextButton(
                 onPressed: () {
@@ -3724,7 +3818,7 @@ class ManageBookingScreen extends HookConsumerWidget {
                 ),
               ),
             ],
-          ),
+          )),
         ),
         8.h,
       ],
@@ -5217,8 +5311,15 @@ class ManageBookingScreen extends HookConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
-    final newItems = [...booking.bookingItems]..removeAt(index);
-    final updated = _withRecomputedAggregates(booking, newItems);
+    var newItems = [...booking.bookingItems]..removeAt(index);
+    var kept = booking;
+    // One line left: a one-package booking is billed its add-ons from the booking only (the server leaves a lone line's
+    // add-ons out of the total), so the line's add-ons move there instead of dropping off the bill.
+    if (newItems.length == 1 && newItems.first.addons.isNotEmpty) {
+      kept = booking.copyWith(addons: [...booking.addons, ...newItems.first.addons]);
+      newItems = [newItems.first.copyWith(addons: const <BookingAddon>[])];
+    }
+    final updated = _withRecomputedAggregates(kept, newItems);
 
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -5573,8 +5674,9 @@ class _HeaderStrip extends StatelessWidget {
       children: [
         Row(children: [children[0], Flexible(child: children[1])]),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        // the actions scroll sideways; while some are off screen the edge fades and "Swipe for more →" shows (audit row 20)
+        SideScrollHint(
+          fadeColor: Theme.of(context).scaffoldBackgroundColor,
           child: Row(children: [
             for (final w in children.skip(2)) ...[w, if (w is! SizedBox) const SizedBox(width: 4)],
           ]),
@@ -6486,3 +6588,9 @@ class _ShootMakeupBanner extends StatelessWidget {
     );
   }
 }
+
+/// Phones: [child] takes the room left in its Row, so long text can shorten instead of overflowing; desktop: [child] as is.
+Widget _phoneExpanded(BuildContext context, Widget child) => context.isPhone ? Expanded(child: child) : child;
+
+/// Phones: [child] may shrink to the room left in its Row; desktop: [child] as is.
+Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;

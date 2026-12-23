@@ -5,7 +5,7 @@ class BookingRef {
   final String bookingNumber;
   final String customerName;
   final String service;
-  /// Event start/end — only sent where the API populates them (expenses).
+  /// Event start/end — only sent where the API populates them (expenses, collections).
   final DateTime? serviceStart;
   final DateTime? serviceEnd;
 
@@ -34,11 +34,14 @@ class TrialRef {
   final String id;
   final String trialNumber;
   final String clientName;
+  /// The trial's day (sent with collections).
+  final DateTime? trialDate;
 
   const TrialRef({
     required this.id,
     required this.trialNumber,
     required this.clientName,
+    this.trialDate,
   });
 
   factory TrialRef.fromJson(Map<String, dynamic> json) {
@@ -46,6 +49,7 @@ class TrialRef {
       id: json['_id'] as String? ?? json['id'] as String? ?? '',
       trialNumber: json['trialNumber'] as String? ?? '',
       clientName: json['clientName'] as String? ?? '',
+      trialDate: DateTime.tryParse(json['trialDate']?.toString() ?? ''),
     );
   }
 }

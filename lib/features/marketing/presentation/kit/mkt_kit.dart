@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 
 // The Marketing ERP's design system — the look of the marketing team's UX document ("Marketing ERP: UX design and requirements"):
 // a warm, light page; white rounded cards with a hairline border; a burgundy accent for tabs, links and charts; the maroon of the brand for
@@ -567,6 +568,82 @@ class MktKpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final noteColor = good == null ? Mkt.inkSoft : (good! ? Mkt.good : Mkt.bad);
+    // phones, two cards a row (MktKpiRow): icon and sparkline on top, the numbers under them, so the text gets the width
+    final stacked = context.dependOnInheritedWidgetOfExactType<_KpiStacked>() != null;
+    final iconBox = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: Mkt.tint(tint, 0.12),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, size: 20, color: tint),
+    );
+    final hasSpark = spark != null && spark!.length > 1;
+    final texts = <Widget>[
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          value,
+          style: mktText(20, weight: FontWeight.w800, spacing: -0.4),
+        ),
+      ),
+      Text(
+        label,
+        maxLines: stacked ? 3 : 2,
+        overflow: TextOverflow.ellipsis,
+        style: mktText(
+          11,
+          weight: FontWeight.w600,
+          color: Mkt.inkSoft,
+          height: 1.15,
+        ),
+      ),
+      // the change line shrinks to fit the card instead of being cut ("↑ +200% vs last week")
+      if (note != null && note!.isNotEmpty)
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            note!,
+            maxLines: 1,
+            style: mktText(
+              10.5,
+              weight: FontWeight.w700,
+              color: noteColor,
+            ),
+          ),
+        ),
+    ];
+    if (stacked) {
+      final body = Container(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+        decoration: BoxDecoration(
+          color: Mkt.card,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: Mkt.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                iconBox,
+                const Spacer(),
+                if (hasSpark) SizedBox(width: 44, height: 26, child: MktSparkline(values: spark!, color: tint)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ...texts,
+          ],
+        ),
+      );
+      return onTap == null
+          ? body
+          : InkWell(borderRadius: BorderRadius.circular(13), onTap: onTap, child: body);
+    }
     final body = Container(
       padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
       decoration: BoxDecoration(
@@ -576,59 +653,16 @@ class MktKpiCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: Mkt.tint(tint, 0.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, size: 20, color: tint),
-          ),
+          iconBox,
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: mktText(20, weight: FontWeight.w800, spacing: -0.4),
-                  ),
-                ),
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: mktText(
-                    11,
-                    weight: FontWeight.w600,
-                    color: Mkt.inkSoft,
-                    height: 1.15,
-                  ),
-                ),
-                // the change line shrinks to fit the card instead of being cut ("↑ +200% vs last week")
-                if (note != null && note!.isNotEmpty)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      note!,
-                      maxLines: 1,
-                      style: mktText(
-                        10.5,
-                        weight: FontWeight.w700,
-                        color: noteColor,
-                      ),
-                    ),
-                  ),
-              ],
+              children: texts,
             ),
           ),
-          if (spark != null && spark!.length > 1)
+          if (hasSpark)
             SizedBox(
               width: 44,
               height: 26,
@@ -648,6 +682,8 @@ class MktKpiCard extends StatelessWidget {
 }
 
 /// KPI cards in one row on a laptop (six across, like the document), two or three across on smaller screens.
+/// Phones (audit row 59): where only one card would fit a row, KPI cards go two a row (stacked inside, a row's two
+/// cards one height) and an odd last card takes the full width; rows of other widgets stay one a row.
 class MktKpiRow extends StatelessWidget {
   const MktKpiRow({super.key, required this.children, this.minWidth = 168});
   final List<Widget> children;
@@ -661,6 +697,29 @@ class MktKpiRow extends StatelessWidget {
         1,
         children.length.clamp(1, 8),
       );
+      if (cols == 1 && children.length > 1 && context.isPhone && children.every((c) => c is MktKpiCard)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: gap),
+              if (i + 1 == children.length)
+                children[i]
+              else
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _KpiStacked(child: children[i])),
+                      const SizedBox(width: gap),
+                      Expanded(child: _KpiStacked(child: children[i + 1])),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        );
+      }
       final w = (box.maxWidth - gap * (cols - 1)) / cols;
       return Wrap(
         spacing: gap,
@@ -669,6 +728,13 @@ class MktKpiRow extends StatelessWidget {
       );
     },
   );
+}
+
+/// Marks an [MktKpiCard] laid out two a row on a phone (see [MktKpiRow]).
+class _KpiStacked extends InheritedWidget {
+  const _KpiStacked({required super.child});
+  @override
+  bool updateShouldNotify(_KpiStacked oldWidget) => false;
 }
 
 class MktSparkline extends StatelessWidget {

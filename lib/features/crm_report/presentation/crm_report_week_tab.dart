@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nizan_crm/core/error/errors.dart';
@@ -9,10 +8,11 @@ import 'package:nizan_crm/features/crm_report/presentation/crm_report_registers_
 import 'package:nizan_crm/features/crm_report/presentation/crm_report_style.dart';
 import 'package:nizan_crm/features/crm_report/services/crm_report_service.dart';
 
-/// "Add Weekly CRM Support Data" (the PDF's pages 4–7): one entry per week, Monday to Sunday. Every count is filled in from the
-/// registers; type over one where the registers missed something (it is kept as typed, with the registers' figure beside it). Totals
-/// marked Auto are worked out. The workflow: Save draft → Submit weekly report (Monday, for last week) → the manager approves (the week is
-/// locked) or reopens it.
+/// "Add Weekly CRM Support Data" (the PDF's pages 4–7): one entry per week, Monday to Sunday. Every count is the registers' rows — the
+/// ERP's and the ones the CRM added by hand — never a number typed over it (2026-12-21: the dashboard shows the same numbers). Where the
+/// ERP missed something, "Add missing row" adds it (who added it is kept, and why); under a count, how much came from rows added by hand.
+/// Totals marked Auto are worked out. The workflow: Save draft → Submit weekly report (Monday, for last week) → the manager approves (the
+/// week is locked) or reopens it.
 class CrmReportWeekTab extends ConsumerWidget {
   final String day;
   final ValueChanged<String> onWeekChanged;
@@ -55,24 +55,9 @@ const _noteKeys = [
   'staffWhy',
   'remarks',
 ];
-const _countKeys = [
-  'newClients',
-  'followUpClients',
-  'supportClients',
-  'trialsBooked',
-  'trialsCompleted',
-  'trialsPostponed',
-  'trialsCancelled',
-  'trialComplaints', //
-  'formsSent', 'formsFilled', 'reviewsReceived', 'negativeComments', 'completedNizan', 'completedTeam', 'bookedNizan', 'bookedTeam', //
-  'sentNizan', 'sentTeam', 'photosDue', 'photosSent', 'outsourceWhole', 'outsourcePartial', 'shoots', 'cancelled', 'postponed',
-];
 const _pendingReasons = ['Awaiting reply', 'Travelling', 'Privacy / not willing', 'Waiting for album', 'Other'];
 
 class _WeekFormState extends ConsumerState<_WeekForm> {
-  late final Map<String, TextEditingController> _counts = {
-    for (final k in _countKeys) k: TextEditingController(text: '${widget.view.effective.i(k)}'),
-  };
   late final Map<String, TextEditingController> _notes = {
     for (final k in _noteKeys) k: TextEditingController(text: widget.view.notes.s(k)),
   };
@@ -85,22 +70,15 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
 
   @override
   void dispose() {
-    for (final c in [..._counts.values, ..._notes.values]) {
+    for (final c in _notes.values) {
       c.dispose();
     }
     super.dispose();
   }
 
-  int _n(String k) => int.tryParse(_counts[k]!.text.trim()) ?? 0;
+  int _n(String k) => v.effective.i(k);
 
   Map<String, dynamic> _typed() => {
-    'overrides': {
-      for (final k in _countKeys)
-        k: () {
-          final t = int.tryParse(_counts[k]!.text.trim());
-          return t == null || t == v.records.i(k) ? null : t;
-        }(),
-    },
     'notes': {for (final k in _noteKeys) k: _notes[k]!.text.trim()},
     'mainPendingReason': _mainReason,
     'staffAllocatedUpTo': _allocated,
@@ -196,15 +174,19 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
     if (text != null) await _run(() => ref.read(crmReportServiceProvider).weekAction(v.from, 'reopen', note: text), 'Week reopened');
   }
 
-  Future<void> _addStaffRequest() async {
+  /// A row added to [key]'s register for this week — what the ERP missed (and a staff request). The counts follow from it.
+  Future<void> _addRow(String key) async {
     try {
-      final page = await ref.read(crmRegisterProvider(RegisterQuery('staff', CrmPeriod.week(DateTime.parse(v.from)))).future);
+      final page = await ref.read(crmRegisterProvider(RegisterQuery(key, CrmPeriod.week(DateTime.parse(v.from)))).future);
       if (!mounted) return;
       final saved = await showDialog<bool>(
         context: context,
         builder: (_) => CrmRegisterRowDialog(page: page),
       );
       if (saved == true) {
+        // the week reloads with the new row's counts, and the form is built afresh from it: what is typed on it (a reason
+        // beside this button) is saved first, or it would be lost
+        if (_edit) await ref.read(crmReportServiceProvider).saveWeek(v.from, _typed());
         ref.invalidate(crmWeekProvider);
         ref.invalidate(crmRegisterProvider);
         ref.invalidate(crmReportDashboardProvider);
@@ -216,22 +198,88 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
 
   // ── fields ──
 
+  /// A count: the register rows (the ERP's and the ones added by hand) — not typed. Under it, how many came from rows added by hand, and
+  /// a number typed over it before 21 Dec 2026 (history: not counted).
   Widget _count(String k, String label) {
-    final typed = v.overrides[k] != null;
+    final src = countSource(v.sources, k);
+    final old = v.legacy.where((l) => l.s('key') == k).firstOrNull;
     return _Field(
       label: label,
-      child: TextField(
+      child: Container(
         key: Key('crm_week_$k'),
-        controller: _counts[k],
-        enabled: _edit,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        onChanged: (_) => setState(() {}),
-        style: rcText(13),
-        decoration: _deco(helper: typed ? 'Typed · registers: ${v.records.i(k)}' : null),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        // a figure, not a box to type in
+        decoration: BoxDecoration(
+          color: RC.bg,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: RC.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${v.effective.i(k)}', style: rcText(13, weight: FontWeight.w700)),
+            if (src != null && src.hand > 0)
+              Text(
+                'ERP ${src.erp} · added by hand ${src.hand}',
+                key: Key('crm_week_src_$k'),
+                style: rcText(10, color: RC.primary, weight: FontWeight.w600),
+              ),
+            if (old != null)
+              Text(
+                'Typed earlier: ${old.i('typed')} · not counted',
+                key: Key('crm_week_old_$k'),
+                style: rcText(10, color: RC.muted),
+              ),
+          ],
+        ),
       ),
     );
   }
+
+  /// Under a section whose register the ERP fills but can miss: add the missing row (it keeps who added it, and why).
+  Widget _addMissing(String register) {
+    if (!_edit) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: Key('crm_week_add_$register'),
+        onPressed: _busy ? null : () => _addRow(register),
+        icon: const Icon(Icons.playlist_add, size: 16, color: RC.primary),
+        label: Text(
+          'Add missing row',
+          style: rcText(12, weight: FontWeight.w700, color: RC.primary),
+        ),
+      ),
+    );
+  }
+
+  /// Under a section only the ERP fills: where a missing one is put right.
+  Widget _fromErp(String text, {String? key}) => Text(text, key: key == null ? null : Key(key), style: rcText(11, color: RC.muted));
+
+  /// A note above the form (a coloured box with a title and lines).
+  Widget _banner({required Key key, required Color color, required Color soft, required String title, required List<String> lines}) =>
+      Container(
+        key: key,
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: soft,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: rcText(13, weight: FontWeight.w700)),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(l, style: rcText(12)),
+              ),
+          ],
+        ),
+      );
 
   Widget _autoField(String label, String value, {String? key}) => _Field(
     label: '$label (Auto)',
@@ -480,6 +528,57 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
             },
           ),
         ),
+        // whether it was checked, by whom and when
+        if (v.check.s('line').isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            key: const Key('crm_week_check'),
+            children: [
+              Icon(
+                v.check.s('level') == 'approved'
+                    ? Icons.verified_outlined
+                    : (v.check.s('level') == 'waiting' ? Icons.hourglass_top_rounded : Icons.edit_note),
+                size: 16,
+                color: statusColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(v.check.s('line'), style: rcText(12, weight: FontWeight.w600, color: statusColor)),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          'Every count is the register rows — the ERP\'s and the ones added by hand. To change a count, add the missing row.',
+          key: const Key('crm_week_rows_rule'),
+          style: rcText(11, color: RC.muted),
+        ),
+        if (v.changed.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _banner(
+            key: const Key('crm_week_changed'),
+            color: RC.warn,
+            soft: RC.warnSoft,
+            title: 'Changed since it was ${v.status == 'approved' ? 'approved' : 'handed in'}',
+            lines: [
+              for (final c in v.changed) '${c.s('label')}: ${c.i('was')} → ${c.i('now')}',
+              'The form keeps what was ${v.status == 'approved' ? 'approved' : 'handed in'}. Reopen the week to take these in.',
+            ],
+          ),
+        ],
+        if (v.legacy.isNotEmpty && v.status == 'draft') ...[
+          const SizedBox(height: 12),
+          _banner(
+            key: const Key('crm_week_legacy'),
+            color: RC.team,
+            soft: RC.panel,
+            title: 'Numbers typed by hand earlier are not counted',
+            lines: const [
+              'They stay under each count as a note. Add the missing rows instead, so the dashboard shows them too.',
+            ],
+          ),
+        ],
         if (v.status == 'draft' && v.missing.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(
@@ -518,6 +617,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
               key: 'crm_week_auto_clients',
             ),
           ],
+          wide: [_addMissing('support')],
         ),
         _Section(
           n: 2,
@@ -531,7 +631,10 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
             _count('trialsCancelled', 'Trials cancelled'),
             _count('trialComplaints', 'Trial complaints'),
           ],
-          wide: [_note('complaintDetails', 'Complaint details and action taken')],
+          wide: [
+            _note('complaintDetails', 'Complaint details and action taken'),
+            _fromErp('Trials come from the ERP — add a missing trial in Trials.', key: 'crm_week_erp_trials'),
+          ],
         ),
         _Section(
           n: 3,
@@ -543,7 +646,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
             _autoField('Forms pending', '$formsPending'),
             _autoField('Latest form sent date', a.s('latestFormSentOn').isEmpty ? '—' : rcDay(a.s('latestFormSentOn'), year: true)),
           ],
-          wide: [_note('formsPendingReason', 'Reason for pending forms')],
+          wide: [_note('formsPendingReason', 'Reason for pending forms'), _addMissing('verification')],
         ),
         _Section(
           n: 4,
@@ -564,6 +667,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
               ),
             ),
             _note('negativeAction', 'Negative comment text and action taken'),
+            _addMissing('reviews'),
           ],
         ),
         _Section(
@@ -578,6 +682,12 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
             _count('bookedTeam', 'Booked: Team'),
             _autoField('Total booked', '${_n('bookedNizan') + _n('bookedTeam')}'),
           ],
+          wide: [
+            _fromErp(
+              'Works come from Bookings — add a missing booking there. Mark Nizan or Team on its row in the registers.',
+              key: 'crm_week_erp_bookings',
+            ),
+          ],
         ),
         _Section(
           n: 6,
@@ -588,6 +698,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
             _count('sentTeam', 'Sent: Team'),
             _autoField('Total sent', '${_n('sentNizan') + _n('sentTeam')}'),
           ],
+          wide: [_fromErp('Set "Starting message sent" on the booking\'s row in the registers.'), _openRegisters()],
         ),
         _Section(
           n: 7,
@@ -618,7 +729,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
               ),
             ),
           ],
-          wide: [_note('photosPendingDetails', 'Reason for each pending bride')],
+          wide: [_note('photosPendingDetails', 'Reason for each pending bride'), _addMissing('photos')],
         ),
         _Section(
           n: 8,
@@ -638,6 +749,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
                 (r) => ['${r.cells['artist'] ?? ''}', '${r.cells['client'] ?? ''}', '${r.cells['scope'] ?? ''}: ${r.cells['part'] ?? ''}'],
               ),
             ),
+            _addMissing('outsource'),
           ],
         ),
         _Section(
@@ -654,6 +766,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
                 (r) => [rcDay('${r.cells['date'] ?? ''}'), '${r.cells['type'] ?? ''}', '${r.cells['client'] ?? ''}'],
               ),
             ),
+            _addMissing('shoots'),
           ],
         ),
         _Section(
@@ -698,6 +811,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
               ),
             ),
             _note('changesReasons', 'Reasons'),
+            _addMissing('changes'),
             _openRegisters(),
           ],
         ),
@@ -745,7 +859,7 @@ class _WeekFormState extends ConsumerState<_WeekForm> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   key: const Key('crm_week_add_staff'),
-                  onPressed: _addStaffRequest,
+                  onPressed: () => _addRow('staff'),
                   icon: const Icon(Icons.person_add_alt, size: 16, color: RC.primary),
                   label: Text(
                     'Add a staff request',

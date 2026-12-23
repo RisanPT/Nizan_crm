@@ -112,13 +112,22 @@ class _SalesWorkspaceScreenState extends ConsumerState<SalesWorkspaceScreen>
               ),
               indicatorSize: TabBarIndicatorSize.label,
               indicatorWeight: 2.5,
-              tabs: const [
-                Tab(icon: Icon(Icons.groups_rounded), text: 'Leads'),
-                Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Lead Calendar'),
-                Tab(icon: Icon(Icons.calculate_rounded), text: 'Quote'),
-                Tab(icon: Icon(Icons.event_available_rounded), text: 'Slots'),
-                Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Invoice'),
-              ],
+              // phones: text only, so the bar is ~46 px, not ~72, under the shell's own bar (audit row 26)
+              tabs: MediaQuery.sizeOf(context).width < 600
+                  ? const [
+                      Tab(text: 'Leads'),
+                      Tab(text: 'Lead Calendar'),
+                      Tab(text: 'Quote'),
+                      Tab(text: 'Slots'),
+                      Tab(text: 'Invoice'),
+                    ]
+                  : const [
+                      Tab(icon: Icon(Icons.groups_rounded), text: 'Leads'),
+                      Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Lead Calendar'),
+                      Tab(icon: Icon(Icons.calculate_rounded), text: 'Quote'),
+                      Tab(icon: Icon(Icons.event_available_rounded), text: 'Slots'),
+                      Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Invoice'),
+                    ],
             ),
           ),
           Expanded(

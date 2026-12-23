@@ -10,6 +10,8 @@ import '../../core/utils/responsive_builder.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import '../../core/theme/crm_theme.dart';
 import 'accounts_menu_sheet.dart';
+import 'phone_nav_labels.dart';
+import 'phone_titles.dart';
 import 'fleet_menu_sheet.dart';
 import 'inventory_menu_sheet.dart';
 import 'sales_menu_sheet.dart';
@@ -24,7 +26,16 @@ import '../../features/notifications/presentation/widgets/notification_watcher.d
 /// suppressed for these so they don't show two stacked bars.
 // screens with their own top bar on a phone (one bar, not two stacked titles)
 // (/works is NOT one: on a phone it shows the app's bar — menu, title, notifications — with only its tabs under it)
-const _mobileOwnAppBarRoutes = {'/hr/slots', '/sales/home', '/hr/my-payslips'};
+const _mobileOwnAppBarRoutes = {
+  '/hr/slots',
+  '/sales/home',
+  '/hr/my-payslips',
+  // the driver's Home and Works draw their own purple header, with the menu and bell (shell_header_buttons.dart)
+  '/driver/jobs',
+  '/driver/works',
+  // the artist's Portfolio: its own top bar with her name, search, ＋, the bell and the menu (mobile/phone_portfolio.dart)
+  '/portfolio',
+};
 
 /// Which bottom tab the CEO / Executive Director shows as selected on [location]: Home, Decisions, Money — and for every other
 /// screen (projects, people, reports, the rules…) More, the tab that opens the full menu, so no tab claims a screen it does not own.
@@ -322,7 +333,8 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
         ),
         appBar: showShellBar
             ? AppBar(
-                title: Text(widget.title),
+                // shrinks to fit, never cut; long titles have a shorter phone version (audit row 62)
+                title: PhoneAppBarTitle(widget.title),
                 actions: [
                   const WorkspaceSwitchAction(),
                   _MobileBell(
@@ -334,8 +346,9 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
             : null,
         // pull down at the top of any page to reload it (app_pull_to_refresh.dart)
         body: SafeArea(child: AppPullToRefresh(child: NotificationWatcher(child: widget.child))),
-        // every tab says what it is (the theme's alwaysShow): an icon alone was a guess
-        bottomNavigationBar: NavigationBar(
+        // every tab says what it is (the theme's alwaysShow): an icon alone was a guess; one line each, even on the
+        // smallest phones at large text (phone_nav_labels.dart)
+        bottomNavigationBar: PhoneNavLabelsFit(bar: NavigationBar(
           selectedIndex: _calculateSelectedIndex(context, role),
           onDestinationSelected: (index) => _onItemTapped(index, role),
           destinations: role == AppRole.artist
@@ -516,7 +529,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> {
                             label: 'Finance',
                           ),
                         ],
-        ),
+        )),
       );
     }
 

@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart';
 import 'package:nizan_crm/features/fleet/data/fleet_models.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
+import 'package:nizan_crm/core/widgets/shell_header_buttons.dart';
 import 'driver_day.dart';
 
 class DriverWorksScreen extends ConsumerStatefulWidget {
@@ -80,10 +82,13 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+              padding: EdgeInsets.fromLTRB(context.isPhone ? 4 : 20, 16, 8, 0),
               child: Row(
                 children: [
-                  const Column(
+                  // Phones: the shell's app bar steps aside here (MainLayout _mobileOwnAppBarRoutes); its menu and bell
+                  // sit in this header.
+                  if (context.isPhone) const ShellMenuButton(color: Colors.white),
+                  _phoneExpanded(context, const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -100,14 +105,15 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                         style: TextStyle(color: Colors.white60, fontSize: 13),
                       ),
                     ],
-                  ),
-                  const Spacer(),
+                  )),
+                  if (!context.isPhone) const Spacer(),
                   IconButton(
                     onPressed: () => ref.invalidate(driverJobsProvider),
                     icon: const Icon(Icons.refresh_rounded,
                         color: Colors.white70, size: 22),
                     tooltip: 'Refresh',
                   ),
+                  if (context.isPhone) const ShellBellButton(color: Colors.white),
                 ],
               ),
             ),
@@ -226,12 +232,16 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                           color: Color(0xFF1A1A2E),
                         ),
                       ),
-                      Text(
-                        '#${job.bookingNumber}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[500],
-                          fontWeight: FontWeight.w500,
+                      // phones: one line, a little smaller if it must be (at 1.3× text it split as "…-10 / 40")
+                      _phoneOneLine(
+                        context,
+                        Text(
+                          '#${job.bookingNumber}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[500],
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],
@@ -429,7 +439,8 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                           const Icon(Icons.contact_phone_outlined,
                               size: 15, color: Color(0xFF1565C0)),
                           const SizedBox(width: 8),
-                          Column(
+                          // phones: a long name ends in "…" before the Call button
+                          _phoneExpanded(context, Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
@@ -442,6 +453,8 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                               ),
                               Text(
                                 job.pocName!,
+                                maxLines: context.isPhone ? 1 : null,
+                                overflow: context.isPhone ? TextOverflow.ellipsis : null,
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: Color(0xFF0D47A1),
@@ -449,8 +462,9 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
                                 ),
                               ),
                             ],
-                          ),
-                          const Spacer(),
+                          )),
+                          if (!context.isPhone) const Spacer(),
+                          if (context.isPhone) const SizedBox(width: 8),
                           if (job.pocPhone != null && job.pocPhone!.isNotEmpty)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -748,3 +762,13 @@ class _DriverWorksScreenState extends ConsumerState<DriverWorksScreen>
     }
   }
 }
+
+/// Phones: [child] takes the room left beside the header's buttons (the titles wrap at large text, the Spacer goes);
+/// desktop and tablet get [child] unchanged.
+Widget _phoneExpanded(BuildContext context, Widget child) =>
+    context.isPhone ? Expanded(child: child) : child;
+
+/// Phones: [child] on one line, scaled down to fit if it must be; elsewhere as is.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child)
+    : child;

@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/auth/access_control.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/routing/app_router.dart' show isRouteAllowed;
@@ -177,6 +180,41 @@ Widget _tileGridView(BuildContext context, CrmTheme crm, List<_Tile> tiles) {
   if (tiles.isEmpty) return const SizedBox.shrink();
   return LayoutBuilder(builder: (context, c) {
     final cols = c.maxWidth > 680 ? 4 : (c.maxWidth > 460 ? 3 : 2);
+    if (context.isPhone) {
+      // phones: the tile gets taller with large text (same shape at normal text), and never shorter than its content —
+      // on a 320 px phone at 1.16× text "Orientation & Training" wrapped to two lines and ran 6 px over the tile
+      final scaler = MediaQuery.textScalerOf(context);
+      final tileWidth = (c.maxWidth - 12 * (cols - 1)) / cols;
+      double textHeight(String text, double size, FontWeight weight) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: DefaultTextStyle.of(context).style.merge(TextStyle(fontSize: size, fontWeight: weight)),
+          ),
+          textScaler: scaler,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: tileWidth - 30); // the card's padding 14 + 14 and its 1 px border
+        final h = painter.height;
+        painter.dispose();
+        return h;
+      }
+
+      final title = tiles.map((t) => textHeight(t.title, 13.5, FontWeight.w800)).reduce(math.max);
+      // padding and border 30, icon box 39, the tallest title, 2, subtitle (one line); 1 for rounding
+      final content = 30 + 39 + title + 2 + textHeight('Ag', 11.5, FontWeight.w400) + 1;
+      final height = math.max(tileWidth * scaler.scale(1).clamp(1.0, 2.0) / 1.25, content);
+      return GridView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          mainAxisExtent: height,
+        ),
+        children: tiles.map((t) => _tileCard(context, crm, t)).toList(),
+      );
+    }
     return GridView.count(
       crossAxisCount: cols,
       shrinkWrap: true,

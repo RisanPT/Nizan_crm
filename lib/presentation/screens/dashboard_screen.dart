@@ -20,6 +20,7 @@ import '../../core/utils/dashboard_report_service.dart';
 import '../../core/utils/report_range.dart';
 import '../../core/widgets/report_range_dialog.dart';
 import '../../core/utils/responsive_builder.dart';
+import '../../core/widgets/side_scroll_hint.dart';
 import '../../services/employee_service.dart';
 import '../../services/package_service.dart';
 import 'package:nizan_crm/features/accounts/controllers/collection_controller.dart';
@@ -67,6 +68,63 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
 
     final tabs = _tabs;
+    // phones (audit row 46): each tab's tap area is the label plus the space around it (48 px tall), with the same
+    // spacing and underline, and the row shows it swipes ("Finance" was cut off with no sign of more)
+    final phone = context.isPhone;
+
+    final row = Row(
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: tabs.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final label = entry.value;
+        final isSelected = _activeTab == idx;
+
+        final tab = Container(
+          margin: phone ? null : const EdgeInsets.only(right: 32),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: isSelected ? const Color(0xFFE05E26) : Colors.transparent,
+                width: 2.0,
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            style: tabStyles.copyWith(
+              color: isSelected ? const Color(0xFFE05E26) : const Color(0xFF7B8694),
+            ),
+          ),
+        );
+        return GestureDetector(
+          behavior: phone ? HitTestBehavior.opaque : null,
+          onTap: () {
+            setState(() {
+              _activeTab = idx;
+            });
+          },
+          child: phone
+              ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: tab)
+              : tab,
+        );
+      }).toList(),
+    );
+
+    if (phone) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            bottom: BorderSide(
+              color: Colors.grey.withValues(alpha: 0.15),
+              width: 1.0,
+            ),
+          ),
+        ),
+        child: SideScrollHint(fadeColor: Colors.white, child: row),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -79,43 +137,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      // Scrolls so all tabs stay reachable on phones.
+      // Scrolls so all tabs stay reachable on narrow screens.
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: tabs.asMap().entries.map((entry) {
-          final idx = entry.key;
-          final label = entry.value;
-          final isSelected = _activeTab == idx;
-
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _activeTab = idx;
-              });
-            },
-            child: Container(
-              margin: const EdgeInsets.only(right: 32),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isSelected ? const Color(0xFFE05E26) : Colors.transparent,
-                    width: 2.0,
-                  ),
-                ),
-              ),
-              child: Text(
-                label,
-                style: tabStyles.copyWith(
-                  color: isSelected ? const Color(0xFFE05E26) : const Color(0xFF7B8694),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-        ),
+        child: row,
       ),
     );
   }
@@ -226,7 +251,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }).toList();
 
     return SingleChildScrollView(
-      padding: 24.p,
+      // phones: the app's 16 px page sides (audit row 46)
+      padding: context.isPhone ? const EdgeInsets.all(kPhonePageGutter) : 24.p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -727,7 +753,11 @@ class _DashboardHeader extends StatelessWidget {
                 children: [
                   const Icon(Icons.calendar_today_outlined, size: 14, color: Color(0xFFC59B27)),
                   8.w,
-                  Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
+                  // phones: the label shrinks to the room the dropdown has (ends in "…")
+                  if (isMobile)
+                    Flexible(child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1))
+                  else
+                    Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
                 ],
               ),
             );
@@ -1160,6 +1190,47 @@ class _LeadGrowthCard extends StatelessWidget {
     final trendValue = '${series.trendPct >= 0 ? "+" : ""}${series.trendPct.toStringAsFixed(1)}%';
     final double barWidth = values.length > 12 ? 12.0 : 18.0;
 
+    // Toggle pill segment
+    final periodToggle = Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F6F8),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: ['Monthly', 'Weekly', 'Daily'].map((tab) {
+          final isSelected = tab == period;
+          return GestureDetector(
+            onTap: () => onPeriodChanged(tab),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                tab,
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? const Color(0xFF0B1B3B) : const Color(0xFF7B8694),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -1198,48 +1269,12 @@ class _LeadGrowthCard extends StatelessWidget {
                   ],
                   ),
                 ),
-                // Toggle pill segment
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F6F8),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: ['Monthly', 'Weekly', 'Daily'].map((tab) {
-                      final isSelected = tab == period;
-                      return GestureDetector(
-                        onTap: () => onPeriodChanged(tab),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: isSelected ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            tab,
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                              color: isSelected ? const Color(0xFF0B1B3B) : const Color(0xFF7B8694),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                // Toggle pill segment (phones: under the titles)
+                if (!context.isPhone) periodToggle,
               ],
             ),
+            // phones: under the titles (beside them, at 1.3× text the titles broke letter by letter)
+            if (context.isPhone) ...[12.h, periodToggle],
             24.h,
 
             // Cumulative Total Area
@@ -1754,6 +1789,40 @@ class _EnquiriesByLocationCard extends StatelessWidget {
       );
     }
 
+    // Live Indicator
+    final liveIndicator = Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: const BoxDecoration(
+            color: Color(0xFFD46A92),
+            shape: BoxShape.circle,
+          ),
+        ),
+        8.w,
+        Text(
+          'Enquiry volume',
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: const Color(0xFF7B8694),
+          ),
+        ),
+        16.w,
+        const Icon(Icons.flash_on, size: 12, color: Color(0xFFCBA052)),
+        4.w,
+        Text(
+          'Live',
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFFCBA052),
+          ),
+        ),
+      ],
+    );
+
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -1792,41 +1861,12 @@ class _EnquiriesByLocationCard extends StatelessWidget {
                   ],
                   ),
                 ),
-                // Live Indicator
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFD46A92),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    8.w,
-                    Text(
-                      'Enquiry volume',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF7B8694),
-                      ),
-                    ),
-                    16.w,
-                    const Icon(Icons.flash_on, size: 12, color: Color(0xFFCBA052)),
-                    4.w,
-                    Text(
-                      'Live',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFFCBA052),
-                      ),
-                    ),
-                  ],
-                ),
+                // Live Indicator (phones: under the titles)
+                if (!context.isPhone) liveIndicator,
               ],
             ),
+            // phones: under the titles (beside them, at 1.3× text the titles broke letter by letter)
+            if (context.isPhone) ...[12.h, liveIndicator],
             12.h,
             Text(
               '※ Click any district pin to see details',
@@ -1877,7 +1917,7 @@ class _EnquiriesByLocationCard extends StatelessWidget {
                 children: [
                   Container(
                     width: double.infinity,
-                    height: 320,
+                    height: context.isPhone ? 240 : 320, // phones: less of the screen (audit row 46)
                     decoration: BoxDecoration(
                       color: const Color(0xFFF9F7FF).withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(16),

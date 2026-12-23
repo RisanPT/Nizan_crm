@@ -3079,6 +3079,8 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                         if (selectedType == 'artist' || !isScopedToOwn) ...[
                           16.h,
                           DropdownButtonFormField<String>(
+                            // phones: the box's width, a long name ends in "…" (it ran past the dialog, audit row 53)
+                            isExpanded: context.isPhone,
                             decoration: const InputDecoration(
                               labelText: 'Select Artist / Staff',
                               prefixIcon: Icon(Icons.person_outline, size: 18),
@@ -3093,7 +3095,7 @@ class ArtistFinanceScreen extends HookConsumerWidget {
                               ...(asyncEmployees.value ?? []).map<DropdownMenuItem<String>>(
                                 (e) => DropdownMenuItem<String>(
                                   value: e.id,
-                                  child: Text(e.name, style: const TextStyle(fontSize: 12)),
+                                  child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                                 ),
                               ),
                             ],

@@ -14,6 +14,7 @@ import 'providers/dio_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/alarm_ring_overlay.dart';
 import 'core/widgets/app_pull_to_refresh.dart';
+import 'core/widgets/phone_frame.dart';
 import 'core/network/connection_banner.dart';
  
 import 'services/notification_service.dart';
@@ -123,19 +124,22 @@ class _MyAppState extends ConsumerState<MyApp> {
       localizationsDelegates: const [FlutterQuillLocalizations.delegate],
       builder: (context, child) {
         final ringing = _ringing;
-        return Stack(
-          children: [
-            ConnectionBanner(child: child ?? const SizedBox.shrink()),
-            if (ringing != null)
-              AlarmRingOverlay(
-                alarm: ringing,
-                onStop: _stop,
-                onOpenLead: () {
-                  _stop();
-                  goRouter.go('/sales/leads');
-                },
-              ),
-          ],
+        // phones: wider dialogs, text size capped at 1.3× (phone_frame.dart); desktop unchanged
+        return PhoneFrame(
+          child: Stack(
+            children: [
+              ConnectionBanner(child: child ?? const SizedBox.shrink()),
+              if (ringing != null)
+                AlarmRingOverlay(
+                  alarm: ringing,
+                  onStop: _stop,
+                  onOpenLead: () {
+                    _stop();
+                    goRouter.go('/sales/leads');
+                  },
+                ),
+            ],
+          ),
         );
       },
     );

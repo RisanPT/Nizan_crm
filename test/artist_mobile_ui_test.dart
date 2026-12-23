@@ -245,6 +245,13 @@ void main() {
     test('her own photo is told from one HR set by its address', () {
       expect(isOwnProfilePhoto('https://api.teamnmakeovers.com/api/artist-portfolio/photos/${'c' * 32}'), isTrue);
       expect(isOwnProfilePhoto('https://res.cloudinary.com/x/image/upload/v1/hr.jpg'), isFalse);
+      // set from the app since 21 Dec 2026: Cloudinary's own folder for it (HR's photos go to team_n_crm)
+      expect(
+        isOwnProfilePhoto('https://res.cloudinary.com/teamn/image/upload/v1766300000/team_n_profile_photos/artist_1_20261221_a1b2c3.jpg'),
+        isTrue,
+      );
+      expect(isOwnProfilePhoto('https://res.cloudinary.com/teamn/image/upload/v1766300000/team_n_crm/staff_7.jpg'), isFalse);
+      expect(isOwnProfilePhoto('https://evil.test/res.cloudinary.com/x/image/upload/team_n_profile_photos/a.jpg'), isFalse);
       expect(isOwnProfilePhoto('https://api.test/api/artist-portfolio/photos/short'), isFalse);
       expect(isOwnProfilePhoto(''), isFalse);
     });

@@ -299,7 +299,7 @@ class _StatusRow extends StatelessWidget {
           Icon(icon, size: 16, color: color),
           const SizedBox(width: 6),
           SizedBox(
-            width: 72,
+            width: _labelWidth(context),
             child: Text(label, style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
           ),
           Expanded(
@@ -313,6 +313,9 @@ class _StatusRow extends StatelessWidget {
     );
   }
 }
+
+/// The label column of the record's rows: 72 px; on phones it grows with the text size (at 1.3× "Ornaments" broke in two).
+double _labelWidth(BuildContext context) => context.isPhone ? MediaQuery.textScalerOf(context).scale(72) : 72;
 
 class _LinkRow extends StatelessWidget {
   const _LinkRow({super.key, required this.icon, required this.label, required this.text, required this.url});
@@ -333,7 +336,7 @@ class _LinkRow extends StatelessWidget {
           Icon(icon, size: 16, color: crm.textSecondary),
           const SizedBox(width: 6),
           SizedBox(
-            width: 72,
+            width: _labelWidth(context),
             child: Text(label, style: TextStyle(fontSize: 12.5, color: crm.textSecondary)),
           ),
           Expanded(

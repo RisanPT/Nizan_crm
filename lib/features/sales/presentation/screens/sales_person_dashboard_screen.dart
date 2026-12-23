@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/features/notifications/controllers/notification_providers.dart';
@@ -293,10 +294,16 @@ class _Hero extends StatelessWidget {
                         Icon(Icons.calendar_today_rounded,
                             size: 12, color: Colors.white.withValues(alpha: 0.6)),
                         const SizedBox(width: 6),
-                        Text(dateStr,
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.6),
-                                fontSize: 12)),
+                        _phoneFlexible(
+                          context,
+                          _phoneOneLine(
+                            context,
+                            Text(dateStr,
+                                style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12)),
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -458,7 +465,8 @@ class _KpiGrid extends StatelessWidget {
       _kpi('Closed', stats['Closed'] ?? 0, Icons.verified_rounded, const Color(0xFF16A34A)),
     ];
     return LayoutBuilder(builder: (context, c) {
-      final cols = c.maxWidth < 520 ? 2 : 3;
+      // phones: always 2 a row (audit row 48); wider screens keep the width rule
+      final cols = context.isPhone || c.maxWidth < 520 ? 2 : 3;
       final w = (c.maxWidth - (cols - 1) * 12) / cols;
       return Wrap(
         spacing: 12,
@@ -826,12 +834,18 @@ class _EodBannerCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'End of Day (EOD) Report',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: crm.textPrimary,
+                        // phones: the title takes the room left and wraps (up to 2 lines) instead of running off the card
+                        _phoneFlexible(
+                          context,
+                          Text(
+                            'End of Day (EOD) Report',
+                            maxLines: context.isPhone ? 2 : null,
+                            overflow: context.isPhone ? TextOverflow.ellipsis : null,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                              color: crm.textPrimary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -891,3 +905,11 @@ class _EodBannerCard extends StatelessWidget {
   }
 }
 
+/// Phones: [child] takes the room left in its Row (and wraps); wider screens: [child] as before.
+Widget _phoneFlexible(BuildContext context, Widget child) => context.isPhone ? Flexible(child: child) : child;
+
+/// Phones: a one-line text or control scales down a little when it doesn't fit its room, instead of breaking or
+/// overflowing (the smallest phones at large text); where it fits, and on wider screens, it is as before.
+Widget _phoneOneLine(BuildContext context, Widget child) => context.isPhone
+    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child)
+    : child;

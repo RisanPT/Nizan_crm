@@ -963,7 +963,7 @@ class CalendarScreen extends HookConsumerWidget {
     final selectedDayIndex = useState(dayIndexFor(now));
     final selectedDay = weekDays[selectedDayIndex.value];
 
-    String weekRangeTitle() {
+    String weekRangeTitle({bool short = false}) {
       const months = [
         'January',
         'February',
@@ -980,6 +980,13 @@ class CalendarScreen extends HookConsumerWidget {
       ];
       final start = weekDays.first;
       final end = weekDays.last;
+      if (short) {
+        // phones: "Sep 28 – Oct 4" (the full title ran into the buttons)
+        String m(DateTime d) => months[d.month - 1].substring(0, 3);
+        return start.month == end.month
+            ? '${m(start)} ${start.day} – ${end.day}'
+            : '${m(start)} ${start.day} – ${m(end)} ${end.day}';
+      }
       if (start.month == end.month) {
         return '${months[start.month - 1]} ${start.day} – ${end.day}, ${start.year}';
       }
@@ -1401,6 +1408,21 @@ class CalendarScreen extends HookConsumerWidget {
       }
     }
 
+    // phones, Week view: the selected day's works under the strip, built as they scroll in — a sliver of the card's one
+    // scroll view, not a list built in full inside it (audit row 49)
+    final Widget? phoneWeekList = isMobile && viewMode.value != 'Month' && viewMode.value != 'Day'
+        ? _mobileDay(
+            context,
+            crmColors,
+            isSoloArtist,
+            [...shownBookings.where((b) => b.isOnDate(selectedDay))]
+              ..sort((a, b) => a.serviceStart.compareTo(b.serviceStart)),
+            calendarTrials,
+            selectedDay,
+            marks: shownMarks,
+          )
+        : null;
+
     return PopScope(
       // In the Day "inner page", back returns to the Month view instead of
       // leaving the calendar screen.
@@ -1541,7 +1563,9 @@ class CalendarScreen extends HookConsumerWidget {
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(color: crmColors.border),
                 ),
-                child: Column(
+                // phones: the toolbar, KPIs and colour key scroll with the grid (fixed, they left the grid ~30% of the
+                // screen and the page could not be pulled to refresh); desktop: fixed header, the grid scrolls
+                child: _phoneScroll(isMobile, list: phoneWeekList, Column(
                   children: [
                     // Toolbar
                     Padding(
@@ -1564,19 +1588,24 @@ class CalendarScreen extends HookConsumerWidget {
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Text(
-                                                viewMode.value == 'Month'
-                                                    ? monthTitle(
-                                                        monthFocus.value,
-                                                      )
-                                                    : weekRangeTitle(),
-                                                style: theme
-                                                    .textTheme
-                                                    .titleMedium
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
+                                              // phones: a short title that shrinks to fit (it overflowed 60 px
+                                              // into the buttons, 115 at 1.3x)
+                                              Flexible(
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    viewMode.value == 'Month'
+                                                        ? '${monthTitle(monthFocus.value).substring(0, 3)} ${monthFocus.value.year}'
+                                                        : weekRangeTitle(short: true),
+                                                    style: theme
+                                                        .textTheme
+                                                        .titleMedium
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                  ),
+                                                ),
                                               ),
                                               if (viewMode.value ==
                                                   'Month') ...[
@@ -1638,7 +1667,10 @@ class CalendarScreen extends HookConsumerWidget {
                                   ],
                                 ),
                                 12.h,
-                                Row(
+                                // the Day / Week / Month switch takes its own line on every phone: beside it the staff filter
+                                // got ~80 px (audit row 25), and with large text the row overflowed 29 px at 1.3x
+                                _PhoneFilterRow(
+                                  largeText: true,
                                   children: [
                                     Expanded(
                                       child: _buildArtistFilter(
@@ -1814,9 +1846,12 @@ class CalendarScreen extends HookConsumerWidget {
                       ),
                     // Colour key: influencer works, and trials when shown. On a
                     // phone the Show button sits here (the filter row is full).
+                    // phones with large text: the buttons get their own line, above a full-width key (squeezed beside them,
+                    // the key's labels overflowed by up to 33 px at 1.3x); otherwise one row as before
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Row(
+                      child: _KeyAndButtonsRow(
+                        stack: isMobile && MediaQuery.textScalerOf(context).scale(1) > 1.15,
                         children: [
                           Expanded(
                             child: Wrap(
@@ -1849,8 +1884,10 @@ class CalendarScreen extends HookConsumerWidget {
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: SingleChildScrollView(
+                    _CalendarGridArea(
+                      phone: isMobile,
+                      // the Week day list follows as a sliver (row 49); the room for ＋ goes after it
+                      endRoom: phoneWeekList == null,
                         child: viewMode.value == 'Month'
                             ? _monthView(
                                 context,
@@ -1924,29 +1961,11 @@ class CalendarScreen extends HookConsumerWidget {
                                     calendarTrials,
                                     marks: shownMarks,
                                   ),
-                                  _mobileDay(
-                                    context,
-                                    crmColors,
-                                    isSoloArtist,
-                                    [
-                                      ...shownBookings.where(
-                                        (b) => b.isOnDate(selectedDay),
-                                      ),
-                                    ]..sort(
-                                      (a, b) => a.serviceStart.compareTo(
-                                        b.serviceStart,
-                                      ),
-                                    ),
-                                    calendarTrials,
-                                    selectedDay,
-                                    marks: shownMarks,
-                                  ),
                                 ],
                               ),
                       ),
-                    ),
                   ],
-                ),
+                )),
               ),
             ),
           ],
@@ -1955,7 +1974,7 @@ class CalendarScreen extends HookConsumerWidget {
     );
   }
 
-  // ── Mobile: show bookings for selected day as a list ─────────────────────
+  // ── Mobile: show bookings for selected day as a list (a sliver: the phone card's CustomScrollView builds it as it scrolls)
   Widget _mobileDay(
     BuildContext context,
     CrmTheme crmColors,
@@ -1982,7 +2001,7 @@ class CalendarScreen extends HookConsumerWidget {
     if (marks.hasOn(day)) rows.insert(0, marks);
 
     if (rows.isEmpty) {
-      return Center(
+      return SliverToBoxAdapter(child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 24),
           child: Column(
@@ -2012,12 +2031,11 @@ class CalendarScreen extends HookConsumerWidget {
             ],
           ),
         ),
-      );
+      ));
     }
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverPadding(
       padding: const EdgeInsets.all(16),
+      sliver: SliverList.separated(
       itemCount: rows.length,
       separatorBuilder: (context, index) => 12.h,
       itemBuilder: (ctx, i) {
@@ -2144,7 +2162,8 @@ class CalendarScreen extends HookConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       constraints: BoxConstraints(
-                        maxWidth: influencer ? 150 : double.infinity,
+                        // phones: capped too — a long service name ran the card 83 px past the screen (it ends in "…")
+                        maxWidth: influencer || context.isPhone ? 150 : double.infinity,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -2200,6 +2219,7 @@ class CalendarScreen extends HookConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 
@@ -3654,8 +3674,13 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => f.saving = true);
     try {
-      final booking = _latest(f.entry.booking);
-      final idx = f.entry.bookingItemIndex;
+      // A date that shares its details with the booking's other dates is saved as its own package line, so this date's
+      // details never change the others (Booking.withOneWorkPerItem; the line is found from the booking the entry was made
+      // from, which still has the shared shape when an earlier save from this popup already gave the dates their own lines).
+      final booking = _latest(f.entry.booking).withOneWorkPerItem();
+      final idx = f.entry.booking.datesShareOneRecord
+          ? f.entry.booking.oneWorkPerItemIndex(f.entry.id)
+          : f.entry.bookingItemIndex;
       final isMultiItem = booking.bookingItems.length > 1;
 
       Booking updated;
@@ -3708,8 +3733,26 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
           temporaryStaffDetails: f.tempStaff.text.trim(),
         );
       } else {
-        // Single package / non-item booking — booking-level (existing behaviour).
+        // One package line, or none: the booking's own fields. A one-line booking's line gets the same values, or the
+        // calendar (which reads the line) kept showing the line's old details after a save.
+        final oneLine = booking.bookingItems.length == 1;
         updated = booking.copyWith(
+          bookingItems: oneLine
+              ? [
+                  booking.bookingItems.first.copyWith(
+                    service: f.service.text.trim(),
+                    eventSlot: f.eventSlot.text.trim(),
+                    mapUrl: f.mapUrl.text.trim(),
+                    outfitDetails: f.outfit.text.trim(),
+                    requiredRoomDetail: f.room.text.trim(),
+                    staffInstructions: f.staffInstructions.text.trim(),
+                    internalRemarks: f.remarks.text.trim(),
+                    travelMode: f.travelMode.text.trim(),
+                    travelTime: f.travelTime.text.trim(),
+                    status: f.status,
+                  ),
+                ]
+              : booking.bookingItems,
           status: f.status,
           customerName: f.customer.text.trim(),
           phone: f.phone.text.trim(),
@@ -3720,6 +3763,11 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
           address: f.address.text.trim(),
           mapUrl: f.mapUrl.text.trim(),
           outfitDetails: f.outfit.text.trim(),
+          // The artists read the outfit LOOK when there is one: an outfit typed here goes into the booking's one look too (several
+          // looks, each with its own place, are edited in Manage Booking).
+          outfitLooks: f.outfit.text.trim() != f.entry.outfitDetails.trim() && booking.outfitLooks.length == 1
+              ? [booking.outfitLooks.first.copyWith(outfitDetails: f.outfit.text.trim())]
+              : booking.outfitLooks,
           requiredRoomDetail: f.room.text.trim(),
           travelMode: f.travelMode.text.trim(),
           travelTime: f.travelTime.text.trim(),
@@ -4334,6 +4382,80 @@ class _WorkDetailsDialogState extends ConsumerState<_WorkDetailsDialog> {
             ],
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Phones: [child] (the calendar card's column) scrolls as one, then [list] (the Week view's day, a sliver built as it scrolls
+/// in) and room for the ＋ button; desktop: [child] as is.
+Widget _phoneScroll(bool phone, Widget child, {Widget? list}) => phone
+    ? CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: child),
+          if (list != null) ...[list, const SliverToBoxAdapter(child: SizedBox(height: 88))],
+        ],
+      )
+    : child;
+
+/// The calendar grid under the card's header. Desktop: it fills the rest of the card and scrolls on its own. Phones (inside the
+/// card's one scroll): at its own height, with room at the end for the ＋ button, which covered the Saturday column.
+class _CalendarGridArea extends StatelessWidget {
+  const _CalendarGridArea({required this.phone, required this.child, this.endRoom = true});
+
+  final bool phone;
+  final Widget child;
+
+  /// Phones: room for ＋ under the grid (false when a list follows, which ends with it).
+  final bool endRoom;
+
+  @override
+  Widget build(BuildContext context) => phone
+      ? Padding(padding: EdgeInsets.only(bottom: endRoom ? 88 : 0), child: child)
+      : Expanded(child: SingleChildScrollView(child: child));
+}
+
+/// The phone calendar's filter row: [children] = the staff filter (Expanded), maybe a gap and the place filter, then a gap and
+/// the Day / Week / Month switch (last). With [largeText] (now every phone) the switch goes on its own line, at the right.
+class _PhoneFilterRow extends StatelessWidget {
+  const _PhoneFilterRow({required this.largeText, required this.children});
+
+  final bool largeText;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!largeText) return Row(children: children);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Row(children: children.sublist(0, children.length - 2)),
+        const SizedBox(height: 8),
+        children.last,
+      ],
+    );
+  }
+}
+
+/// The calendar's colour-key row: [children] = the key (an Expanded), then on phones the Show button (after an 8 px gap) and
+/// Export. Normally one Row. With [stack] (phones with large text) the buttons go on their own line, at the right, above the
+/// key at full width.
+class _KeyAndButtonsRow extends StatelessWidget {
+  const _KeyAndButtonsRow({required this.stack, required this.children});
+
+  final bool stack;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!stack || children.length < 2) return Row(children: children);
+    final key = children.first is Expanded ? (children.first as Expanded).child : children.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: children.sublist(1)),
+        const SizedBox(height: 4),
+        key,
       ],
     );
   }

@@ -56,6 +56,7 @@ PlayItem galleryPlayItem(OthersPost post, {required Future<bool> Function(Uri) o
       byline: post.client,
       who: post.credits.isNotEmpty ? creditLine(post.credits) : post.artists.map((a) => a.name).join(', '),
       avatarName: leadCredit(post.credits),
+      avatarPhoto: post.avatarPhoto,
       tag: post.tags.isEmpty ? '' : _cap(post.tags.first),
       day: _day(post.workDay.isNotEmpty ? post.workDay : post.publishedDay),
       picture: post.picture,

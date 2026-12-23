@@ -1,0 +1,7 @@
+# driver: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/driver/jobs
+/driver/works
+/driver/expenses
+/profile
+/driver/day
+/notifications

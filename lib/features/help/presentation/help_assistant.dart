@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/help/controllers/help_chat_controller.dart';
 import 'package:nizan_crm/features/help/services/help_service.dart';
 
@@ -55,6 +56,10 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
   static const _kPhoneHitW = 32.0;
   static const _kPhoneDefaultPlace = 1.0;
   static const _kTuckedSliver = 5.0;
+  // Phones only (narrower than 600; 2026-12-18): the lowest place keeps clear of a page's floating button (＋, Save: 56 high, 16
+  // above the bottom bar), and the "Need help?" nudge shows for 5 s and goes at the first touch on the page.
+  static const _kPhoneClearOfButtons = 176.0;
+  static const _kPhoneNudgeFor = Duration(seconds: 5);
   static const _kUntuckAfter = Duration(milliseconds: 1200);
   /// null until a place is stored or the tab is dragged: then the default for the screen's width.
   double? _place;
@@ -88,7 +93,7 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
         if (!mounted) return;
         _nudged = true;
         setState(() => _showNudge = true);
-        _hideTimer = Timer(const Duration(seconds: 10), () {
+        _hideTimer = Timer(context.isPhone ? _kPhoneNudgeFor : const Duration(seconds: 10), () {
           if (mounted) setState(() => _showNudge = false);
         });
       });
@@ -125,9 +130,15 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
     return false;
   }
 
+  /// On a phone the nudge goes at the first touch on the page, so it never sits over a button someone is about to press.
+  void _onPageTouch(PointerDownEvent _) {
+    if (_showNudge && context.isPhone) setState(() => _showNudge = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < _kWide;
+    final phone = context.isPhone;
     final cs = Theme.of(context).colorScheme;
     final tabW = narrow ? _kPhoneTabW : _kTabW;
     final hitW = narrow ? _kPhoneHitW : _kHitW;
@@ -135,14 +146,17 @@ class _HelpAssistantOverlayState extends ConsumerState<HelpAssistantOverlay>
     final tucked = narrow && _tucked;
     return Stack(
       children: [
-        NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
+        Listener(
+          onPointerDown: _onPageTouch,
+          child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
+        ),
         if (!widget.hidden)
           Positioned.fill(
           child: LayoutBuilder(
             builder: (context, box) {
               // Room to move: below the top bar, above the mobile bottom navigation bar.
               const minTop = 72.0;
-              final maxTop = math.max(minTop, box.maxHeight - _kTabH - (narrow ? 104 : 24));
+              final maxTop = math.max(minTop, box.maxHeight - _kTabH - (phone ? _kPhoneClearOfButtons : narrow ? 104 : 24));
               final top = minTop + place * (maxTop - minTop);
               return Stack(
                 children: [

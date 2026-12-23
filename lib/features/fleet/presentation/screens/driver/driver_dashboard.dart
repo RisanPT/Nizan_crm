@@ -5,6 +5,8 @@ import 'package:nizan_crm/features/fleet/controllers/fleet_controller.dart';
 import 'package:nizan_crm/features/fleet/data/fleet_models.dart';
 import 'package:nizan_crm/core/providers/auth_provider.dart';
 import 'package:nizan_crm/core/error/errors.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
+import 'package:nizan_crm/core/widgets/shell_header_buttons.dart';
 import 'driver_day.dart';
 
 class DriverDashboard extends ConsumerWidget {
@@ -24,7 +26,7 @@ class DriverDashboard extends ConsumerWidget {
         onRefresh: () async => ref.invalidate(driverJobsProvider),
         child: CustomScrollView(
           slivers: [
-            _buildSliverHeader(firstName),
+            _buildSliverHeader(context, firstName),
             SliverToBoxAdapter(child: _buildTodaySummary(jobsAsync)),
             const SliverToBoxAdapter(
               child: Padding(
@@ -93,12 +95,16 @@ class DriverDashboard extends ConsumerWidget {
     );
   }
 
-  Widget _buildSliverHeader(String firstName) {
+  Widget _buildSliverHeader(BuildContext context, String firstName) {
+    final phone = context.isPhone;
     return SliverAppBar(
       expandedHeight: 160,
       pinned: false,
       floating: true,
       automaticallyImplyLeading: false,
+      // Phones: the shell's app bar steps aside here (MainLayout _mobileOwnAppBarRoutes); its menu and bell sit in this header.
+      leading: phone ? const ShellMenuButton(color: Colors.white) : null,
+      actions: phone ? const [ShellBellButton(color: Colors.white)] : null,
       backgroundColor: Colors.transparent,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(

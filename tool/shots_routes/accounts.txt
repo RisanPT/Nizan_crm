@@ -1,0 +1,7 @@
+# accounts: bottom tabs first, then the 3 most-used inner screens. {booking1} = a seeded booking id.
+/accounts/dashboard
+/finance
+/accounts/artist-collections
+/accounts/transactions
+/accounts/invoices
+/notifications

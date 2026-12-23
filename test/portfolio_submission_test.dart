@@ -998,7 +998,8 @@ void main() {
     });
 
     // the user, 2026-12-16: "in my portfolio of artist they can add the raw and edited file in the screen also"
-    testWidgets('"Add raw + edited" is the first pill, on a phone without scrolling, on every tab; it opens the same sheet', (t) async {
+    // a phone (Phase 3, 2026-12-21): her profile header's first button, "Add work", above the tabs
+    testWidgets('"Add raw + edited" is the first button of her profile, on a phone without scrolling, on every tab; it opens the same sheet', (t) async {
       final svc = _Svc();
       await _pumpScreen(t, svc, const ArtistPortfolioScreen(), size: const Size(390, 844));
       final pill = find.byKey(const Key('portfolio_add_raw_edited'));
@@ -1006,8 +1007,8 @@ void main() {
       final box = t.getRect(pill);
       expect(box.left, lessThan(30), reason: 'first in the row');
       expect(box.right, lessThanOrEqualTo(390), reason: 'all of it on a phone screen');
-      expect(t.getRect(pill).left, lessThan(t.getRect(find.byKey(const Key('portfolio_tab_all'))).left));
-      for (final tab in ['portfolio_tab_works', 'portfolio_tab_others', 'portfolio_tab_reviews', 'portfolio_tab_all']) {
+      expect(box.bottom, lessThan(t.getRect(find.byKey(const Key('portfolio_tab_works'))).top), reason: 'above the tabs');
+      for (final tab in ['portfolio_tab_videos', 'portfolio_tab_to_add', 'portfolio_tab_reviews', 'portfolio_tab_works']) {
         await t.tap(find.byKey(Key(tab)));
         await t.pumpAndSettle();
         expect(t.getRect(pill), box, reason: 'it stays put on $tab');

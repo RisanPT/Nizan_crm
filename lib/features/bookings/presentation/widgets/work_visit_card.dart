@@ -15,6 +15,7 @@ import 'package:nizan_crm/features/bookings/services/work_visit_service.dart';
 /// was paid) → the client reviews and gets a code → enter it (or Bypass) → closed. On the booking's last day, when every lead is
 /// done, the booking itself is marked completed (invoice + detailed review as before).
 class WorkVisitCard extends ConsumerStatefulWidget {
+  /// The booking itself (it is saved when the work is closed), never one day's view of it (Booking.forArtistDay).
   final Booking booking;
 
   /// The work day, 'YYYY-MM-DD'.
@@ -116,12 +117,17 @@ class _WorkVisitCardState extends ConsumerState<WorkVisitCard> {
     }
   }
 
-  /// Last day, every lead done → the booking becomes completed, through the same save as before (invoice, detailed review).
+  /// A closed day completes that day's work only (each date is its own); last day, every lead done → the booking becomes
+  /// completed, through the same save as before (invoice, detailed review).
   Future<void> _markBookingIfDone(WorkDayState s) async {
-    if (!s.completeBooking || _bookingMarked || widget.booking.status.toLowerCase() == 'completed') return;
+    if (_bookingMarked) return;
+    final closed = {for (final v in s.leads) if (v.closedAt != null) v.leadId};
+    if (closed.isEmpty && !s.completeBooking) return;
+    final next = widget.booking.completeVisitDay(widget.day, closed, bookingDone: s.completeBooking);
+    if (next == null) return;
     _bookingMarked = true;
     try {
-      await ref.read(bookingProvider.notifier).updateBooking(widget.booking.copyWith(status: 'completed'));
+      await ref.read(bookingProvider.notifier).updateBooking(next);
       ref.refreshData.inventory();
     } catch (e) {
       _bookingMarked = false;

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/auth/workspace.dart';
 import '../../../../core/error/errors.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
 import 'package:nizan_crm/features/sales/controllers/lead_controller.dart';
 import '../../data/marketing_models.dart';
 import '../../services/campaign_service.dart';
@@ -172,7 +173,13 @@ class MarketingDashboardScreen extends ConsumerWidget {
           return GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 120),
+            // phones: the cards get taller with large text (120 px at normal text); wider screens: 120 px as before
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              mainAxisExtent: context.isPhone ? MediaQuery.textScalerOf(context).scale(120).clamp(120.0, 240.0) : 120,
+            ),
             children: cards,
           );
         },

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:nizan_crm/core/security/secure_screen.dart';
 import 'package:nizan_crm/core/error/errors.dart';
 import 'package:nizan_crm/core/theme/crm_theme.dart';
+import 'package:nizan_crm/core/utils/responsive_builder.dart';
+import 'package:nizan_crm/core/widgets/shell_header_buttons.dart';
 import 'package:nizan_crm/features/portfolio/data/portfolio_models.dart';
 import 'package:nizan_crm/features/portfolio/presentation/artist_gallery_screen.dart' show galleryPlayItem, playGalleryVideos, showGalleryWork;
 import 'package:nizan_crm/features/portfolio/presentation/feed_tile.dart';
@@ -13,12 +17,18 @@ import 'package:nizan_crm/features/portfolio/presentation/post_consent_widgets.d
 import 'package:nizan_crm/features/portfolio/presentation/review_form_sheet.dart';
 import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/rejection_widgets.dart';
-import 'package:nizan_crm/features/portfolio/presentation/story_widgets.dart' show ArtistStoryStrip, HighlightsRow, MyStoryAvatar, StoriesBar;
+import 'package:nizan_crm/features/portfolio/presentation/story_widgets.dart' show ArtistStoryStrip, HighlightsRow, MyStoryAvatar, StoriesBar, changeProfilePhoto;
 import 'package:nizan_crm/features/portfolio/presentation/submit_work_sheet.dart';
 import 'package:nizan_crm/features/portfolio/presentation/tile_preview.dart' show PortfolioAutoplayToggle, portfolioAutoplayProvider, savedWorksProvider;
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 import 'package:nizan_crm/features/portfolio/presentation/work_detail_sheet.dart';
 import 'package:nizan_crm/features/portfolio/services/portfolio_service.dart';
+import 'package:nizan_crm/presentation/common_widgets/workspace_switcher.dart' show WorkspaceSwitchAction;
+
+import 'mobile/tokens.dart';
+
+// phones (< 600 px): the Instagram-style profile
+part 'mobile/phone_portfolio.dart';
 
 /// Which of her works My Works shows: 'all', 'due' (photos and videos owed) or 'unposted' (not on Instagram yet).
 final myWorksShowProvider = StateProvider<String>((ref) => 'all');
@@ -75,9 +85,11 @@ class ArtistPortfolioScreen extends StatelessWidget {
   /// 0 = All, 1 = Other Artists, 2 = Reviews, 3 = My Works (the route's ?tab=others|reviews|works).
   final int initialTab;
 
-  // its tiles play the videos too: protected as the player is (secure_screen.dart)
+  // its tiles play the videos too: protected as the player is (secure_screen.dart). Phones: the Instagram-style profile
+  // (mobile/phone_portfolio.dart); tablets and desktop: as before.
   @override
-  Widget build(BuildContext context) => SecureScreen(child: _Portfolio(initialTab: initialTab));
+  Widget build(BuildContext context) =>
+      SecureScreen(child: context.isPhone ? _PhonePortfolio(initialTab: initialTab) : _Portfolio(initialTab: initialTab));
 }
 
 class _Portfolio extends ConsumerStatefulWidget {
@@ -678,10 +690,16 @@ class _Entry {
 /// newest first, narrowed by the search and the bookmark. A video plays at once, then the grid's other videos; anything else opens
 /// the work (hers) or its review (a colleague's).
 class _Feed extends ConsumerWidget {
-  const _Feed({required this.view, required this.search, required this.savedOnly, required this.onMoreOthers});
+  const _Feed({required this.view, required this.search, required this.savedOnly, required this.onMoreOthers, this.nested = false, this.videosOnly = false});
   final PortfolioView view;
   final String search;
   final bool savedOnly;
+
+  /// The phone profile's grid: under its header and tab strip (see _list in mobile/phone_portfolio.dart).
+  final bool nested;
+
+  /// The phone profile's Videos tab: her videos only.
+  final bool videosOnly;
 
   /// All shows the newest page of her colleagues' posts; this goes to Other Artists for the rest.
   final VoidCallback onMoreOthers;
@@ -697,7 +715,9 @@ class _Feed extends ConsumerWidget {
     final saved = ref.watch(savedWorksProvider);
     final opener = ref.read(portfolioLinkOpenerProvider);
 
-    Widget list(List<Widget> children) => RefreshIndicator(
+    Widget list(List<Widget> children) => nested
+        ? _list(nested: true, padding: const EdgeInsets.only(bottom: 28), children: children)
+        : RefreshIndicator(
           onRefresh: () async => refreshPortfolioScreens(ref),
           child: ListView(padding: const EdgeInsets.only(bottom: 28), children: children),
         );
@@ -716,6 +736,7 @@ class _Feed extends ConsumerWidget {
       if ((show == 'due' && !w.photosDue) || (show == 'unposted' && w.posts.any((p) => !p.isDropbox))) continue;
       final team = w.team.isEmpty ? m!.name : w.team.map((t) => t.name).where((n) => n.isNotEmpty).join(', ');
       for (final (i, p) in w.posts.indexed) {
+        if (videosOnly && !p.isVideo) continue;
         hers.add(p.id);
         final link = p.permalink.isEmpty ? null : () => opener(Uri.parse(p.permalink));
         entries.add(_Entry(
@@ -731,6 +752,9 @@ class _Feed extends ConsumerWidget {
                   title: p.title.isNotEmpty ? p.title : (w.services.isEmpty ? 'Video' : w.services.first),
                   byline: w.client,
                   who: team,
+                  // her own work, on her own Portfolio: her photo (it showed the team's initials only)
+                  avatarName: m!.name,
+                  avatarPhoto: m.photo,
                   tag: p.title.isNotEmpty && w.services.isNotEmpty ? w.services.first : '',
                   place: w.place,
                   day: _shortDay(w.firstDay),
@@ -833,7 +857,9 @@ class _Feed extends ConsumerWidget {
     String? empty;
     var emptyKey = 'portfolio_no_works';
     if (shown.isEmpty) {
-      if (terms.isNotEmpty) {
+      if (videosOnly && !savedOnly) {
+        (empty, emptyKey) = ('No videos yet.', 'portfolio_no_videos');
+      } else if (terms.isNotEmpty) {
         (empty, emptyKey) = ('Nothing here matches “${search.trim()}”.', 'portfolio_no_match');
       } else if (savedOnly) {
         (empty, emptyKey) = ('Nothing saved here yet — long-press a work (or right-click it) and choose Save.', 'portfolio_no_saved');
@@ -1035,8 +1061,11 @@ class PanelReviewCard extends StatelessWidget {
 
 /// The reviews of one artist: her averages, then the clients' and the Artist Head's (and, for the head, her colleagues').
 class ReviewsList extends StatelessWidget {
-  const ReviewsList({super.key, required this.reviews, this.own = false});
+  const ReviewsList({super.key, required this.reviews, this.own = false, this.nested = false});
   final ArtistReviews reviews;
+
+  /// The phone profile's Reviews tab: under its header and tab strip (see _list in mobile/phone_portfolio.dart).
+  final bool nested;
 
   /// her own tab: never what colleagues wrote of her
   final bool own;
@@ -1051,7 +1080,7 @@ class ReviewsList extends StatelessWidget {
         if (r.headAverages[k] != null || (!own && r.peerAverages[k] != null)) (label, r.headAverages[k], r.peerAverages[k]),
     ];
     Widget heading(String t) => Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)));
-    return ListView(key: const Key('reviews_list'), padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), children: [
+    return _list(key: const Key('reviews_list'), nested: nested, padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), children: [
       Wrap(spacing: 10, runSpacing: 8, children: [
         _stat(context, 'Clients', avg(r.clientAverage), '${r.client.length}'),
         _stat(context, 'Artist Head', avg(r.headAverages['overall']), '${r.head.length}'),

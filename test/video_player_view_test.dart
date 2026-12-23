@@ -10,6 +10,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 
 import 'package:nizan_crm/core/security/media_protection.dart';
 import 'package:nizan_crm/features/marketing/presentation/media/clip_player.dart';
+import 'package:nizan_crm/features/portfolio/presentation/reel_style.dart';
 import 'package:nizan_crm/features/portfolio/presentation/video_player_view.dart';
 
 /// A stand-in player the test drives: where it is, whether it plays, waits, or was refused its sound.
@@ -232,6 +233,18 @@ void main() {
       expect(_text(t, 'player_who'), 'Makeup · Nihala P T   Hair · Anu');
       expect(find.text('NP'), findsOneWidget);
       expect(find.text('M·'), findsNothing);
+    });
+
+    testWidgets('the avatar shows the artist\'s profile photo when she has one (it showed her initials only)', (t) async {
+      await _open(t, [
+        const PlayItem(url: 'https://dl.test/p.mp4', title: 'Reel', who: 'Makeup · Nihala P T   Hair · Anu', avatarName: 'Nihala P T', avatarPhoto: 'https://api.test/photos/nihala'),
+      ]);
+      final avatar = find.byType(ReelAvatar);
+      expect(avatar, findsOneWidget);
+      final photo = find.descendant(of: avatar, matching: find.byType(Image));
+      expect(photo, findsOneWidget);
+      expect((t.widget<Image>(photo).image as NetworkImage).url, 'https://api.test/photos/nihala');
+      t.takeException(); // the test has no network: the photo's load fails and her letters show instead
     });
 
     testWidgets('a tap pauses — the play mark and the time — and a tap plays again; a mouse click too', (t) async {

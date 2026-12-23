@@ -205,10 +205,21 @@ class _AppPullToRefreshState extends State<AppPullToRefresh> {
       if (kind == PointerDeviceKind.mouse || kind == PointerDeviceKind.trackpad) return false;
     }
     if (!(_mine[ctx] ??= _isMine(ctx))) return false;
-    // a small inner list (a card's, a menu's) is not the page
+    // a small inner list (a card's, a menu's) is not the page. The page's height is read from its constraints: a list
+    // whose length changes during layout sends its start notification then, when reading a size is not allowed.
     final box = context.findRenderObject();
-    if (box is RenderBox && box.hasSize && n.metrics.viewportDimension < box.size.height * 0.4) return false;
-    if (n is ScrollStartNotification) _placeSpinner(ctx);
+    final pageHeight = box is RenderBox && box.hasSize ? box.constraints.maxHeight : double.infinity;
+    if (pageHeight.isFinite && n.metrics.viewportDimension < pageHeight * 0.4) return false;
+    if (n is ScrollStartNotification) {
+      if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+        // sent during layout (a list whose length changed): measure once the frame is laid out
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && ctx.mounted) _placeSpinner(ctx);
+        });
+      } else {
+        _placeSpinner(ctx);
+      }
+    }
     return true;
   }
 

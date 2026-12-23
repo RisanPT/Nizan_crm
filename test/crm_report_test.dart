@@ -12,8 +12,9 @@ import 'package:nizan_crm/features/crm_report/presentation/crm_report_screen.dar
 import 'package:nizan_crm/features/crm_report/services/crm_report_service.dart';
 
 // The CRM Weekly & Monthly Report (the CRM Head's dashboard since 2026-12-14): the report's KPI cards and fourteen sections as the
-// server works them out, the period switch and export, the weekly form (typed counts over the registers' figures, Auto totals, save →
-// submit → approve / reopen) and the registers (Add row only where rows can be typed; on a row from the records only the CRM's columns).
+// server works them out, whether it was checked and how much was added by hand, the period switch and export, the weekly form (counts
+// are the register rows — never typed since 2026-12-21; "Add missing row"; Auto totals; save → submit → approve / reopen) and the
+// registers (Add row only where rows can be typed; a row added by hand says why; on a row from the records only the CRM's columns).
 
 final _now = DateTime(2026, 12, 14, 11);
 
@@ -136,9 +137,50 @@ Map<String, dynamic> _figures({String kind = 'month'}) => {
   ],
 };
 
-Map<String, dynamic> _dash({String kind = 'month', bool canEdit = true}) => {
-  'figures': _figures(kind: kind),
+Map<String, dynamic> _dash({String kind = 'month', bool canEdit = true, bool hand = false}) => {
+  'figures': {
+    ..._figures(kind: kind),
+    if (hand) ...{
+      'sources': {
+        'clientsTotal': {'erp': 120, 'hand': 12},
+        'reviewsReceived': {'erp': 29, 'hand': 0},
+        'cancelled': {'erp': 2, 'hand': 1},
+        'postponed': {'erp': 5, 'hand': 0},
+      },
+      'byHand': {
+        'total': 13,
+        'people': ['Asha', 'Sana'],
+        'registers': [
+          {
+            'key': 'support',
+            'title': 'Customer support',
+            'count': 12,
+            'people': ['Asha'],
+          },
+          {
+            'key': 'changes',
+            'title': 'Cancelled & postponed works',
+            'count': 1,
+            'people': ['Sana'],
+          },
+        ],
+      },
+    },
+  },
   'weeks': const [],
+  if (hand) ...{
+    'check': {'level': 'waiting', 'line': '2 of 5 weeks approved · 1 waiting for approval · 2 still draft'},
+    'changes': [
+      {
+        'week': 'Week 46 · 09 Nov – 15 Nov 2026',
+        'monday': '2026-11-09',
+        'status': 'approved',
+        'items': [
+          {'key': 'reviewsReceived', 'label': 'Reviews received', 'was': 6, 'now': 7},
+        ],
+      },
+    ],
+  },
   'monthRemark': 'Earlier remark',
   'viewer': 'head',
   'canEdit': canEdit,
@@ -163,6 +205,7 @@ Map<String, dynamic> _week({
   String status = 'draft',
   bool canApprove = false,
   List<String> missing = const ['Verification forms: give a reason for the 2 forms not filled.'],
+  bool hand = false,
 }) {
   final records = {for (final (i, k) in _countKeys.indexed) k: i % 4 + 1};
   final draft = status == 'draft';
@@ -222,6 +265,31 @@ Map<String, dynamic> _week({
       'staff': const [],
     },
     'missing': draft ? missing : const [],
+    'check': {
+      'level': switch (status) {
+        'approved' => 'approved',
+        'submitted' => 'waiting',
+        _ => 'draft',
+      },
+      'line': switch (status) {
+        'approved' => 'Approved by Head on 15 Dec 2026',
+        'submitted' => 'Handed in by Sana on 14 Dec 2026 — waiting for the CRM Head\'s approval',
+        _ => 'Draft — not handed in or checked yet',
+      },
+    },
+    if (hand) ...{
+      'sources': {
+        'newClients': {'erp': 0, 'hand': 1},
+        'followUpClients': {'erp': 2, 'hand': 0},
+      },
+      'legacy': [
+        {'key': 'newClients', 'label': 'New clients', 'typed': 9, 'records': 1},
+      ],
+    },
+    if (!draft && hand)
+      'changed': [
+        {'key': 'reviewsReceived', 'label': 'Reviews received', 'was': 3, 'now': 4},
+      ],
     'history': const [],
     'canEdit': draft,
     'canSubmit': draft,
@@ -241,6 +309,17 @@ Map<String, dynamic> _col(
 }) => {'key': key, 'label': label, 'type': type, 'crm': crm, 'required': required, 'options': options, 'management': management};
 
 final _specs = <String, Map<String, dynamic>>{
+  'support': {
+    'key': 'support',
+    'title': 'Customer support',
+    'typed': true,
+    'autoOnly': false,
+    'columns': [
+      _col('date', 'Date', 'date', crm: true, required: true),
+      _col('client', 'Client', 'text', crm: true, required: true),
+      _col('type', 'Type', 'select', crm: true, required: true, options: ['New enquiry', 'Follow-up', 'Support']),
+    ],
+  },
   'verification': {
     'key': 'verification',
     'title': 'Verification forms',
@@ -271,7 +350,34 @@ final _specs = <String, Map<String, dynamic>>{
   },
 };
 
-Map<String, dynamic> _register(String key) {
+/// The rows added by hand to customer support (`?source=hand`): one also in the ERP.
+final _handSupport = <Map<String, dynamic>>[
+  {
+    'id': 'h1',
+    'refId': '',
+    'auto': false,
+    'day': '2026-11-05',
+    'cells': {'date': '2026-11-05', 'client': 'Gopika', 'type': 'New enquiry'},
+    'by': 'Asha',
+    'addedBy': 'Asha',
+    'reason': 'Called on the office phone',
+    'locked': false,
+  },
+  {
+    'id': 'h2',
+    'refId': '',
+    'auto': false,
+    'day': '2026-11-06',
+    'cells': {'date': '2026-11-06', 'client': 'Diya', 'type': 'Follow-up'},
+    'by': 'Asha',
+    'addedBy': 'Asha',
+    'reason': 'Typed before the chat came in',
+    'dupOf': 'conv-diya',
+    'locked': false,
+  },
+];
+
+Map<String, dynamic> _register(String key, {String source = ''}) {
   final spec =
       _specs[key] ??
       {
@@ -282,6 +388,18 @@ Map<String, dynamic> _register(String key) {
         'columns': [_col('date', 'Date', 'date')],
       };
   final rows = switch (key) {
+    'support' => [
+      if (source != 'hand')
+        {
+          'id': '',
+          'refId': 'conv-diya',
+          'auto': true,
+          'day': '2026-11-06',
+          'cells': {'date': '2026-11-06', 'client': 'Diya', 'type': 'Follow-up'},
+          'locked': false,
+        },
+      if (source != 'erp') ..._handSupport,
+    ],
     'verification' => [
       {
         'id': 'v1',
@@ -342,9 +460,12 @@ Map<String, dynamic> _register(String key) {
 }
 
 class _Fake extends CrmReportService {
-  _Fake({this.weekJson}) : super(Dio());
+  _Fake({this.weekJson, this.hand = false}) : super(Dio());
   Map<String, dynamic>? weekJson;
+  final bool hand;
   final dashboards = <CrmPeriod>[];
+  final queries = <RegisterQuery>[];
+  final reasons = <String>[];
   final calls = <String>[];
   final saves = <Map<String, dynamic>>[];
   final added = <(String, Map<String, dynamic>)>[];
@@ -355,14 +476,20 @@ class _Fake extends CrmReportService {
   @override
   Future<CrmReportDashboard> dashboard(CrmPeriod p) async {
     dashboards.add(p);
-    return CrmReportDashboard.fromJson(_dash(kind: p.kind == 'week' ? 'week' : 'month'));
+    return CrmReportDashboard.fromJson(_dash(kind: p.kind == 'week' ? 'week' : 'month', hand: hand));
   }
 
   @override
-  Future<RegisterPage> register(RegisterQuery q) async => RegisterPage.fromJson(_register(q.key));
+  Future<RegisterPage> register(RegisterQuery q) async {
+    queries.add(q);
+    return RegisterPage.fromJson(_register(q.key, source: q.source));
+  }
 
   @override
-  Future<void> addRow(String key, Map<String, dynamic> cells) async => added.add((key, cells));
+  Future<void> addRow(String key, Map<String, dynamic> cells, {String reason = ''}) async {
+    added.add((key, cells));
+    reasons.add(reason);
+  }
 
   @override
   Future<void> saveNote(String key, String refId, Map<String, dynamic> cells) async => notes.add((key, refId, cells));
@@ -568,6 +695,48 @@ void main() {
       expect(svc.remark, 'Hire two artists before January.');
     });
 
+    testWidgets('whether it was checked; how much was added by hand, by whom; a week that changed after approval', (t) async {
+      final svc = _Fake(hand: true);
+      await _pump(t, svc);
+      expect(find.text('2 of 5 weeks approved · 1 waiting for approval · 2 still draft'), findsOneWidget);
+      expect(
+        find.text(
+          'Added by hand this period: 13 rows — Customer support 12 (Asha); Cancelled & postponed works 1 (Sana). Everything else is '
+          'from the ERP.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Week 46 · 09 Nov – 15 Nov 2026 changed after it was approved: Reviews received 6 → 7.'),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: find.byKey(const Key('kpi_clients')), matching: find.text('in November · 12 by hand')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('kpi_rating')), matching: find.text('29 reviews')), findsOneWidget);
+      // the section's split; a tap lists the rows added by hand, who added each and why
+      expect(find.text('ERP 120 · by hand 12'), findsOneWidget);
+      expect(find.byKey(const Key('crm_report_src_reviews')), findsNothing, reason: 'none added by hand');
+      await t.tap(find.byKey(const Key('crm_report_src_support')));
+      await t.pumpAndSettle();
+      final q = svc.queries.last;
+      expect((q.key, q.source), ('support', 'hand'));
+      expect(q.period.toQuery(), {'period': 'custom', 'from': '2026-11-01', 'to': '2026-11-30'});
+      expect(find.text('Added by hand · Customer support'), findsOneWidget);
+      expect(find.text('Added by Asha — Called on the office phone'), findsOneWidget);
+      expect(find.text('Added by Asha — Typed before the chat came in — also in the ERP — counted once'), findsOneWidget);
+      // 10 & 11 adds cancelled and postponed
+      await t.tapAt(const Offset(10, 10));
+      await t.pumpAndSettle();
+      await _scrollTo(t, find.byKey(const Key('crm_report_src_changes')));
+      expect(find.text('ERP 7 · by hand 1'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a server from before the split: no status card, no split marks', (t) async {
+      await _pump(t, _Fake());
+      expect(find.byKey(const Key('crm_report_check')), findsNothing);
+      expect(find.textContaining('by hand'), findsNothing);
+    });
+
     testWidgets('the other CRM screens are a menu away', (t) async {
       await _pump(t, _Fake());
       await t.tap(find.byKey(const Key('crm_report_more')));
@@ -593,24 +762,86 @@ void main() {
       expect(find.text('Not fixed'), findsOneWidget);
     });
 
-    testWidgets('typing over a count changes its Auto total; Save draft sends only what differs from the registers', (t) async {
-      final svc = _Fake();
+    testWidgets('a count is the register rows, not typed: under it the rows added by hand, and a number typed before (not counted)', (
+      t,
+    ) async {
+      final svc = _Fake(weekJson: _week(hand: true));
       await _pump(t, svc, tab: 1);
+      expect(find.text('Draft — not handed in or checked yet'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_rows_rule')), findsOneWidget);
+      // nothing to type a number into
+      expect(find.descendant(of: find.byKey(const Key('crm_week_newClients')), matching: find.byType(TextField)), findsNothing);
       // records: newClients 1, followUpClients 2, supportClients 3 → total 6
+      expect(find.descendant(of: find.byKey(const Key('crm_week_newClients')), matching: find.text('1')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('crm_week_auto_clients')), matching: find.text('6')), findsOneWidget);
-      await t.enterText(find.byKey(const Key('crm_week_newClients')), '9');
-      await t.pumpAndSettle();
-      expect(find.descendant(of: find.byKey(const Key('crm_week_auto_clients')), matching: find.text('14')), findsOneWidget);
+      expect(find.text('ERP 0 · added by hand 1'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_src_followUpClients')), findsNothing, reason: 'nothing added by hand there');
+      expect(find.text('Typed earlier: 9 · not counted'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_legacy')), findsOneWidget);
       await _scrollTo(t, find.byKey(const Key('crm_week_note_remarks')));
       await t.enterText(find.byKey(const Key('crm_week_note_remarks')), 'Two artists short on Sunday');
       await _scrollTo(t, find.byKey(const Key('crm_week_save')));
       await t.tap(find.byKey(const Key('crm_week_save')));
       await t.pumpAndSettle();
       final typed = svc.saves.single;
-      final overrides = typed['overrides'] as Map<String, dynamic>;
-      expect(overrides['newClients'], 9);
-      expect(overrides.entries.where((e) => e.value != null).length, 1, reason: 'unchanged counts clear any old override');
+      expect(typed.containsKey('overrides'), isFalse, reason: 'counts are never sent');
       expect((typed['notes'] as Map)['remarks'], 'Two artists short on Sunday');
+    });
+
+    testWidgets('Add missing row: the row and why the ERP missed it go to its register (the counts follow from it)', (t) async {
+      final svc = _Fake();
+      await _pump(t, svc, tab: 1);
+      await t.tap(find.byKey(const Key('crm_week_add_support')));
+      await t.pumpAndSettle();
+      expect(find.text('Add row · Customer support'), findsOneWidget);
+      expect(svc.queries.last.key, 'support');
+      expect(svc.queries.last.period.toQuery(), {'period': 'week', 'week': '2026-12-07'});
+      await t.enterText(find.byKey(const Key('crm_row_field_client')), 'Gopika');
+      await t.tap(find.byKey(const Key('crm_row_field_type')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('New enquiry').last);
+      await t.pumpAndSettle();
+      // no reason → not added
+      await t.tap(find.byKey(const Key('crm_row_save')));
+      await t.pumpAndSettle();
+      expect(svc.added, isEmpty);
+      expect(find.text('Say why it is not in the ERP.'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('crm_row_reason')), 'Called on the office phone');
+      await t.tap(find.byKey(const Key('crm_row_save')));
+      await t.pumpAndSettle();
+      final (key, cells) = svc.added.single;
+      expect((key, cells['client'], cells['type']), ('support', 'Gopika', 'New enquiry'));
+      expect(svc.reasons.single, 'Called on the office phone');
+      // sections only the ERP fills say where a missing one is put right
+      await _scrollTo(t, find.byKey(const Key('crm_week_erp_trials')));
+      await _scrollTo(t, find.byKey(const Key('crm_week_erp_bookings')));
+      expect(find.byKey(const Key('crm_week_add_trials')), findsNothing);
+      expect(find.byKey(const Key('crm_week_add_bookings')), findsNothing);
+    });
+
+    testWidgets('Add missing row keeps what is typed: the draft is saved before the week reloads', (t) async {
+      final svc = _Fake();
+      await _pump(t, svc, tab: 1);
+      await _scrollTo(t, find.byKey(const Key('crm_week_note_formsPendingReason')));
+      await t.enterText(find.byKey(const Key('crm_week_note_formsPendingReason')), 'Brides travelling after the wedding');
+      await _scrollTo(t, find.byKey(const Key('crm_week_add_support')));
+      await t.tap(find.byKey(const Key('crm_week_add_support')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(svc.saves, isEmpty, reason: 'nothing added: nothing saved');
+      await t.tap(find.byKey(const Key('crm_week_add_support')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('crm_row_field_client')), 'Gopika');
+      await t.tap(find.byKey(const Key('crm_row_field_type')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('New enquiry').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('crm_row_reason')), 'Called on the office phone');
+      await t.tap(find.byKey(const Key('crm_row_save')));
+      await t.pumpAndSettle();
+      expect(svc.added.single.$1, 'support');
+      expect((svc.saves.single['notes'] as Map)['formsPendingReason'], 'Brides travelling after the wedding');
     });
 
     testWidgets('Submit saves, then hands the week in', (t) async {
@@ -627,7 +858,8 @@ void main() {
       await _pump(t, svc, tab: 1);
       expect(find.text('Submitted · waiting for approval'), findsOneWidget);
       expect(find.text('Sana'), findsOneWidget);
-      expect(t.widget<TextField>(find.byKey(const Key('crm_week_newClients'))).enabled, isFalse);
+      expect(find.text('Handed in by Sana on 14 Dec 2026 — waiting for the CRM Head\'s approval'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_add_support')), findsNothing, reason: 'nothing is added to a week handed in');
       await _scrollTo(t, find.byKey(const Key('crm_week_approve')));
       expect(find.byKey(const Key('crm_week_save')), findsNothing);
       expect(find.byKey(const Key('crm_week_submit')), findsNothing);
@@ -640,8 +872,6 @@ void main() {
     testWidgets('Download: a draft is saved first (what is on the screen), then the week\'s file', (t) async {
       final svc = _Fake();
       await _pump(t, svc, tab: 1);
-      await t.enterText(find.byKey(const Key('crm_week_newClients')), '9');
-      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('crm_week_download')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('crm_week_download_pdf')), findsOneWidget);
@@ -650,7 +880,16 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
       expect(svc.calls.where((c) => !c.startsWith('week')).toList(), ['save 2026-12-07', 'download 2026-12-07 xlsx']);
-      expect((svc.saves.single['overrides'] as Map)['newClients'], 9);
+    });
+
+    testWidgets('a week handed in, then changed in the ERP: the form keeps what was handed in and lists what changed', (t) async {
+      final svc = _Fake(weekJson: _week(status: 'approved', hand: true));
+      await _pump(t, svc, tab: 1);
+      expect(find.text('Approved by Head on 15 Dec 2026'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_changed')), findsOneWidget);
+      expect(find.text('Changed since it was approved'), findsOneWidget);
+      expect(find.text('Reviews received: 3 → 4'), findsOneWidget);
+      expect(find.byKey(const Key('crm_week_legacy')), findsNothing, reason: 'the note is for a draft');
     });
 
     for (final w in [360.0, 800.0, 1100.0, 1440.0]) {
@@ -747,6 +986,28 @@ void main() {
       expect((key, refId), ('bookings', 'b1'));
       expect(cells['owner'], 'Nizan');
       expect(cells.containsKey('bride'), isFalse);
+    });
+
+    testWidgets('a row added by hand shows who added it and why; one the ERP also has is marked (counted once)', (t) async {
+      final svc = _Fake();
+      await _pump(t, svc, tab: 2);
+      await _scrollTo(t, find.byKey(const Key('crm_register_row_support_h2')));
+      expect(find.byTooltip('Also in the ERP — counted once'), findsOneWidget);
+      expect(find.byTooltip('Added by hand by Asha — Called on the office phone'), findsOneWidget);
+      await t.tap(find.byKey(const Key('crm_register_row_support_h2')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('crm_row_dup_note')), findsOneWidget);
+      expect(find.text('Added by hand by Asha.'), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('crm_row_reason'))).controller!.text, 'Typed before the chat came in');
+    });
+
+    testWidgets('a row added to a register only the CRM fills asks no reason', (t) async {
+      final svc = _Fake();
+      await _pump(t, svc, tab: 2);
+      await _scrollTo(t, find.byKey(const Key('crm_register_add_verification')));
+      await t.tap(find.byKey(const Key('crm_register_add_verification')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('crm_row_reason')), findsNothing);
     });
 
     testWidgets('a row of an approved week is locked', (t) async {
